@@ -2,6 +2,7 @@ package contract
 
 import (
 	"encoding/json"
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -127,16 +128,45 @@ const (
 	MaxScore   = (MaxFormats + 11) * MaxWeight
 )
 
+// FormatSize uses binary gigabytes like the manager profiles. Convert each
+// boundary to the nearest whole byte, rounding ties to even.
+type FormatSize struct {
+	MinGiB float64 `json:"min_gib" minimum:"0" doc:"Exclusive lower bound in GiB."`
+	MaxGiB float64 `json:"max_gib" minimum:"0" doc:"Inclusive upper bound in GiB."`
+}
+
+func (s *FormatSize) bounds() (int64, int64, bool) {
+	if s == nil || !(s.MinGiB >= 0 && s.MaxGiB > s.MinGiB && s.MaxGiB < 1<<33) {
+		return 0, 0, false
+	}
+	low := int64(math.RoundToEven(s.MinGiB * (1 << 30)))
+	high := int64(math.RoundToEven(s.MaxGiB * (1 << 30)))
+	return low, high, low < high
+}
+
+func (s *FormatSize) Contains(bytes int64) bool {
+	low, high, ok := s.bounds()
+	return ok && low < bytes && bytes <= high
+}
+
 // FormatCondition evaluates one part of a custom format. Combine conditions
 // of each kind first, then require every kind to match.
 type FormatCondition struct {
-	Kind     string `json:"kind" enum:"title,source,resolution"`
-	Value    string `json:"value" minLength:"1" maxLength:"100" doc:"Go pattern over normalized release text, source name or resolution."`
-	Negate   bool   `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
-	Required bool   `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
+	Kind     string      `json:"kind" enum:"title,source,resolution,size"`
+	Value    string      `json:"value" maxLength:"100" doc:"Go pattern over normalized release text, source name or resolution. Empty for size."`
+	Size     *FormatSize `json:"size,omitempty" doc:"Only for size conditions. Applies to the whole release, including packs."`
+	Negate   bool        `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
+	Required bool        `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
 }
 
 func (c FormatCondition) Valid() bool {
+	if c.Kind == "size" {
+		_, _, ok := c.Size.bounds()
+		return c.Value == "" && ok
+	}
+	if c.Size != nil {
+		return false
+	}
 	switch c.Kind {
 	case "title":
 		return (FormatRule{Regex: true, Labels: c.Value}).Pattern() != nil

@@ -14,7 +14,7 @@ import (
 func TestReviewedScoreUpgrades(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var sample acquisition.FormatSample
-		if r.URL.Path != "/v1/movie/score-baseline" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&sample) != nil || sample.Limits.Quality != "2160p" || sample.Limits.Fallback != "" || sample.Limits.ScoreHdr != 40 || sample.Suffix != "2160p.WEB-DL" {
+		if r.URL.Path != "/v1/movie/score-baseline" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&sample) != nil || sample.Limits.Quality != "2160p" || sample.Limits.Fallback != "" || sample.Limits.ScoreHdr != 40 || sample.SizeBytes != 123456789 || sample.Suffix != "2160p.WEB-DL" {
 			t.Error("incorrect score request")
 		}
 		json.NewEncoder(w).Encode(acquisition.FormatResult{Resolution: "2160p", Source: "WEBDL", Score: 10, Rejection: "score"})
@@ -28,7 +28,7 @@ func TestReviewedScoreUpgrades(t *testing.T) {
 	rule.CopyToLibrary = true
 	rule.Fallback = "720p"
 	rule.ScoreWeb, rule.ScoreHdr, rule.ScoreMinimum, rule.UpgradeDelta = 10, 40, 12, 10
-	file := contract.FileVersion{Quality: "2160p", Verified: true, SourceLabel: "WEBDL"}
+	file := contract.FileVersion{Bytes: 123456789, Quality: "2160p", Verified: true, SourceLabel: "WEBDL"}
 	baseline := &contract.ScoreBaseline{Suffix: "2160p.WEB-DL", Score: 10}
 	active := installedRelease{Quality: file.Quality, File: processing.Receipt{Inode: 42}}
 	check := func(want bool, target string, b *contract.ScoreBaseline) {

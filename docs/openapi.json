@@ -4757,7 +4757,8 @@
             "enum": [
               "title",
               "source",
-              "resolution"
+              "resolution",
+              "size"
             ],
             "type": "string"
           },
@@ -4769,10 +4770,13 @@
             "description": "Every required condition of this kind must pass. Without required conditions, any one must pass.",
             "type": "boolean"
           },
+          "size": {
+            "$ref": "#/components/schemas/FormatSize",
+            "description": "Only for size conditions. Applies to the whole release, including packs."
+          },
           "value": {
-            "description": "Go pattern over normalized release text, source name or resolution.",
+            "description": "Go pattern over normalized release text, source name or resolution. Empty for size.",
             "maxLength": 100,
-            "minLength": 1,
             "type": "string"
           }
         },
@@ -4978,6 +4982,12 @@
           "limits": {
             "$ref": "#/components/schemas/QualityLimits"
           },
+          "size_bytes": {
+            "description": "Whole release or inspected file size in bytes. Required for size conditions.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
           "suffix": {
             "description": "Release text following movie/year or episode identity. No indexer query is performed.",
             "maxLength": 512,
@@ -4988,6 +4998,28 @@
         "required": [
           "limits",
           "suffix"
+        ],
+        "type": "object"
+      },
+      "FormatSize": {
+        "additionalProperties": false,
+        "properties": {
+          "max_gib": {
+            "description": "Inclusive upper bound in GiB.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "min_gib": {
+            "description": "Exclusive lower bound in GiB.",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "min_gib",
+          "max_gib"
         ],
         "type": "object"
       },

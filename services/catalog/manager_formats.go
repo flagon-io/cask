@@ -135,11 +135,37 @@ func (f managerFormat) releaseRule(manager, secret string) (string, []acquisitio
 	var required []string
 	simple := true
 	for _, s := range f.Specifications {
+		c := acquisition.FormatCondition{Negate: s.Negate, Required: s.Required}
+		if s.Implementation == "SizeSpecification" {
+			var minGiB, maxGiB *float64
+			for _, field := range s.Fields {
+				switch field.Name {
+				case "min":
+					if json.Unmarshal(field.Value, &minGiB) != nil {
+						return "", nil, "unsupported"
+					}
+				case "max":
+					if json.Unmarshal(field.Value, &maxGiB) != nil {
+						return "", nil, "unsupported"
+					}
+				}
+			}
+			if len(s.Fields) != 2 || minGiB == nil || maxGiB == nil {
+				return "", nil, "unsupported"
+			}
+			c.Kind = "size"
+			c.Size = &acquisition.FormatSize{MinGiB: *minGiB, MaxGiB: *maxGiB}
+			if !c.Valid() {
+				return "", nil, "unsupported"
+			}
+			simple = false
+			conditions = append(conditions, c)
+			continue
+		}
 		if len(s.Fields) != 1 || s.Fields[0].Name != "value" {
 			return "", nil, "unsupported"
 		}
 		raw := s.Fields[0].Value
-		c := acquisition.FormatCondition{Negate: s.Negate, Required: s.Required}
 		switch s.Implementation {
 		case "ReleaseTitleSpecification":
 			c.Kind = "title"

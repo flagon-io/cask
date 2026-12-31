@@ -4215,12 +4215,14 @@ export interface components {
         };
         FormatCondition: {
             /** @enum {string} */
-            kind: "title" | "source" | "resolution";
+            kind: "title" | "source" | "resolution" | "size";
             /** @description Invert this condition before combining it with its group. */
             negate?: boolean;
             /** @description Every required condition of this kind must pass. Without required conditions, any one must pass. */
             required?: boolean;
-            /** @description Go pattern over normalized release text, source name or resolution. */
+            /** @description Only for size conditions. Applies to the whole release, including packs. */
+            size?: components["schemas"]["FormatSize"];
+            /** @description Go pattern over normalized release text, source name or resolution. Empty for size. */
             value: string;
         };
         FormatMatch: {
@@ -4285,8 +4287,25 @@ export interface components {
              */
             readonly $schema?: string;
             limits: components["schemas"]["QualityLimits"];
+            /**
+             * Format: int64
+             * @description Whole release or inspected file size in bytes. Required for size conditions.
+             */
+            size_bytes?: number;
             /** @description Release text following movie/year or episode identity. No indexer query is performed. */
             suffix: string;
+        };
+        FormatSize: {
+            /**
+             * Format: double
+             * @description Inclusive upper bound in GiB.
+             */
+            max_gib: number;
+            /**
+             * Format: double
+             * @description Exclusive lower bound in GiB.
+             */
+            min_gib: number;
         };
         Fulfillment: {
             /** Format: int64 */

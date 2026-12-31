@@ -15,6 +15,7 @@ type Draft = { suffix: string; key?: string; result?: S["FormatResult"]; error?:
 function sample(file: File, limits: Limits, suffix: string): S["FormatSample"] {
   return {
     limits: { ...snapshot(limits), quality: file.quality as Limits["quality"], fallback: undefined, last_choice: undefined },
+    size_bytes: file.bytes,
     suffix,
   };
 }
