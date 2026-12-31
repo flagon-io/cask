@@ -16,8 +16,8 @@ import (
 
 var staleProgress = errors.New("Playback changed on another device. Reopen the title to resume.")
 
-// Open only on a local playback request. Remote-only catalogs don't need a
-// database. Keep the single writer in the catalog, including in split mode.
+// Open lazily for catalog state, including private library rules. Keep the
+// single writer in Catalog, including in split mode.
 func (s *Service) progressStore() (*sql.DB, error) {
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
@@ -73,7 +73,7 @@ func (s *Service) progressStore() (*sql.DB, error) {
 		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema + subtitleIdentitySchema)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(collectionSchema + ";" + publicationSchema)
+		_, err = db.Exec(collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
 	}
 	if err != nil || version > 1 {
 		db.Close()

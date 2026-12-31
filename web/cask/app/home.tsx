@@ -15,6 +15,7 @@ import {
   TableHead,
 } from "@/components/ui/table";
 import { ExploreSkeleton, Rows, SignInSkeleton } from "./skeletons";
+import { LibraryRules } from "./library-rules";
 import { ContinueWatching, ViewingHistory } from "./continue-watching";
 import { PlaybackAccess } from "./playback";
 import { MediaSignIn } from "./media-sign-in";
@@ -745,6 +746,7 @@ function Library({
                       </SelectField>
                     </div>
                   </div>
+                  {!forbidden && <LibraryRules key={subject} browse={browse} apply={next => change(next)} pending={loading || stale || draft.trim() !== browse.query}/>}
                   {stale ? (
                     grid ? (
                       <LibrarySkeleton tools={false} />

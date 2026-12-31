@@ -720,6 +720,12 @@ body:has(dialog[open]) {overflow:hidden}
 @media(pointer:coarse){.sidebar-account :is(.account-avatar,.icon-button) {height:40px;width:40px;flex-basis:40px}.cover-action {height:36px;width:36px}}
 
 .continue { margin:0 0 20px; }
+.library-rules { margin-bottom: 12px; font-size: .875rem; }
+.library-rules summary { cursor: pointer; font-weight: 600; }
+.library-rules > div { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.library-rules small { overflow-wrap: anywhere; flex: 1 1 120px; }
+.library-rules button { max-width: 100%; white-space: normal; height: auto; overflow-wrap: anywhere; }
+.library-rules input { flex: 1 1 160px; max-width: 18rem; }
 .viewing-history { margin: 12px 0; font-size: .875rem; }
 .viewing-history summary { cursor: pointer; font-weight: 600; }
 .viewing-history p, .viewing-history time { opacity: .8; }
