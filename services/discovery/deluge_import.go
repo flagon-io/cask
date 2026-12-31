@@ -19,15 +19,16 @@ import (
 )
 
 type delugeMatch struct {
-	direct       bool
-	assignment   string
-	option       contract.DelugeImportOption
-	job          fulfillmentJob
-	media        contract.Media
-	file         acquisition.TransferFile
-	requestStamp string
-	requestID    string
-	episodes     []contract.Episode
+	followRevision int
+	direct         bool
+	assignment     string
+	option         contract.DelugeImportOption
+	job            fulfillmentJob
+	media          contract.Media
+	file           acquisition.TransferFile
+	requestStamp   string
+	requestID      string
+	episodes       []contract.Episode
 }
 
 // Only unassigned approvals may use a manually selected completed file.
@@ -140,6 +141,9 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 		single.Status, single.Path, single.Size, single.Videos = "ready", v.Path, v.Size, nil
 		relative, ok := relativeDownload(s.roots.remote, single)
 		if !ok || v.Name == "" || v.Size <= 0 {
+			if st.automatic {
+				return nil, failure(409, "Cannot map a completed video.")
+			}
 			continue
 		}
 		var local processing.LocalFile
@@ -171,11 +175,17 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			if local.File.Path == "" {
 				src, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
 				if !ok {
+					if st.automatic {
+						return nil, failure(409, "Cannot verify a completed video.")
+					}
 					break
 				}
 				var err error
 				local, err = src.InspectStreams(ctx, s.roots.downloads)
 				if err != nil || !validQuality(local.Quality) || st.direct != nil && st.sourceAssigned(src) {
+					if st.automatic {
+						return nil, failure(409, "Cannot verify video quality.")
+					}
 					break
 				}
 			}
@@ -309,7 +319,13 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 	for id, match := range selected {
 		old := next.Jobs[id]
 		j := match.job
-		if (match.assignment != "" || match.direct) && next.sourceAssigned(*j.ManualSource) {
+		if match.followRevision != 0 {
+			f := next.DelugeFollows[match.requestID]
+			if !match.option.ApprovedRequest || f.Revision != match.followRevision || f.Binding != j.ClientBinding || f.Binding == "" {
+				return none, failure(412, "The watch changed during inspection.")
+			}
+		}
+		if (match.followRevision != 0 || match.assignment != "" || match.direct) && next.sourceAssigned(*j.ManualSource) {
 			return none, failure(412, "This video is already assigned to another import. Refresh the transfer.")
 		}
 		if match.direct || match.option.ApprovedRequest {
@@ -346,7 +362,11 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 		} else if old.Display.Revision != match.option.Revision || old.Display.ID != j.Display.ID || !next.acceptsDeluge(contract.Request{Media: match.media}, old, j.ClientBinding, time.Now().UTC()) || !j.ManualSource.Matches(s.roots.downloads) {
 			return none, failure(412, "The monitor or download changed during approval.")
 		}
-		updateJob(&j, "waiting", "Importing the reviewed Deluge video. The original will stay in place.")
+		message := "Importing the reviewed Deluge video. The original will stay in place."
+		if match.followRevision != 0 {
+			message = "Importing a matching video from the watched Deluge queue."
+		}
+		updateJob(&j, "waiting", message)
 		next.Jobs[id] = j
 	}
 	if ctx.Err() != nil {

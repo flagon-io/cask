@@ -58,6 +58,9 @@ func TestDelugeReadOnlyPermission(t *testing.T) {
 	if !ok || !cfg.Enabled || !cfg.ReadOnlyDeluge || s.canSubmit(cfg) || len(s.movieEndpoints().Clients) != 0 {
 		t.Fatal("read-only queue available for submission")
 	}
+	if q := s.movieEndpoints().DelugeQueues; len(q) != 1 || q[0].Binding != cfg.binding() || q[0].Name != "renamed" {
+		t.Fatal("missing pinned queue", q)
+	}
 	readOnly = false
 	in.Revision, in.ReadOnlyDeluge = c.Revision, &readOnly
 	if _, err := s.Put(c.ID, in); err != nil || len(s.movieEndpoints().Clients) != 1 {

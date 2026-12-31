@@ -17,6 +17,7 @@ type DelugeSource struct {
 }
 
 type DelugePage struct {
+	Observed    int            `json:"observed"`
 	Sources     []DelugeSource `json:"sources"`
 	Next        string         `json:"next,omitempty"`
 	Complete    int            `json:"complete"`

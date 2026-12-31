@@ -122,6 +122,7 @@ type EpisodeProgress struct {
 	Following bool `json:"following"`
 }
 type Request struct {
+	DelugeFollow         *DelugeFollow         `json:"deluge_follow,omitempty" doc:"Administrator view of the optional queue watch for this request."`
 	RequestQuality       string                `json:"request_quality,omitempty" enum:"standard,4k" doc:"Standard permits 720p and 1080p. 4K requires 2160p. Omitted legacy requests keep the original automation rule."`
 	SubtitleRequirements []SubtitleRequirement `json:"subtitle_requirements,omitempty" nullable:"false" maxItems:"5" uniqueItems:"true" doc:"Subtitle tracks requested by the member. Availability depends on the selected local file."`
 	EpisodeProgress      *EpisodeProgress      `json:"episode_progress,omitempty"`

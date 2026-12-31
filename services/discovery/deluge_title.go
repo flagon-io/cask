@@ -11,6 +11,7 @@ import (
 // A title review is isolated from existing request and monitor choices.
 // A client cannot turn an ordinary match into a new monitor by adding a title.
 type delugeScope struct {
+	automatic bool
 	state
 	direct *contract.Media
 	// One snapshot can cover many rows on the same Deluge connection.

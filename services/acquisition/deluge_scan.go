@@ -59,6 +59,7 @@ func (s *Service) scanDeluge(ctx context.Context, in contract.DelugeScan) (contr
 			out.Unavailable++
 			continue
 		}
+		out.Observed++
 		out.Truncated = out.Truncated || truncated
 		wanted := map[string]bool{}
 		for _, title := range slices.Concat(in.RequestTitles, in.Titles[c.binding()]) {

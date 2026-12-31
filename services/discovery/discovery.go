@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	DelugeFollows    map[string]contract.DelugeFollow      `json:"deluge_follows,omitempty"`
 	Accounts         map[string]watchAccount               `json:"watch_accounts,omitempty"`
 	SeriesAutomation contract.SeriesAutomation             `json:"series_automation,omitempty"`
 	History          []historyRecord                       `json:"fulfillment_history,omitempty"`
@@ -119,6 +120,13 @@ func validToken(token string) bool {
 	return len(token) <= 4096 && !strings.ContainsAny(token, " \t\r\n\x00")
 }
 func (s *Service) commit(next state) error {
+	// A movie import or another fulfillment owner ends the watch permanently,
+	// even if the job is later removed. Retain its revision for stale writes.
+	for id, watch := range next.DelugeFollows {
+		if _, assigned := next.Jobs[id]; assigned && watch.Binding != "" {
+			next.setDelugeFollow(id, contract.DelugeFollow{Revision: watch.Revision + 1})
+		}
+	}
 	if err := next.recordHistory(s.state); err != nil {
 		return err
 	}
@@ -450,6 +458,9 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 	out.Offset = start
 	for _, item := range rows[start:end] {
 		r := s.withFulfillmentLocked(s.state.Requests[item.index])
+		if follow, ok := s.state.DelugeFollows[r.ID]; a.admin && ok && r.Status == "approved" && r.Fulfillment == nil {
+			r.DelugeFollow = &follow
+		}
 		if a.admin && r.Fulfillment != nil {
 			r.Fulfillment.TransferID = s.state.Jobs[r.ID].transferID()
 		}
@@ -469,6 +480,9 @@ func stageDecision(next *state, i int, decision string, a actor, explicitMonitor
 	r := next.Requests[i]
 	updated := time.Now().UTC().Format(time.RFC3339Nano)
 	recordDecision(next, r, decision, a, updated)
+	if f := next.DelugeFollows[r.ID]; decision == "cancelled" && f.Binding != "" {
+		next.setDelugeFollow(r.ID, contract.DelugeFollow{Revision: f.Revision + 1})
+	}
 	r.Status = decision
 	if decision == "approved" {
 		r.ApprovalMode = "manual"

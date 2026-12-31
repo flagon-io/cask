@@ -1143,6 +1143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/deluge-imports/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Watch a Deluge queue for an approved request or stop watching */
+        put: operations["follow-request-in-deluge"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/deluge-imports/review": {
         parameters: {
             query?: never;
@@ -2522,7 +2539,7 @@ export interface components {
              * @description Queries charged in the current UTC hour.
              */
             queries_used?: number;
-            /** @description Deluge queue observation and reviewed imports only. */
+            /** @description Allow observation, reviewed imports and explicitly watched requests only. */
             read_only_deluge?: boolean;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
@@ -2626,7 +2643,7 @@ export interface components {
             private_tracker_origin?: string;
             /** @description Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting. */
             protect_seeding?: boolean;
-            /** @description Allow queue observation and reviewed imports only. Blocks new downloads and cross-seeding. Omit to retain the current setting. */
+            /** @description Allow observation, reviewed imports and explicitly watched requests only. Blocks new downloads and cross-seeding. Omit to retain the current setting. */
             read_only_deluge?: boolean;
             /** @description Absolute Unix path reported by this client. Omit to use the deployment default. */
             remote_download_root?: string;
@@ -3521,6 +3538,38 @@ export interface components {
             /** Format: int64 */
             tag_revision?: number;
             title: string;
+        };
+        DelugeFollow: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DelugeFollow.json
+             */
+            readonly $schema?: string;
+            binding?: string;
+            client?: string;
+            /** Format: date-time */
+            last_check?: string;
+            message?: string;
+            /** Format: date-time */
+            next_check?: string;
+            /** Format: int64 */
+            revision: number;
+        };
+        DelugeFollowWrite: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/DelugeFollowWrite.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "start" | "stop" | "check";
+            /** @description Current Deluge queue binding. Required to start. */
+            binding?: string;
+            request_id: string;
+            /** Format: int64 */
+            revision: number;
         };
         DelugeImportBatch: {
             /**
@@ -5332,6 +5381,8 @@ export interface components {
         };
         MovieEndpoints: {
             clients: components["schemas"]["MovieEndpoint"][];
+            /** @description Enabled Deluge queues for local imports, including read-only clients. */
+            deluge_queues?: components["schemas"]["MovieEndpoint"][] | null;
             sources: components["schemas"]["MovieEndpoint"][];
         };
         MovieFolderApproval: {
@@ -6385,6 +6436,8 @@ export interface components {
             conversation_count?: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description Administrator view of the optional queue watch for this request. */
+            deluge_follow?: components["schemas"]["DelugeFollow"];
             episode_progress?: components["schemas"]["EpisodeProgress"];
             fulfillment?: components["schemas"]["Fulfillment"];
             id: string;
@@ -16293,6 +16346,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "follow-request-in-deluge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelugeFollowWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelugeFollow"];
                 };
             };
             /** @description Bad Request */

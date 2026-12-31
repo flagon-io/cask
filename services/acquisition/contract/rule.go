@@ -310,6 +310,7 @@ type MovieEndpoint struct {
 	Binding  string `json:"binding"`
 }
 type MovieEndpoints struct {
-	Sources []MovieEndpoint `json:"sources" nullable:"false"`
-	Clients []MovieEndpoint `json:"clients" nullable:"false"`
+	DelugeQueues []MovieEndpoint `json:"deluge_queues,omitempty" doc:"Enabled Deluge queues for local imports, including read-only clients."`
+	Sources      []MovieEndpoint `json:"sources" nullable:"false"`
+	Clients      []MovieEndpoint `json:"clients" nullable:"false"`
 }
