@@ -3263,6 +3263,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "match_titles": {
+            "description": "Also match unique episode titles in regular season folders. Off by default.",
+            "type": "boolean"
+          },
           "message": {
             "type": "string"
           },
@@ -3305,6 +3309,10 @@
             "description": "Current Deluge queue binding. Required to start.",
             "pattern": "^[a-f0-9]{64}$",
             "type": "string"
+          },
+          "match_titles": {
+            "description": "Also match unique episode titles in regular season folders. Off by default.",
+            "type": "boolean"
           },
           "request_id": {
             "pattern": "^[a-f0-9]{32}$",
@@ -3420,6 +3428,10 @@
           "approved_request": {
             "description": "Fulfills an approved request without starting another download.",
             "type": "boolean"
+          },
+          "episode_title": {
+            "description": "Unique episode title matched in a regular season folder instead of a numbered filename.",
+            "type": "string"
           },
           "id": {
             "description": "Wanted monitor UUID, movie request ID or opaque review token for a new monitor.",
@@ -14744,6 +14756,10 @@
           },
           "client_id": {
             "format": "uuid",
+            "type": "string"
+          },
+          "episode_title": {
+            "description": "Unique episode title matched in a regular season folder instead of a numbered filename.",
             "type": "string"
           },
           "id": {

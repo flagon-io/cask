@@ -20,6 +20,11 @@ import (
 )
 
 func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
+	t.Run("manual", func(t *testing.T) { testDelugeEpisodeRecheck(t, false) })
+	t.Run("title", func(t *testing.T) { testDelugeEpisodeRecheck(t, true) })
+}
+
+func testDelugeEpisodeRecheck(t *testing.T, named bool) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -28,6 +33,9 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	ctx := t.Context()
 	dir, dst := t.TempDir(), t.TempDir()
 	name := "The.Show.S02/blue.mkv"
+	if named {
+		name = "The.Show.S02/Return.mkv"
+	}
 	src := filepath.Join(dir, name)
 	if err := os.Mkdir(filepath.Dir(src), 0700); err != nil {
 		t.Fatal(err)
@@ -46,14 +54,18 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	file := acquisition.TransferFile{Status: "ready", Directory: "/done", Path: name, Size: int64(len(original))}
 	var providerID atomic.Int32
 	providerID.Store(201)
-	var managed atomic.Bool
+	var managed, duplicate atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		switch r.URL.Path {
 		case "/tv/42/season/2":
+			if duplicate.Load() {
+				fmt.Fprint(w, `{"season_number":2,"episodes":[{"id":201,"season_number":2,"episode_number":1,"name":"Return","air_date":"2020-01-02"},{"id":208,"season_number":2,"episode_number":8,"name":"RETURN!","air_date":"2099-01-01"}]}`)
+				return
+			}
 			fmt.Fprintf(w, `{"season_number":2,"episodes":[{"id":%d,"season_number":2,"episode_number":1,"name":"Return","air_date":"2020-01-02"}]}`, providerID.Load())
 		case "/v1/movie/existing-deluge":
-			send(acquisition.DelugeSnapshot{Lookup: lookup, File: file, Filename: "blue.mkv"})
+			send(acquisition.DelugeSnapshot{Lookup: lookup, File: file, Filename: filepath.Base(name)})
 		case "/v1/movie/completion":
 			send(file)
 		case "/v1/availability":
@@ -79,12 +91,21 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	season := 2
 	s.state.Requests = []contract.Request{{ID: strings.Repeat("a", 32), Status: "approved", Season: &season, Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}}
 	review, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick})
-	if err != nil || len(review.Options) != 0 || len(review.Assignments) != 1 {
-		t.Fatal(review, err)
+	in := contract.DelugeImportBatch{ExistingTransfer: pick}
+	if named {
+		if err != nil || len(review.Options) != 1 || review.Options[0].EpisodeTitle != "Return" || len(review.Assignments) != 0 {
+			t.Fatal(review, err)
+		}
+		opt := review.Options[0]
+		in.Choices = []contract.DelugeImportChoice{{DelugeTarget: opt.DelugeTarget, Key: opt.Key}}
+	} else {
+		if err != nil || len(review.Options) != 0 || len(review.Assignments) != 1 {
+			t.Fatal(review, err)
+		}
+		group := review.Assignments[0]
+		opt := group.Targets[0]
+		in.Choices = []contract.DelugeImportChoice{{DelugeTarget: opt.DelugeTarget, Key: group.Files[0].Key, Assignment: opt.Assignment}}
 	}
-	group := review.Assignments[0]
-	opt := group.Targets[0]
-	in := contract.DelugeImportBatch{ExistingTransfer: pick, Choices: []contract.DelugeImportChoice{{DelugeTarget: opt.DelugeTarget, Key: group.Files[0].Key, Assignment: opt.Assignment}}}
 	reject := func() {
 		t.Helper()
 		if _, err := s.queueDeluge(ctx, in); err == nil || len(s.state.Monitors) != 0 || len(s.state.Jobs) != 0 {
@@ -93,9 +114,10 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	}
 	reject()
 	in.Confirm = true
+	token := in.Choices[0].Assignment
 	in.Choices[0].Assignment = strings.Repeat("0", 64)
 	reject()
-	in.Choices[0].Assignment = opt.Assignment
+	in.Choices[0].Assignment = token
 	providerID.Store(202)
 	reject()
 	providerID.Store(201)
@@ -105,7 +127,11 @@ func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
 	if got, err := s.queueDeluge(ctx, in); err != nil || got.Count != 1 {
 		t.Fatal(got, err)
 	}
-	providerID.Store(203)
+	if named {
+		duplicate.Store(true)
+	} else {
+		providerID.Store(203)
+	}
 	if ok, err := s.importOne(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}

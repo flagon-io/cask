@@ -408,7 +408,7 @@ createServer(async (req,res) => {
       if(process.env.CASK_FIXTURE_LIBRARY_BATCH)for(let n=4;n<=14;n++){
         body.episodes.push({season_number:2,episode_number:n,id:9011+n,name:"Episode "+n,air_date:"2025-04-01"});
       }
-      if(process.env.CASK_FIXTURE_ORDER||process.env.CASK_FIXTURE_MULTI)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
+      if(process.env.CASK_FIXTURE_ORDER||process.env.CASK_FIXTURE_MULTI||process.env.CASK_FIXTURE_EPISODE_IDS)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);
       if(process.env.CASK_FIXTURE_LATE_BATCH)body.episodes.forEach(ep=>ep.episode_number+=1088);
       if(process.env.CASK_FIXTURE_DAILY==="manual"){
         Object.assign(body.episodes[0],{id:5101,name:"Daily Report"});
