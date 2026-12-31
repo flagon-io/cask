@@ -1708,6 +1708,77 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function repairSecondDisc(app,member,container){
+  const base="http://127.0.0.1:8080/api";
+  const auth=async page=>{
+    const {token}=await (await page.request.get(base+"/auth/token")).json();
+    return {Authorization:"Bearer "+token};
+  };
+  const tracks=async page=>{
+    const result=await page.request.get(base+"/v1/playback/titles/movie-1003",{headers:await auth(page)});
+    assert.equal(result.status(),200);
+    return (await result.json()).tracks;
+  };
+  const before=await tracks(member);
+  assert.equal(before[0].next_part_id,before[1].id);
+  const pos=await member.request.put(base+"/v1/playback/files/"+before[1].id+"/progress",{
+    headers:await auth(member),data:{revision:0,seconds:5,duration:12,completed:false},
+  });
+  assert.equal(pos.status(),200);
+  const disc=n=>libraryDir+"/"+libraryName+" - Disc "+n+" of 2.webm";
+  const identity=async n=>{
+    const {dev,ino,mtimeNs,size}=await stat(disc(n),{bigint:true});
+    return {dev,ino,mtimeNs,size};
+  };
+  const originals=await Promise.all([1,2].map(identity));
+  await unlink(disc(2));
+  await owner.bringToFront();
+  await owner.reload();
+  const [review]=await Promise.all([
+    owner.waitForResponse(r=>r.url().endsWith("/movie-parts")&&r.request().method()==="GET"),
+    button(container,"Check movie parts").click(),
+  ]);
+  assert.equal(review.status(),200);
+  const checked=await review.json();
+  assert.deepEqual(checked.parts,[
+    {number:1,library:"verified",download:"verified",can_restore:false},
+    {number:2,library:"missing",download:"verified",can_restore:true},
+  ],checked.message);
+  const url=review.url(),revision={"If-Match":review.request().headers()["if-match"]};
+  const headers={...revision,...await auth(member)},admin={...revision,...await auth(owner)};
+  const data={number:2};
+  assert.equal((await member.request.get(url,{headers})).status(),403);
+  assert.equal((await member.request.put(url,{headers,data})).status(),403);
+  assert.equal((await owner.request.put(url,{headers:admin,data:{number:1}})).status(),409);
+  const dialog=owner.getByRole("dialog",{name:"Check movie parts"});
+  const submit=button(dialog,"Restore selected disc");
+  assert.ok(await submit.isDisabled());
+  assert.ok(await dialog.getByRole("radio",{name:/Disc 1/}).isDisabled());
+  await dialog.getByRole("radio",{name:/Disc 2/}).check();
+  const [queued]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"),
+    submit.click(),
+  ]);
+  assert.equal(queued.status(),200);
+  assert.equal((await owner.request.put(url,{headers:admin,data})).status(),412);
+  await dialog.waitFor({state:"hidden"});
+  for(let i=0;i<120;i++){
+    if((await readdir(libraryDir)).length===2)break;
+    await sleep(250);
+  }
+  assert.deepEqual(await Promise.all([1,2].map(identity)),originals);
+  await owner.reload();
+  await container.getByText("Imported",{exact:true}).first().waitFor();
+  app=await restart(app);
+  const after=await tracks(member);
+  assert.deepEqual(after.map(t=>t.id),before.map(t=>t.id));
+  assert.equal(after[0].next_part_id,after[1].id);
+  assert.equal(after[1].progress.seconds,5);
+  assert.equal((await tracks(owner))[1].progress,undefined);
+  console.log("PASS: admin restored one missing disc from Deluge without touching its sibling or losing private resume progress across restart");
+  return app;
+}
+
 async function checkExistingParts(){
   const folder=preMovieDir+"/"+movie.title;
   assert.deepEqual((await readdir(libraryDir)).sort(),[1,2].map(n=>libraryName+" - Disc "+n+" of 2.webm"));
@@ -2085,7 +2156,10 @@ async function checkExistingDeluge(app,member){
     assert.equal(await monitor("S02E03").count(),0);
     assert.equal(await owner.locator("article.monitor-row").count(),3);
   }else await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
-  if(existingParts)await checkExistingParts();
+  if(existingParts){
+    if(direct)app=await repairSecondDisc(app,member,monitor("Fixture Automatic Movie"));
+    await checkExistingParts();
+  }
   const files=existingParts?[]:[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",originalVideo]];
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
@@ -2128,6 +2202,10 @@ async function checkExistingDeluge(app,member){
       await member.goto("http://127.0.0.1:8080/#library");
       await member.reload();
       await button(member,title).first().click();
+      if(existingParts&&title==="Fixture Automatic Movie"){
+        await member.getByRole("button",{name:/^Resume at /}).waitFor();
+        await choose(member.getByRole("combobox",{name:"Movie part to play"}),0);
+      }
       await button(member,"Watch in Cask").click();
       await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
       if(existingParts&&title==="Fixture Automatic Movie"){
@@ -3054,7 +3132,8 @@ async function test(){
         const installed=await stat(dir+"/"+part,{bigint:true});
         assert.ok(original.ino===installed.ino && original.dev===installed.dev);
       }
-      await restart(app,row(owner),member);
+      app=await restart(app,row(owner),member);
+      await repairSecondDisc(app,member,row(owner));
       await member.reload();
       await row(member).getByText("Imported",{exact:true}).waitFor();
       const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();

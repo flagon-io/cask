@@ -8,6 +8,48 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
+func TestMoviePartRecovery(t *testing.T) {
+	key := contract.MovieFileKey("movies/Film/Disc 1.mp4", 1, 20, 32, 40)
+	q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 42}}, RecoverParts: []string{key}}
+	if !validLookup(q) {
+		t.Fatal("rejected movie parts")
+	}
+	for _, keys := range [][]string{{}, {key, key}, {"invalid"}} {
+		invalid := q
+		invalid.RecoverParts = keys
+		if validLookup(invalid) {
+			t.Fatal("invalid keys")
+		}
+	}
+	count := 1
+	part := contract.Item{SourceID: localID, Kind: "movie", TMDBID: 42, MoviePartIssue: true, FileCount: &count, MoviePartKeys: q.RecoverParts}
+	for _, test := range []struct{ source, health, want string }{
+		{"local", "connected", "on_server"}, {"radarr", "connected", "managed"}, {"plex", "connected", "on_server"}, {"radarr", "unavailable", "unknown"}, {"", "", "no_match"},
+	} {
+		data := snapshot{sources: []contract.Source{{ID: localID, Kind: "local", Status: "connected"}}, items: []contract.Item{part}}
+		if test.source != "" {
+			data.sources = append(data.sources, contract.Source{ID: "second", Kind: test.source, Status: test.health})
+			if test.health == "connected" {
+				data.items = append(data.items, contract.Item{Kind: "movie", TMDBID: 42, SourceID: "second"})
+			}
+		}
+		if state := matchAvailability(data, q, true).Items[0].State; state != "unknown" {
+			t.Fatal("ordinary scan ignored incomplete set")
+		}
+		if excludeMovieParts(&data, 43, q.RecoverParts) || excludeMovieParts(&data, 42, []string{"other"}) {
+			t.Fatal("discounted another set")
+		}
+		count = 2
+		if excludeMovieParts(&data, 42, q.RecoverParts) {
+			t.Fatal("discounted unknown file")
+		}
+		count = 1
+		if !excludeMovieParts(&data, 42, q.RecoverParts) || matchAvailability(data, q, true).Items[0].State != test.want {
+			t.Fatal(test)
+		}
+	}
+}
+
 func TestEmptySeriesRecovery(t *testing.T) {
 	id := contract.LibraryItemID("series", "TV", "Show (2024)")
 	identity := contract.MediaIdentity{Kind: "series", TMDBID: 42, TVDBID: 84, Season: 1, Episode: 1}

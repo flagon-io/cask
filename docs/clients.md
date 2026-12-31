@@ -67,7 +67,13 @@ When a Cask movie download finishes with several main videos, open **Requests** 
 - Choose original quality with copy or shared storage hardlinks. Each part must pass the selected resolution and any required audio language checks. Cask checks the transfer and library ownership again before making the folder visible. The filesystem must support atomic directory rename without replacement.
 - Open the movie in **Library** to [play or resume a part](playback.md#play-a-movie-split-across-files). All downloads remain available for seeding.
 
-For torrents already in the queue, see [Import an existing split movie](deluge.md#import-an-existing-split-movie). All split imports require a new movie folder. Conversion, edition-specific requests, upgrades and repair remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
+For torrents already in the queue, see [Import an existing split movie](deluge.md#import-an-existing-split-movie). All split imports require a new movie folder. Conversion, edition-specific requests and upgrades remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
+
+## Restore a missing movie disc
+
+In **Requests** or **Wanted**, open **Check movie parts** on the original import. An administrator can review each library file and its download, choose one missing disc and select **Restore selected disc**. Check again to restore another missing disc. The repair keeps the original name and playback position. It leaves other discs and the seeding torrent in place.
+
+Cask needs the original movie folder, storage mode and complete torrent. It checks the remaining files and asks Catalog to check for competing copies or management claims before writing. Changed files, an unavailable client or a moved folder need manual review. Only new imports with recorded file identities offer this action. It cannot recover older sets by scanning filenames.
 
 ## Enable Transmission downloads
 

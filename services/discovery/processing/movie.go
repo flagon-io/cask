@@ -20,6 +20,8 @@ import (
 
 // Source captures the pinned input identity. Restoring requires the original input and destination.
 type Movie struct {
+	Set            *MovieSet
+	copyModified   *int64
 	Archive        *ArchiveVideo
 	ReviewedSource *Receipt
 	// A new transfer for a missing video requires separate authorization.
@@ -306,7 +308,7 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 		if info, err := dst.Lstat(dir); err != nil || !info.IsDir() {
 			return ErrChanged
 		}
-	} else if dst.MkdirAll(dir, dirMode) != nil {
+	} else if stage == "" && dst.MkdirAll(dir, dirMode) != nil {
 		return ErrOutput
 	}
 	root, err := dst.OpenRoot(dir)
@@ -578,8 +580,11 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 	if err != nil || after.Size() != m.Size || !after.ModTime().Equal(before.ModTime()) {
 		return ErrSource
 	}
+	if m.copyModified != nil && !setCopyTime(out, *m.copyModified) {
+		return ErrOutput
+	}
 	info, err := out.Stat()
-	if err != nil || info.Size() == 0 {
+	if err != nil || m.copyModified != nil && info.ModTime().UnixNano() != *m.copyModified || info.Size() == 0 {
 		return ErrOutput
 	}
 	if err := out.Sync(); errors.Is(err, syscall.ENOSPC) {

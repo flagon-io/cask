@@ -91,6 +91,17 @@ func movieSetKey(j fulfillmentJob, file acquisition.TransferFile, parts []proces
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
+func (s *Service) setMovie(r contract.Request, j fulfillmentJob) processing.Movie {
+	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
+	if j.Independent {
+		m.FilenameTemplate = r.Media.FilenameTemplate
+	}
+	if j.Rule != nil {
+		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
+	}
+	return m
+}
+
 func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulfillmentJob, parts []processing.Receipt) (bool, error) {
 	fail := func(msg string) (bool, error) { return s.saveImport(r.ID, &j, "import_failed", msg) }
 	if s.monitorAvailability(ctx, r.Media, j) != "no_match" {
@@ -100,13 +111,9 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 	if ok, err := s.saveImport(r.ID, &j, "importing", "Verifying all movie parts before adding the folder"); err != nil || !ok {
 		return ok, err
 	}
-	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
-	if j.Independent {
-		m.FilenameTemplate = r.Media.FilenameTemplate
-	}
-	if j.Rule != nil {
-		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
-	}
+	m := s.setMovie(r, j)
+	var published processing.MovieSet
+	m.Set = &published
 	m.BeforePublish = func() bool {
 		var current acquisition.TransferFile
 		if s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", importTransfer(r, j), &current) != nil {
@@ -117,6 +124,10 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 	}
 	switch err := processing.ImportMovieParts(ctx, s.roots.downloads, s.roots.library, m, parts); err {
 	case nil:
+		if validBinding.MatchString(j.ClientBinding) && published.Valid(parts) {
+			j.MovieSources = parts
+			j.MovieSet = &published
+		}
 		s.catalog.invalidateInventory(ctx)
 		return s.saveImport(r.ID, &j, "imported", fmt.Sprintf("Imported all %d movie parts. The original files remain in the torrent.", len(parts)))
 	case processing.ErrSpace:

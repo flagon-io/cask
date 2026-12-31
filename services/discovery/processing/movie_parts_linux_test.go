@@ -50,7 +50,8 @@ func TestImportMovieParts(t *testing.T) {
 			if test == "duplicate" {
 				last = first
 			}
-			m := Movie{Title: "Film", Year: "2024", TMDBID: 2, VerifiedQuality: "720p", Shared: test == "hardlink"}
+			var set MovieSet
+			m := Movie{Set: &set, Title: "Film", Year: "2024", TMDBID: 2, VerifiedQuality: "720p", Shared: test == "hardlink"}
 			dir, name, err := m.destination()
 			if err != nil {
 				t.Fatal(err)
@@ -77,7 +78,8 @@ func TestImportMovieParts(t *testing.T) {
 				}
 				return test != "ownership"
 			}
-			err = ImportMovieParts(ctx, src, dst, m, []Receipt{first, last})
+			parts := []Receipt{first, last}
+			err = ImportMovieParts(ctx, src, dst, m, parts)
 			success := test == "copy" || test == "hardlink"
 			if (err == nil) != success {
 				t.Fatalf("publish: %v", err)
@@ -117,6 +119,88 @@ func TestImportMovieParts(t *testing.T) {
 				if os.SameFile(srcInfo, dstInfo) != m.Shared {
 					t.Fatal("wrong import mode")
 				}
+			}
+			if !success {
+				if len(set.Files) != 0 || set.Folder != 0 {
+					t.Fatal("published receipts for failed set")
+				}
+				return
+			}
+			if !set.Valid(parts) {
+				t.Fatal("invalid receipts")
+			}
+			path := filepath.Join(dst, set.Files[1].Path)
+			m.BeforePublish = func() bool { return true }
+			if _, err := set.Restore(ctx, src, dst, m, parts, 2); err == nil {
+				t.Fatal("replaced intact disc")
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			for _, scenario := range []string{"wrong source", "other video", "ownership", "race", "moved folder", "restore"} {
+				t.Run(scenario, func(t *testing.T) {
+					source := parts
+					extra := filepath.Join(final, "film.avi")
+					if scenario == "wrong source" {
+						source = []Receipt{last, first}
+					}
+					m.BeforePublish = func() bool {
+						switch scenario {
+						case "other video":
+							if err := os.WriteFile(extra, data, 0600); err != nil {
+								t.Fatal(err)
+							}
+						case "race":
+							if err := os.WriteFile(path, []byte("other"), 0600); err != nil {
+								t.Fatal(err)
+							}
+						case "moved folder":
+							if err := os.Rename(final, final+".saved"); err != nil {
+								t.Fatal(err)
+							}
+							if err := os.Mkdir(final, 0700); err != nil {
+								t.Fatal(err)
+							}
+						}
+						return scenario != "ownership"
+					}
+					got, err := set.Restore(ctx, src, dst, m, source, 2)
+					if scenario == "restore" {
+						if err != nil || !got.Valid(parts) || got.Files[1].Health(dst) != "verified" || got.Files[1].Modified != set.Files[1].Modified || got.Files[1].Path != set.Files[1].Path {
+							t.Fatalf("failed restore %v", err)
+						}
+						if first.DownloadHealth(src) != "verified" || last.DownloadHealth(src) != "verified" || got.Files[0] != set.Files[0] || got.Files[0].Health(dst) != "verified" {
+							t.Fatal("originals or survivor changed")
+						}
+						return
+					}
+					if err == nil {
+						t.Fatal("accepted unsafe repair")
+					}
+					switch scenario {
+					case "race":
+						if body, err := os.ReadFile(path); err != nil || string(body) != "other" {
+							t.Fatal("replaced concurrent file")
+						}
+						if err := os.Remove(path); err != nil {
+							t.Fatal(err)
+						}
+					case "other video":
+						if err := os.Remove(extra); err != nil {
+							t.Fatal(err)
+						}
+					case "moved folder":
+						if err := os.Remove(final); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.Rename(final+".saved", final); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if set.Files[1].Health(dst) != "missing" {
+						t.Fatal("published on failure")
+					}
+				})
 			}
 		})
 	}

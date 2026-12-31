@@ -13,3 +13,5 @@ func exchange(*os.Root, string, string) error { return ErrExchange }
 
 func freeBytes(root *os.Root) *uint64        { return nil }
 func moveNew(*os.Root, string, string) error { return ErrExchange }
+
+func setCopyTime(*os.File, int64) bool { return false }

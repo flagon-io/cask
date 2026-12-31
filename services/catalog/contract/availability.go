@@ -54,6 +54,7 @@ type SeriesRecovery struct {
 }
 
 type AvailabilityQuery struct {
+	RecoverParts  []string        `json:"recover_parts,omitempty"`
 	RecoverSeries *SeriesRecovery `json:"recover_series,omitempty"`
 	Items         []MediaIdentity `json:"items"`
 }

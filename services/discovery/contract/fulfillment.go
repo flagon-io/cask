@@ -68,6 +68,7 @@ type Fulfillment struct {
 	Progress         *float64 `json:"progress,omitempty" minimum:"0" maximum:"1"`
 	NextSearchAt     string   `json:"next_search_at,omitempty" format:"date-time"`
 	HardlinkImports  bool     `json:"hardlink_imports,omitempty"`
+	MovieParts       int      `json:"movie_parts,omitempty" doc:"Number of discs with recorded destinations for repair."`
 	CanImport        bool     `json:"can_import,omitempty"`
 	Native           bool     `json:"is_native,omitempty"`
 	ID               string   `json:"id"`
@@ -99,4 +100,22 @@ type RequestFile struct {
 	CanReacquire     bool         `json:"can_reacquire" doc:"The original video and transfer are missing. An administrator can select a replacement using the recorded processing settings."`
 	CanRetry         bool         `json:"can_retry" doc:"Retry the already submitted replacement with its saved import settings."`
 	CanRestore       bool         `json:"can_restore" doc:"The original download matches and the recorded destination is vacant. The worker rechecks the client and library before publication."`
+}
+
+type MoviePartReview struct {
+	Parts   []MoviePartState `json:"parts"`
+	Message string           `json:"message,omitempty"`
+}
+type MoviePartState struct {
+	Number     int    `json:"number"`
+	Library    string `json:"library" enum:"verified,missing,changed,unavailable"`
+	Download   string `json:"download" enum:"verified,missing,changed,unavailable"`
+	CanRestore bool   `json:"can_restore"`
+}
+type MoviePartChoice struct {
+	Number int `json:"number" minimum:"1" maximum:"12"`
+}
+type MoviePartWrite struct {
+	Revision int `json:"revision"`
+	MoviePartChoice
 }

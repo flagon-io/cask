@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { MoviePartRepair } from "./movie-part-repair";
 import { TorrentVideos } from "./torrent-videos";
 import { FollowTorrent } from "./follow-torrent";
 import type { components, operations } from "@/lib/generated/api";
@@ -1526,6 +1527,7 @@ function controls(item: Monitor): Action[] {
       // fall through
     case "blocked":
     case "import_failed":
+      if (item.fulfillment.movie_parts) return ["remove"];
       if (item.can_split_pack) return ["retry", "split_pack", "remove"];
       return item.can_replace ? ["retry", "replace", "remove"] : ["retry", "remove"];
     case "waiting":
@@ -2350,6 +2352,7 @@ export function Wanted({
                     <PackEpisodes monitor={m} busy={busy} refresh={refresh} />
                     {m.fulfillment.transfer_id&&<a className="link-button" href={"#activity/"+m.fulfillment.transfer_id}>View transfer</a>}
                     {m.fulfillment.can_follow_torrent && <FollowTorrent key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
+                    {!!m.fulfillment.movie_parts && <MoviePartRepair key={m.fulfillment.revision} job={m.fulfillment} title={m.media.title} refresh={refresh} disabled={busy} />}
                     {m.fulfillment.can_choose_video && <TorrentVideos key={m.fulfillment.revision} job={m.fulfillment} title={m.media.kind === "series" ? m.media.title + " · S" + m.media.season_number + "E" + m.media.episode_number : m.media.title} refresh={refresh} disabled={busy} />}
                     {m.can_review_folder && <MonitorFolder monitor={m} busy={busy} refresh={refresh} />}
                     <MonitorVersions monitor={m} busy={busy} refresh={refresh} />

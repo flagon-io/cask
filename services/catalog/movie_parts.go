@@ -73,6 +73,12 @@ func (parts movieSequence) playback(item *contract.Item, files map[string]*local
 	item.MovieKey = ""
 	ordered := parts.ordered()
 	item.MoviePartIssue = !ordered
+	if !ordered && len(parts) < 12 {
+		for _, p := range parts {
+			item.MoviePartKeys = append(item.MoviePartKeys, movieKey(p.path, p.info))
+		}
+		slices.Sort(item.MoviePartKeys)
+	}
 	if ordered {
 		item.MovieParts = len(parts)
 	}

@@ -52,7 +52,7 @@ func (j fulfillmentJob) canArmStall() bool {
 }
 
 func (j fulfillmentJob) canReplace() bool {
-	return (j.Display.Status == "import_failed" || j.stalled()) && j.eligibleRelease()
+	return j.MovieSet == nil && (j.Display.Status == "import_failed" || j.stalled()) && j.eligibleRelease()
 }
 
 // The previous transfer belongs to the client. We only stop following it.

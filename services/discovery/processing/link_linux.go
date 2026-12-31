@@ -78,3 +78,12 @@ func freeBytes(root *os.Root) *uint64 {
 	free := uint64(fs.Bavail) * uint64(fs.Bsize)
 	return &free
 }
+
+// Playback IDs include the timestamp. Touch only the pinned, unpublished
+// copy, never the download or a path that could have been exchanged.
+func setCopyTime(file *os.File, modified int64) bool {
+	times := []unix.Timespec{{Nsec: unix.UTIME_OMIT}, unix.NsecToTimespec(modified)}
+	err := unix.UtimesNanoAt(int(file.Fd()), "", times, unix.AT_EMPTY_PATH)
+	runtime.KeepAlive(file)
+	return err == nil
+}

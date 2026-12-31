@@ -1071,6 +1071,9 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.Selection = nil
 		schedule(j, m.Media, now)
 	case (action == "retry" || action == "retry_imports" || action == "change_extension") && status == "import_failed":
+		if j.MovieSet != nil {
+			return failure(409, "Check movie parts before retrying repair.")
+		}
 		if action == "change_extension" {
 			if j.extensionChange() == "" {
 				return failure(409, "Review a verified upgrade before changing extensions.")

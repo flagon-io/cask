@@ -31,6 +31,7 @@ type Item struct {
 	Metadata          *LocalMetadata  `json:"metadata,omitempty"`
 	MatchToken        string          `json:"match_token,omitempty" doc:"Review token for eligible local titles without an embedded TMDB tag"`
 	LocalTitle        string          `json:"local_title,omitempty" doc:"Original local title for matched or refreshed records"`
+	MoviePartKeys     []string        `json:"-"`
 	MovieKey          string          `json:"-"`
 	MatchAnchor       string          `json:"-"`
 	PosterID          string          `json:"poster_id,omitempty" doc:"Opaque catalog poster key. Request through the authenticated posters endpoint."`
