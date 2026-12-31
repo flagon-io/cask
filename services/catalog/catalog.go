@@ -238,6 +238,9 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(page)
 	})))
+	for _, method := range []string{"GET", "PUT"} {
+		mux.Handle(method+" /v1/library-rules", auth.RequireService(token, http.HandlerFunc(s.serveLibraryRules)))
+	}
 	mux.Handle("GET /v1/posters/{id}", auth.RequireService(token, http.HandlerFunc(s.servePoster)))
 	mux.Handle("GET /v1/comparison", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.serveComparison(w, r, token)

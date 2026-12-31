@@ -141,6 +141,11 @@ try {
   console.log(
     "PASS: continuous list, cancelled in-flight filter change and manual paging round trip",
   );
+  const savedRules = page.locator(".library-rules");
+  await savedRules.locator("summary").click();
+  await savedRules.getByLabel("Collection name").fill("Movie night");
+  await button(savedRules,"Save collection").click();
+  await button(savedRules,"Movie night").waitFor();
   // Two Plex records with the same TMDB ID must open distinct player destinations.
   plex = createServer((req, res) => {
     assert.equal(req.method, "GET");
@@ -169,6 +174,12 @@ try {
   });
   assert.ok(saved.ok(), "save fixture " + saved.status());
   await page.reload();
+  await savedRules.locator("summary").click();
+  await button(savedRules,"Movie night").click();
+  await page.locator('button[aria-pressed="true"]').filter({hasText:"Movies"}).waitFor();
+  await button(savedRules,"Remove collection Movie night").click();
+  await button(savedRules,"Movie night").waitFor({state:"detached"});
+  console.log("PASS: saved collection restored the movie filter after reload and included new Plex titles");
   await button(page, "A Cut Above").first().click();
   const details = page.locator(".library-detail");
   for (const [cut, id] of [["Extended", "91"], ["Director's Cut", "92"]]) {

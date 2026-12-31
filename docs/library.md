@@ -84,6 +84,10 @@ Library opens in poster view. Switch to the list for source and file details. Mo
 
 Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A local movie or series folder can also contain a `poster.jpg`, `poster.jpeg`, `poster.png` or `poster.webp` file up to 5 MiB. For series, put the image in the show folder above the season folders. When artwork is unavailable, Cask can use a matched TMDB ID and your configured TMDB credential. Titles without artwork remain browsable.
 
+### Save a collection
+
+Set a title search, media type, genre, player or sort order in the Library. Open **My collections**, give the current selection a name and choose **Save collection**. You can save up to 24 combinations per account. Open one to apply those filters from the first page, including new matching titles and their current posters. **Remove** forgets only the saved rule. These collections are private to Cask and leave connected libraries unchanged.
+
 ## Keep a restricted catalog separate
 
 This feature is disabled by default. It supports a separate local video inventory and a private watchlist for **one named administrator**. It never sends titles to metadata providers, download clients or shared notifications.
