@@ -655,8 +655,33 @@ COPY --from=season /tmp/season.ok /
 COPY --from=skipped /tmp/skipped.ok /
 COPY --from=replacement /tmp/replacement.ok /
 
-# Exercise the movie and television lifecycles separately using the same
-# isolated scenarios as the split CI jobs.
+# Run a workflow on its own using the same isolated scenarios as the split CI jobs.
+FROM scratch AS quality-coverage
+COPY --from=deluge-staging /tmp/deluge-staging.ok /
+COPY --from=deluge-policy /tmp/deluge-policy.ok /
+COPY --from=deluge-import-score-upgrades /tmp/deluge-import-score-upgrades.ok /
+COPY --from=deluge-library-score-upgrade /tmp/deluge-library-score-upgrade.ok /
+COPY --from=audio-mismatch /tmp/audio-mismatch.ok /
+COPY --from=audio-commentary /tmp/audio-commentary.ok /
+COPY --from=movie-extension /tmp/movie-extension.ok /
+
+FROM scratch AS sources-coverage
+COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
+COPY --from=rss-history /tmp/rss-history.ok /
+COPY --from=cookie-rss /tmp/cookie-rss.ok /
+COPY --from=private-rss /tmp/private-rss.ok /
+
+FROM scratch AS library-coverage
+COPY --from=local-imports /tmp/local-imports.ok /
+COPY --from=movie-parts /tmp/movie-parts.ok /
+COPY --from=deluge-library-recovery /tmp/deluge-library-recovery.ok /
+COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
+COPY --from=linked-cuts /tmp/linked-cuts.ok /
+
+FROM scratch AS processing-coverage
+COPY --from=nzb-conversion-restore /tmp/nzb-conversion-restore.ok /
+COPY --from=deluge-disc-conversion /tmp/deluge-disc-conversion.ok /
+
 FROM scratch AS movie-coverage
 COPY --from=movie-follow /tmp/movie-follow.ok /
 COPY --from=collections /tmp/collections.ok /
