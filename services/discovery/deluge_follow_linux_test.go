@@ -34,6 +34,26 @@ func TestDelugeFollow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	movieSet := func(withTotal bool) acquisition.TransferFile {
+		f := acquisition.TransferFile{Directory: "/done", Status: "ambiguous"}
+		bytes, err := os.ReadFile(filepath.Join(downloads, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range []string{"2", "1"} {
+			stem := "Film.2023.1080p.WEB.Disc." + n
+			if withTotal {
+				stem += ".of.2"
+			}
+			file := stem + ".mkv"
+			if err := os.WriteFile(filepath.Join(downloads, file), bytes, 0600); err != nil {
+				t.Fatal(err)
+			}
+			f.Videos = append(f.Videos, acquisition.TorrentVideo{Name: file, Path: file, Size: info.Size()})
+		}
+		return f
+	}
+	complete, unknown := movieSet(true), movieSet(false)
 	client, _ := ident.NewV7()
 	binding := strings.Repeat("a", 64)
 	id := strings.Repeat("b", 32)
@@ -74,6 +94,19 @@ func TestDelugeFollow(t *testing.T) {
 				if n == 2 {
 					p.Sources[0] = source("d")
 				}
+			case "set and single", "no total", "missing after scan":
+				other := source("d")
+				other.Snapshot.File = complete
+				if mode.Load() == "no total" {
+					other.Snapshot.File = unknown
+				}
+				if mode.Load() == "missing after scan" {
+					p.Sources = nil
+					if n == 2 {
+						other.Snapshot.File = unknown
+					}
+				}
+				p.Sources = append(p.Sources, other)
 			case "duplicate":
 				if in.After == "" {
 					p.Next = strings.Repeat("c", 64)
@@ -120,7 +153,7 @@ func TestDelugeFollow(t *testing.T) {
 	}
 	s = open()
 	now := time.Now().UTC()
-	for _, m := range []string{"offline", "truncated", "skipped", "duplicate", "owned", "changed"} {
+	for _, m := range []string{"offline", "truncated", "skipped", "duplicate", "owned", "changed", "set and single", "no total", "missing after scan"} {
 		reads.Store(0)
 		mode.Store(m)
 		if err := s.checkDelugeFollow(ctx, now); err != nil || reads.Load() == 0 || len(s.state.Jobs) != 0 || s.state.DelugeFollows[id].Message == "" {

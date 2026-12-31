@@ -3,6 +3,7 @@
 [Quick start](../README.md#quick-start) · [Connect a client](clients.md) · [Download approvals](automation.md) · [Tested workflows](replacement.md#deluge-replacement-progress)
 
 - [Find Wanted movies and episodes in Deluge](#find-wanted-movies-and-episodes-in-deluge)
+- [Import an existing split movie](#import-an-existing-split-movie)
 - [Watch Deluge for approved requests](#watch-deluge-for-approved-requests)
 - [Import a torrent already in Deluge](#import-a-torrent-already-in-deluge)
 - [Import a movie or season from a Deluge archive](#import-a-movie-or-season-from-a-deluge-archive)
@@ -33,6 +34,14 @@ Check the client, torrent, file, measured resolution and size. **Select unique m
 
 Confirm and queue up to 12 videos from any combination of transfers. Cask verifies every selected file and its monitor or request before saving the batch together. If a selection changed, review again. After queueing, each import runs independently with its own status and retry in Wanted or Requests. Deluge keeps the originals.
 
+## Import an existing split movie
+
+Use **Find in Deluge** for approved requests and Wanted monitors, or **Activity > Transfers > Import to Wanted** for a one-time import. A read-only queue is sufficient. A numbered movie set counts as one selection. Review every filename in order and check that the last disc is present.
+
+The transfer must contain 2 to 12 main videos in one directory. Match the movie title and year, use a common release name and [number the files consecutively](clients.md#import-a-split-movie-from-deluge). All parts must have the same measured resolution. Cask rechecks every source and library ownership before adding the complete folder. Existing folders, edition requests and upgrade monitors are ineligible. A failed verification leaves the originals in Deluge.
+
+**Watch Deluge** also supports split movies when every file declares the total, such as `Film.2024.Disc.1.of.2.mkv` and `Film.2024.Disc.2.of.2.mkv`. For files named only `CD1` and `CD2`, confirm the set manually. Automatic repair and upgrades of split movies remain unavailable.
+
 ## Watch Deluge for approved requests
 
 Use a watch when another tool or person adds torrents to Deluge. An administrator can have Cask import matching completed videos, including future episodes, without an indexer. Read-only Deluge connections work. This writes to your library and leaves Deluge jobs and their files alone.
@@ -50,10 +59,10 @@ A changed connection needs a new watch. An incomplete scan holds imports for rev
 An administrator can bring a completed movie or selected episodes into the library while Deluge keeps seeding. Configure the Deluge download mapping and library imports first.
 
 1. Open **Activity > Transfers** and choose **Import to Wanted** on a finished torrent. Cask checks for eligible requests and Wanted entries. If the title is new, choose **Import a new title**. Select **Movie** or **Series**, optionally choose a movie edition, then search by name or enter a TMDB ID such as `#1234`. Check the title and year before choosing a result.
-2. Check each filename, movie year or episode number, measured resolution and size. Select up to 12 files, one per movie or episode. Confirm the matches and choose **Queue imports**.
+2. Check each filename, movie year or episode number, measured resolution and size. Select up to 12 matches, one per movie or episode. Confirm the matches and choose **Queue imports**.
 3. Check progress or retry a failed import in **Wanted**. Once imported, open the title in **Library** for playback.
 
-**Import a new title** works with a read-only Deluge connection, without an indexer, request or prior monitor. Each confirmed video gets a one-time Wanted entry for import and recovery. It does not start searches or follow future episodes. A numbered special can be imported directly. Cask checks the release date, current ownership, blocklist and selected files again at confirmation.
+**Import a new title** works with a read-only Deluge connection, without an indexer, request or prior monitor. Each confirmed movie or episode gets a one-time Wanted entry. Single-file imports also support recovery. It does not start searches or follow future episodes. A numbered special can be imported directly. Cask checks the release date, current ownership, blocklist and selected files again at confirmation.
 
 For a movie or episode already covered by a request or monitor, use **Check existing requests and Wanted**. Existing monitors need the same Deluge connection and library imports enabled. Unselected paused monitors stay paused. Existing automatic upgrade rules can start searching after import.
 

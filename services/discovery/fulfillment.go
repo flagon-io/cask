@@ -37,6 +37,7 @@ type pendingExtension struct {
 type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
 	ManualIdentity    string                      `json:"manual_identity,omitempty"`
+	MovieSources      []processing.Receipt        `json:"movie_sources,omitempty"`
 	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
 	KeepBackups       int                         `json:"keep_backups,omitempty"`
@@ -376,6 +377,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 		j.ManualIdentity = ""
 	}
 	if j.Hash == "" || status == "dispatching" {
+		j.MovieSources = nil
 		j.VideoKey = ""
 	}
 	if status != "needs_review" {
@@ -776,6 +778,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
+			return false
+		}
+		if len(j.MovieSources) > 0 && !j.validMovieSources(requests[id]) {
 			return false
 		}
 		if j.VideoKey != "" && !validBinding.MatchString(j.VideoKey) {

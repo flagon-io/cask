@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/flagon-io/cask/pkg/medianame"
@@ -28,11 +29,25 @@ func splitMovieFile(m contract.Media, name string) bool {
 // Only offer the entire transfer as one choice. Do not infer completion
 // from a subset of its videos or let one disc satisfy a movie request.
 func (s *Service) movieSet(ctx context.Context, r contract.Request, j fulfillmentJob, file acquisition.TransferFile) (videoCandidate, bool) {
+	if !j.eligibleMovieSet() {
+		return videoCandidate{}, false
+	}
+	set, ok := s.readMovieSet(ctx, r, file, false)
+	if !ok || len(j.MovieSources) > 0 && !slices.Equal(j.MovieSources, set.parts) {
+		return videoCandidate{}, false
+	}
+	set.option.Key = movieSetKey(j, file, set.parts, set.option.Parts)
+	return set, true
+}
+
+func (j fulfillmentJob) eligibleMovieSet() bool {
+	return j.eligibleTorrentVideo() && j.ImportMode == "copy" && !j.Upgrade && j.AfterImport == nil && !j.LinkedMovie && j.Published == nil && j.Installed == nil && validQuality(j.Selection.Quality)
+}
+
+func (s *Service) readMovieSet(ctx context.Context, r contract.Request, file acquisition.TransferFile, requireTotal bool) (videoCandidate, bool) {
 	var none videoCandidate
 	n := len(file.Videos)
-	if n < 2 || n > 12 || file.Usenet || file.Status != "ambiguous" || !j.allowsVideoReview() ||
-		r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" || j.ImportMode != "copy" ||
-		j.Upgrade || j.AfterImport != nil || j.LinkedMovie || j.Published != nil || j.Installed != nil || !validQuality(j.Selection.Quality) {
+	if n < 2 || n > 12 || file.Usenet || file.Status != "ambiguous" || r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" {
 		return none, false
 	}
 	parts := make([]processing.Receipt, n)
@@ -43,7 +58,7 @@ func (s *Service) movieSet(ctx context.Context, r contract.Request, j fulfillmen
 	for i, v := range file.Videos {
 		name := path.Base(v.Path)
 		base, family, num, total := medianame.MoviePart(strings.TrimSuffix(name, path.Ext(name)))
-		if num < 1 || num > n || total != 0 && total != n || names[num-1] != "" || v.Name == "" || v.Size <= 0 || v.Size > math.MaxInt64-size || ctx.Err() != nil {
+		if num < 1 || num > n || (requireTotal || total != 0) && total != n || names[num-1] != "" || v.Name == "" || v.Size <= 0 || v.Size > math.MaxInt64-size || ctx.Err() != nil {
 			return none, false
 		}
 		if i == 0 {
@@ -68,9 +83,12 @@ func (s *Service) movieSet(ctx context.Context, r contract.Request, j fulfillmen
 		size += v.Size
 		parts[num-1], names[num-1] = src, v.Name
 	}
+	return videoCandidate{option: contract.TorrentVideoOption{Name: fmt.Sprintf("Movie set (%d parts)", n), Size: size, Parts: names}, parts: parts}, true
+}
+
+func movieSetKey(j fulfillmentJob, file acquisition.TransferFile, parts []processing.Receipt, names []string) string {
 	data, _ := json.Marshal([]any{"movie-parts", j.Display.ID, j.Hash, j.Selection.ClientID, j.Selection.ClientRevision, j.ClientBinding, file.DownloadMapping, file.Directory, parts, names})
-	key := fmt.Sprintf("%x", sha256.Sum256(data))
-	return videoCandidate{option: contract.TorrentVideoOption{Key: key, Name: fmt.Sprintf("Movie set (%d parts)", n), Size: size, Parts: names}, parts: parts}, true
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
 func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulfillmentJob, parts []processing.Receipt) (bool, error) {

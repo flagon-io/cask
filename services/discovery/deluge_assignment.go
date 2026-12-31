@@ -142,7 +142,7 @@ func (st state) sourceAssigned(src processing.Receipt) bool {
 		return p.Inode != 0 && src.Inode == p.Inode && src.Device == p.Device || src.Path == p.Path
 	}
 	for _, j := range st.Jobs {
-		if j.ManualSource != nil && same(*j.ManualSource) || j.Published != nil && same(j.Published.Download) {
+		if slices.ContainsFunc(j.MovieSources, same) || j.ManualSource != nil && same(*j.ManualSource) || j.Published != nil && same(j.Published.Download) {
 			return true
 		}
 	}

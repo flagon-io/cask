@@ -209,7 +209,7 @@ func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r cont
 	unique := uniqueDelugeFiles(matches)
 	var pending []delugeMatch
 	for _, m := range unique {
-		if scope.sourceAssigned(*m.job.ManualSource) || s.monitorAvailability(ctx, m.media, m.job) != "no_match" {
+		if slices.ContainsFunc(m.job.delugeSources(), scope.sourceAssigned) || s.monitorAvailability(ctx, m.media, m.job) != "no_match" {
 			continue
 		}
 		pending = append(pending, m)
@@ -243,6 +243,9 @@ func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r cont
 		return "Import held. Check ownership, storage and the selected queue."
 	}
 	message := "Queued one video. The original stays in Deluge."
+	if len(pending[0].job.MovieSources) > 0 {
+		message = fmt.Sprintf("Queued all %d movie parts. Originals stay in Deluge.", len(pending[0].job.MovieSources))
+	}
 	if len(pending) > 1 {
 		message = fmt.Sprintf("Queued %d videos. Originals stay in Deluge.", len(pending))
 	}

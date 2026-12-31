@@ -3433,6 +3433,17 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "description": "Ordered movie filenames. Approving this choice imports every listed part together.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "quality": {
             "enum": [
               "720p",
@@ -14535,6 +14546,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "parts": {
+            "description": "Ordered movie filenames. Approving this choice imports every listed part together.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "quality": {
             "enum": [

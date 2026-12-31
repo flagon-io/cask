@@ -67,7 +67,7 @@ When a Cask movie download finishes with several main videos, open **Requests** 
 - Choose original quality with copy or shared storage hardlinks. Each part must pass the selected resolution and any required audio language checks. Cask checks the transfer and library ownership again before making the folder visible. The filesystem must support atomic directory rename without replacement.
 - Open the movie in **Library** to [play or resume a part](playback.md#play-a-movie-split-across-files). All downloads remain available for seeding.
 
-This covers new movie folders for Cask downloads. Conversion, edition-specific requests, upgrades, repair and adoption of existing Deluge sets remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
+For torrents already in the queue, see [Import an existing split movie](deluge.md#import-an-existing-split-movie). All split imports require a new movie folder. Conversion, edition-specific requests, upgrades and repair remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
 
 ## Enable Transmission downloads
 

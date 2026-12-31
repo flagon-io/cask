@@ -18,6 +18,11 @@ import (
 )
 
 func TestExistingDelugeImport(t *testing.T) {
+	t.Run("single", func(t *testing.T) { testExistingDelugeImport(t, false) })
+	t.Run("movie set", func(t *testing.T) { testExistingDelugeImport(t, true) })
+}
+
+func testExistingDelugeImport(t *testing.T, split bool) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -31,6 +36,10 @@ func TestExistingDelugeImport(t *testing.T) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	name := "Film.2023.1080p.WEB.mkv"
+	const first = "Film.2023.1080p.WEB.CD1.mkv"
+	if split {
+		name = "Film.2023.1080p.WEB.CD2.mkv"
+	}
 	src := filepath.Join(dir, name)
 	if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", src).CombinedOutput(); err != nil {
 		t.Fatal(err, string(b))
@@ -39,13 +48,25 @@ func TestExistingDelugeImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var conflict, changed atomic.Bool
+	if split {
+		if err := os.WriteFile(filepath.Join(dir, first), original, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var conflict, changed, incomplete atomic.Bool
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer internal" || r.Method != "POST" {
 			t.Error("missing internal authentication")
 		}
 		file := acquisition.TransferFile{Status: "ready", Directory: "/done", Path: name, Size: int64(len(original))}
+		if split {
+			files := []acquisition.TorrentVideo{{Name: name, Path: name, Size: file.Size}, {Name: first, Path: first, Size: file.Size}}
+			if incomplete.Load() {
+				files[0].Path = "Film.2023.1080p.WEB.CD3.mkv"
+			}
+			file = acquisition.TransferFile{Status: "ambiguous", Directory: "/done", Videos: files}
+		}
 		switch r.URL.Path {
 		case "/v1/movie/existing-deluge":
 			var got acquisition.ExistingTransfer
@@ -133,7 +154,7 @@ func TestExistingDelugeImport(t *testing.T) {
 		t.Fatal(review, err)
 	}
 	v := review.Options[0]
-	if v.Quality != "1080p" || v.ID != id || v.Name != name {
+	if v.Quality != "1080p" || v.ID != id || !split && v.Name != name || split && (len(v.Parts) != 2 || v.Parts[0] != first || v.Parts[1] != name || v.Size != 2*int64(len(original))) {
 		t.Fatal(v)
 	}
 	in := contract.DelugeImportBatch{ExistingTransfer: pick, Choices: []contract.DelugeImportChoice{{DelugeTarget: v.DelugeTarget, Key: v.Key}}}
@@ -145,6 +166,24 @@ func TestExistingDelugeImport(t *testing.T) {
 	}
 	reject()
 	in.Confirm = true
+	if split {
+		incomplete.Store(true)
+		reject()
+		incomplete.Store(false)
+		held, err := s.reviewTransfer(ctx, pick, nil, nil, nil)
+		if err != nil || len(held) != 1 {
+			t.Fatal(err)
+		}
+		if _, ok := s.readMovieSet(ctx, contract.Request{Media: rec.Media}, held[0].file, true); ok {
+			t.Fatal("watch accepted files without a declared total")
+		}
+		part := held[0].job.MovieSources[1]
+		s.state.Jobs["competing"] = fulfillmentJob{ManualSource: &part}
+		if _, err := s.commitDeluge(ctx, held, in.Choices); err == nil {
+			t.Fatal("assigned second disc twice")
+		}
+		delete(s.state.Jobs, "competing")
+	}
 	changed.Store(true)
 	reject()
 	changed.Store(false)
@@ -180,7 +219,7 @@ func TestExistingDelugeImport(t *testing.T) {
 		t.Fatal("worker", err)
 	}
 	s = open()
-	if j := s.state.Jobs[id]; j.Display.Status != "import_failed" || j.Display.CanChooseVideo || j.ManualSource == nil || calls.Load() < 2 {
+	if j := s.state.Jobs[id]; j.Display.Status != "import_failed" || j.Display.CanChooseVideo || !split && j.ManualSource == nil || split && (len(j.MovieSources) != 2 || !s.state.sourceAssigned(j.MovieSources[1])) || calls.Load() < 2 {
 		t.Fatal(j.Display)
 	}
 	if files, err := os.ReadDir(library); err != nil || len(files) != 0 {

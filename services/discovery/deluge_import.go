@@ -136,6 +136,23 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	candidates := st.candidates(lookup.ClientBinding, now)
 	seasons := delugeSeasons{}
 	var out []delugeMatch
+	if len(videos) > 1 {
+		for _, candidate := range candidates {
+			m, ok, err := s.delugeMovieSet(ctx, st, in, row, candidate)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, m)
+				if len(out) > 50 {
+					return nil, failure(409, "Too many matching movie sets. Check overlapping requests.")
+				}
+			}
+		}
+		if len(out) > 0 {
+			return out, nil
+		}
+	}
 	for _, v := range videos {
 		single := file
 		single.Status, single.Path, single.Size, single.Videos = "ready", v.Path, v.Size, nil
@@ -292,15 +309,20 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 			if v.ID != choice.ID || v.Revision != choice.Revision || v.Key != choice.Key || match.assignment != choice.Assignment {
 				continue
 			}
-			source := match.job.ManualSource
-			inode := [2]uint64{source.Device, source.Inode}
-			if sources[source.Path] || source.Inode != 0 && inodes[inode] {
-				return none, failure(400, "Select each video only once.")
+			files := match.job.delugeSources()
+			if len(files) == 0 {
+				return none, failure(412, "The selected files changed. Refresh the transfer.")
+			}
+			for _, source := range files {
+				inode := [2]uint64{source.Device, source.Inode}
+				if sources[source.Path] || source.Inode != 0 && inodes[inode] {
+					return none, failure(400, "Select each video only once.")
+				}
+				sources[source.Path], inodes[inode] = true, true
 			}
 			if s.monitorAvailability(ctx, match.media, match.job) != "no_match" {
 				return none, failure(409, "A library or manager conflicts with this selection. Check ownership before importing.")
 			}
-			sources[source.Path], inodes[inode] = true, true
 			selected[v.ID] = match
 			break
 		}
@@ -325,8 +347,13 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 				return none, failure(412, "The watch changed during inspection.")
 			}
 		}
-		if (match.followRevision != 0 || match.assignment != "" || match.direct) && next.sourceAssigned(*j.ManualSource) {
+		if (match.followRevision != 0 || match.assignment != "" || match.direct || len(j.MovieSources) > 0) && slices.ContainsFunc(j.delugeSources(), next.sourceAssigned) {
 			return none, failure(412, "This video is already assigned to another import. Refresh the transfer.")
+		}
+		for _, src := range j.delugeSources() {
+			if !src.Matches(s.roots.downloads) {
+				return none, failure(412, "A download changed. Review the files again.")
+			}
 		}
 		if match.direct || match.option.ApprovedRequest {
 			eligible := match.direct && next.canAddDelugeVideo(match.media, time.Now().UTC())
@@ -341,7 +368,7 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 					return next.acceptsDelugeRequest(r, time.Now().UTC())
 				})
 			}
-			if !eligible || !j.ManualSource.Matches(s.roots.downloads) {
+			if !eligible {
 				return none, failure(412, "The title, request or download changed. Review the transfer again.")
 			}
 			fresh, err := newJob(contract.FulfillmentRoute{Kind: match.media.Kind, Revision: 1})
@@ -356,15 +383,20 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 					return none, err
 				}
 			}
-			if j.VideoKey != "" {
+			if len(j.MovieSources) > 0 {
+				j.VideoKey = movieSetKey(j, match.file, j.MovieSources, match.option.Parts)
+			} else if j.VideoKey != "" {
 				j.VideoKey = torrentVideoKey(j, match.file, *j.ManualSource)
 			}
-		} else if old.Display.Revision != match.option.Revision || old.Display.ID != j.Display.ID || !next.acceptsDeluge(contract.Request{Media: match.media}, old, j.ClientBinding, time.Now().UTC()) || !j.ManualSource.Matches(s.roots.downloads) {
+		} else if old.Display.Revision != match.option.Revision || old.Display.ID != j.Display.ID || !next.acceptsDeluge(contract.Request{Media: match.media}, old, j.ClientBinding, time.Now().UTC()) {
 			return none, failure(412, "The monitor or download changed during approval.")
 		}
 		message := "Importing the reviewed Deluge video. The original will stay in place."
 		if match.followRevision != 0 {
 			message = "Importing a matching video from the watched Deluge queue."
+		}
+		if len(j.MovieSources) > 0 {
+			message = fmt.Sprintf("Importing %d movie parts together. All originals stay in Deluge.", len(j.MovieSources))
 		}
 		updateJob(&j, "waiting", message)
 		next.Jobs[id] = j
