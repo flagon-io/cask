@@ -18,6 +18,12 @@ The default Compose mount maps `./library` to `/library`. Use `CASK_LIBRARY_PATH
 
 Use a folder per title. Movie files directly under `Movies` are also recognized. For a single episode, use `S01E02`, `S1E2`, `1x02` or `01x02`. The x form accepts one or two season digits and exactly two episode digits. Cask recognizes these names in the library, returned releases, RSS feeds and completed downloads. Indexer queries use `S01E02` by default. Choose an alternate spelling per source under **Episode query format**. Mixed or repeated labels require review. Use the S/E format for combined episodes. Counts represent files, not episode completeness. Untagged titles appear in Library but cannot participate in exact identity checks. Symlinks, hidden files, empty files and common extras folders are skipped. An unreadable directory, a scan deeper than eight levels or over 250,000 entries reports an unavailable source and blocks automatic acquisition.
 
+### Episodes without a show folder
+
+Cask groups loose episodes directly under `TV`, `TV Shows` or `Series` by the exact title before the episode number. For example, `TV/Example (2020) {tmdb-123} - S01E01.mkv` and `TV/Example (2020) {tmdb-123}.1x02.mp4` play in order. Keep the title, year and optional tag consistent. A show directory with the same name stays separate.
+
+For untagged episodes, use [Match local titles](#match-a-local-library). Review the match again if the group changes. A shared directory cannot establish ownership for automatic upgrades or recovery. Cask leaves the files in place. Put private videos outside the library roots.
+
 ## Track movie and episode file changes
 
 Open **Library > File history** as an administrator. Choose **Scan files** to record a starting inventory. The first scan lists the videos already on disk without counting them as new additions. This covers your existing movie and TV folders, including files added outside Cask.
@@ -32,7 +38,7 @@ Watch mode also scans every 15 minutes to catch missed events. Some network moun
 
 - **Changes** lists the latest 10,000 additions, changes, disappearances and returns. A file move can produce two entries. Cask compares paths, sizes, modification times and, on Linux, filesystem and inode numbers. Changes to episode overlap warnings also appear here.
 - **Missing** lists up to 250,000 paths absent from the latest successful scan. Check the mount before replacing anything. For Cask imports, use the recovery controls in Wanted or Requests.
-- **Needs review** flags empty videos, missing or duplicate [movie parts](playback.md#play-a-movie-split-across-files), TV files without a show folder or clear episode label, and overlapping numbers in the same show folder and season. For example, a combined S01E01-E03 and a separate S01E02 both appear here.
+- **Needs review** flags empty videos, missing or duplicate [movie parts](playback.md#play-a-movie-split-across-files), TV files without a show title or clear episode label, and overlapping numbers in the same folder or loose group and season. For example, a combined S01E01-E03 and a separate S01E02 both appear here.
 - **All files** searches the current inventory by relative path. A listed file may still need matching or conversion before playback.
 
 Scans follow the same video extensions, folder exclusions and directory limits as the local library. A failed scan keeps the last complete inventory. If a previously scanned top-level media directory disappears, restore the mount or directory before scanning again. An accessible but empty directory may look like missing files. Manual scans have a short request timeout. For a large library, schedule a scan to allow up to three minutes. File history never edits, deletes or automatically reacquires a video.

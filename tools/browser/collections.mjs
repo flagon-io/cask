@@ -207,7 +207,7 @@ try{
   await button(files,"Missing").click();
   await files.getByText("movies/Sunrise (2024) {tmdb-1200}.webm",{exact:true}).waitFor();
   await button(files,"Needs review").click();
-  await files.getByText("Missing show folder or episode number",{exact:true}).waitFor();
+  await files.getByText("Missing show title or episode number",{exact:true}).waitFor();
   assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await button(files,"Close file history").click();
   await restart(app,null,null,2);
@@ -225,8 +225,15 @@ try{
   await choose(schedule,"watch");
   await files.getByText(/Watching movie and TV folders/).waitFor();
   await add("TV/Live/Season 01","Live.S01E01.webm");
+  await add("TV","Loose (2025) - S01E01.webm");
   await files.getByText("TV/Live/Season 01/Live.S01E01.webm",{exact:true}).waitFor({timeout:30000});
-  await files.getByText("3 present / 0 missing").waitFor();
+  await files.getByText("TV/Loose (2025) - S01E01.webm",{exact:true}).waitFor({timeout:30000});
+  await files.getByText("4 present / 0 missing").waitFor();
+  await files.getByText("1 need review",{exact:true}).waitFor();
+  await button(files,"Needs review").click();
+  await files.getByText("TV/Series/"+longName,{exact:true}).waitFor();
+  await files.getByText("TV/Loose (2025) - S01E01.webm",{exact:true}).waitFor({state:"detached"});
+  await files.getByText("Missing show title or episode number",{exact:true}).waitFor();
   assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await choose(schedule,"manual");
   await schedule.getByText("Manual").waitFor();

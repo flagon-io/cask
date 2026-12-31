@@ -410,7 +410,7 @@ func attachSeriesLinks(data snapshot, out contract.AvailabilityResult, upgrade b
 	}
 	for i, q := range out.Items {
 		v := series[q.TMDBID]
-		if q.Kind != "series" || v == nil || v.AmbiguousEpisodes || v.DuplicateEpisodes ||
+		if q.Kind != "series" || v == nil || v.LooseSeries || v.AmbiguousEpisodes || v.DuplicateEpisodes ||
 			q.TVDBID > 0 && v.TVDBID > 0 && q.TVDBID != v.TVDBID || upgrade && !v.IndexedEpisodes[[2]int{q.Season, q.Episode}] {
 			continue
 		}
