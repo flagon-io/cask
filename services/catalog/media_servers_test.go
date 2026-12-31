@@ -147,7 +147,7 @@ func TestRemoteEditionPresence(t *testing.T) {
 				case "/library/sections/1/all":
 					w.Write([]byte(`{"MediaContainer":{"size":3,"Metadata":[
 						{"ratingKey":"1","type":"movie","title":"Film","editionTitle":"Extended Edition","Guid":[{"id":"tmdb://1"}]},
-						{"ratingKey":"2","type":"movie","title":"Film","editionTitle":"Director’s Cut","Guid":[{"id":"tmdb://1"}]},
+						{"ratingKey":"2","type":"movie","title":"Film","editionTitle":"Director’s Cut [2160p HEVC]","Guid":[{"id":"tmdb://1"}]},
 						{"ratingKey":"3","type":"movie","title":"The Final Cut","editionTitle":"private-notes Extended Theatrical","Guid":[{"id":"tmdb://2"}]}
 					]}}`))
 				case "/Items", "/emby/Items":
@@ -159,8 +159,8 @@ func TestRemoteEditionPresence(t *testing.T) {
 						first, second = strings.Repeat("1", 32), strings.Repeat("2", 32)
 					}
 					w.Write([]byte(`{"TotalRecordCount":2,"Items":[
-						{"Id":"` + first + `","ServerId":"server","Name":"Film","Type":"Movie","ProviderIds":{"Tmdb":"1"},"MediaSources":[{"Name":"Extended Edition","Path":"/private-notes/movie.mkv"},{"Name":"Director's Cut"},{"Name":"Extended"},{"Name":"Not Theatrical"}]},
-						{"Id":"` + second + `","ServerId":"server","Name":"Final Cut","Type":"Movie","ProviderIds":{"Tmdb":"2"},"MediaSources":[{"Name":"Final Cut"},{"Name":"private-notes Extended Theatrical"}]}
+						{"Id":"` + first + `","ServerId":"server","Name":"Film","Type":"Movie","ProviderIds":{"Tmdb":"1"},"MediaSources":[{"Name":"Extended Edition","Path":"/private-notes/movie.mkv"},{"Name":"1080p HEVC - Director's Cut"},{"Name":"Extended"},{"Name":"Not Theatrical"}]},
+						{"Id":"` + second + `","ServerId":"server","Name":"Final Cut","Type":"Movie","ProviderIds":{"Tmdb":"2"},"MediaSources":[{"Name":"Final Cut"},{"Name":"Final Cut - 1080p"},{"Name":"private-notes Extended Theatrical"}]}
 					]}`))
 				default:
 					t.Errorf("unexpected %s", r.URL.Path)

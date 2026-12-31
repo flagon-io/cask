@@ -12,7 +12,9 @@ try{
   await mkdir(intake+"batch",{recursive:true});
   const show="Fixture Discovery Series (2024)/Season 02";
   await mkdir(intake+show,{recursive:true});
-  const movie="Fixture.Second.Movie.2026.720p.webm";
+  const movieFolder="Fixture Second Movie (2026) Extended Edition";
+  await mkdir(intake+movieFolder);
+  const movie=movieFolder+"/Fixture.Second.Movie.2026.Extended.720p.webm";
   const combined="Fixture.Discovery.Series.S03E01E02.webm";
   const set="Fixture.Discovery.Movie.2025.Directors.Cut";
   const discs=[set+".Disc.1.of.2.webm",set+".Disc.2.of.2.webm"];
@@ -55,6 +57,8 @@ try{
   assert.equal((await member.request.post(match.url(),{headers,data:match.request().postDataJSON()})).status(),403);
   const matches=(await match.json()).items;
   assert.deepEqual(matches.flatMap(i=>i.choice?[i.choice.tmdb_id]:[]).sort(),[1000,1001,2000,2000]);
+  const single=matches.find(i=>i.choice?.tmdb_id===1001).choice;
+  assert.equal(single.movie_edition,"extended");
   const movieSet=matches.find(i=>i.choice?.tmdb_id===1000).choice;
   assert.equal(movieSet.part_count,2);
   assert.equal(movieSet.movie_edition,"directors_cut");
@@ -93,6 +97,9 @@ try{
     assert.ok(part.destination.endsWith(" - Disc "+(i+1)+" of 2 {edition-Director's Cut}.webm"));
     await dialog.getByText(part.destination,{exact:true}).waitFor();
   }
+  assert.ok(preview.items.find(i=>i.name===movie).destination.endsWith(" {edition-Extended}.webm"));
+  const conflict={choices:[{...single,movie_edition:"theatrical"}]};
+  assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:conflict})).status(),409);
   const wrongCut={choices:[{...movieSet,movie_edition:"theatrical"}]};
   assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:wrongCut})).status(),409);
   const unconfirmed={choices:[{...movieSet,part_count:undefined}]};
