@@ -211,7 +211,8 @@ type QualityLimits struct {
 	UsenetDelay            int          `json:"usenet_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum NZB age in minutes."`
 	Formats                []FormatRule `json:"formats,omitempty" maxItems:"64" doc:"Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data."`
 	UpgradeDelta           int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1500000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
-	RequiredAudioLanguages string       `json:"required_audio_languages,omitempty" maxLength:"100" doc:"Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags."`
+	ReleaseLanguage        string       `json:"release_language,omitempty" maxLength:"8" doc:"Require this language code or original in the release labels, independently of score. Empty allows any language."`
+	RequiredAudioLanguages string       `json:"required_audio_languages,omitempty" maxLength:"100" doc:"Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags."`
 	LanguageLabels         string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
 	AudioLabels            string       `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
 	EditionLabels          string       `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
@@ -278,7 +279,10 @@ func (l QualityLimits) Valid() bool {
 			return false
 		}
 	}
-	if !medianame.ValidAudioLanguages(l.RequiredAudioLanguages) {
+	if l.ReleaseLanguage != "" && l.ReleaseLanguage != "original" && !ValidOriginalLanguage(l.ReleaseLanguage) {
+		return false
+	}
+	if !medianame.ValidAudioRequirements(l.RequiredAudioLanguages) {
 		return false
 	}
 	if l.MinPerMinute < 0 || l.MinPerMinute > 1024 || l.MaxPerMinute < 0 || l.MaxPerMinute > 1024 || (l.MaxPerMinute > 0 && l.MaxPerMinute < l.MinPerMinute) || l.TorrentDelay < 0 || l.TorrentDelay > 10080 || l.UsenetDelay < 0 || l.UsenetDelay > 10080 {

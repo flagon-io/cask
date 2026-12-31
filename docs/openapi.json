@@ -6477,6 +6477,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "language_unsupported": {
+            "description": "Upstream language cannot be mapped. Review it locally.",
+            "type": "boolean"
+          },
           "minimum_score": {
             "description": "Source minimum release score.",
             "format": "int64",
@@ -6496,6 +6500,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "release_language": {
+            "description": "Radarr language code, original, or any. Only applied after explicit selection.",
+            "type": "string"
           },
           "resolutions": {
             "items": {
@@ -8872,11 +8880,16 @@
               "null"
             ]
           },
+          "release_language": {
+            "description": "Require this language code or original in the release labels, independently of score. Empty allows any language.",
+            "maxLength": 8,
+            "type": "string"
+          },
           "require_tmdb": {
             "type": "boolean"
           },
           "required_audio_languages": {
-            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags.",
             "maxLength": 100,
             "type": "string"
           },
@@ -10399,11 +10412,16 @@
               "null"
             ]
           },
+          "release_language": {
+            "description": "Require this language code or original in the release labels, independently of score. Empty allows any language.",
+            "maxLength": 8,
+            "type": "string"
+          },
           "require_tmdb": {
             "type": "boolean"
           },
           "required_audio_languages": {
-            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags.",
             "maxLength": 100,
             "type": "string"
           },
@@ -10788,11 +10806,16 @@
               "null"
             ]
           },
+          "release_language": {
+            "description": "Require this language code or original in the release labels, independently of score. Empty allows any language.",
+            "maxLength": 8,
+            "type": "string"
+          },
           "require_tmdb": {
             "type": "boolean"
           },
           "required_audio_languages": {
-            "description": "Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags.",
+            "description": "Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags.",
             "maxLength": 100,
             "type": "string"
           },

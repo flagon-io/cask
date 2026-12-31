@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
-import { languageName } from "./format-languages";
+import { languageName, usesReleaseLanguage } from "./format-languages";
 import { snapshot, type Limits } from "./quality-fields";
 
 type S = components["schemas"];
@@ -18,7 +18,7 @@ function sample(file: File, limits: Limits, suffix: string): S["FormatSample"] {
     limits: { ...snapshot(limits), quality: file.quality as Limits["quality"], fallback: undefined, last_choice: undefined },
     size_bytes: file.bytes,
     original_language: file.original_language,
-    audio_languages: limits.formats?.some(f => f.conditions?.some(c => c.kind === "language")) ? file.audio_languages : undefined,
+    audio_languages: usesReleaseLanguage(limits) ? file.audio_languages : undefined,
     suffix,
   };
 }
@@ -70,7 +70,7 @@ export function useScoreBaselines(resetConsent: () => void) {
       </Label>
       <small>Enter the labels after the year or episode number, including {file.quality}.
         Use only labels you can confirm. Cask checks resolution, but cannot verify every label.</small>
-      {limits.formats?.some(f => f.conditions?.some(c => c.value === "original" && c.kind === "language")) && (
+      {usesReleaseLanguage(limits, "original") && (
         <small>{file.original_language ? "Original language from TMDB is " + languageName(file.original_language) + "." : "Original language unavailable. Check TMDB or choose a different profile."}</small>
       )}
       <Button type="button" variant="secondary" disabled={busy || draft.pending || !draft.suffix.trim()} onClick={check}>

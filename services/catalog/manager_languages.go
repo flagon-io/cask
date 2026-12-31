@@ -36,6 +36,18 @@ var managerLanguages = map[string]map[int]string{
 	},
 }
 
+// Map by ID only. The display name can be localized, stale or private.
+func radarrProfileLanguage(raw json.RawMessage) string {
+	var language struct{ ID *int }
+	if json.Unmarshal(raw, &language) != nil || language.ID == nil || *language.ID == 0 {
+		return ""
+	}
+	if *language.ID == -1 {
+		return "any"
+	}
+	return managerLanguages["radarr"][*language.ID]
+}
+
 type managerField struct {
 	Name  string
 	Value json.RawMessage

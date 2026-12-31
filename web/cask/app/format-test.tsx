@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { SelectField, SelectItem } from "@/components/ui/select";
-import { languageChoices, languageName } from "./format-languages";
+import { languageChoices, languageName, usesReleaseLanguage } from "./format-languages";
 import { sizeBytes } from "./format-conditions";
 import { reasons } from "./release-rejections";
 
@@ -22,8 +22,8 @@ export function FormatTest({ limits, valid }: {
   const [report, setReport] = useState<{ key: string; data?: Schema["FormatResult"]; error?: string }>();
   const [size, setSize] = useState("");
   const [original, setOriginal] = useState("");
-  const usesLanguage = limits.formats?.some(f => f.conditions?.some(c => c.kind === "language"));
-  const needsOriginal = limits.formats?.some(f => f.conditions?.some(c => c.kind === "language" && c.value === "original"));
+  const usesLanguage = usesReleaseLanguage(limits);
+  const needsOriginal = usesReleaseLanguage(limits, "original");
   const originalLanguage = usesLanguage && original ? original : undefined;
   const needsSize = limits.formats?.some(f => f.conditions?.some(c => c.kind === "size"));
   const usesGroup = limits.formats?.some(f => f.conditions?.some(c => c.kind === "release_group"));

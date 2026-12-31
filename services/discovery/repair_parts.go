@@ -179,7 +179,10 @@ func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j ful
 	if ok, err := s.saveImport(r.ID, &j, "importing", fmt.Sprintf("Restoring disc %d from the original torrent", j.RepairPart)); err != nil || !ok {
 		return ok, err
 	}
-	m := s.setMovie(r, j)
+	m, valid := s.setMovie(ctx, r, j)
+	if !valid {
+		return fail(missingAudioLanguage)
+	}
 	m.BeforePublish = func() bool { msg, _ := s.checkPartRepair(ctx, r, j); return msg == "" }
 	restored, err := j.MovieSet.Restore(ctx, s.roots.downloads, s.roots.library, m, j.MovieSources, j.RepairPart)
 	if err == processing.ErrSpace {

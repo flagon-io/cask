@@ -29,6 +29,17 @@ func TestAudioLanguageTags(t *testing.T) {
 	}
 }
 
+func TestOriginalAudioCodes(t *testing.T) {
+	var stream probeStream
+	stream.Type, stream.Codec, stream.Channels = "audio", "aac", 2
+	for tag, code := range map[string]string{"isl": "is", "ice": "is", "ben": "bn", "fas": "fa", "ell": "el", "geo": "ka", "kat": "ka", "tam": "ta", "slo": "sk", "sqi": "sq", "uzb": "uz", "tgl": "tl"} {
+		stream.Tags.Language = tag
+		if !hasAudioLanguages([]probeStream{stream}, code) || hasAudioLanguages([]probeStream{stream}, "original") {
+			t.Fatal(tag, code)
+		}
+	}
+}
+
 func TestAudioLanguageCommentary(t *testing.T) {
 	for _, label := range []string{
 		`"disposition":{"comment":1}`,

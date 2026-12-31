@@ -57,17 +57,30 @@ func (s *Service) originalLanguage(ctx context.Context, m contract.Media) string
 }
 
 func (s *Service) attachOriginalLanguage(ctx context.Context, q *acquisition.MovieSearch, m contract.Media) error {
-	if q.Rule == nil || !q.Rule.UsesLanguage() {
+	if q.Rule == nil || !q.Rule.UsesLanguage() && !q.Rule.NeedsOriginalAudio() {
 		return nil
 	}
 	q.OriginalLanguage = m.OriginalLanguage
-	if q.Rule.UsesOriginalLanguage() {
+	if q.Rule.UsesOriginalLanguage() || q.Rule.NeedsOriginalAudio() {
 		q.OriginalLanguage = s.originalLanguage(ctx, m)
 		if !acquisition.ValidOriginalLanguage(q.OriginalLanguage) {
 			return failure(409, "Cannot verify the original language. Check TMDB or choose another profile.")
 		}
 	}
 	return nil
+}
+
+const missingAudioLanguage = "Could not resolve the required audio languages. Check TMDB and the profile before retrying. Nothing was imported."
+
+func (s *Service) importLanguages(ctx context.Context, m contract.Media, rule *acquisition.MovieRule) (string, bool) {
+	if rule == nil {
+		return "", true
+	}
+	original := m.OriginalLanguage
+	if rule.NeedsOriginalAudio() {
+		original = s.originalLanguage(ctx, m)
+	}
+	return rule.ImportLanguages(original)
 }
 
 func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media, episodes []contract.Episode) {

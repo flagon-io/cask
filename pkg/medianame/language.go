@@ -5,10 +5,20 @@ import (
 	"strings"
 )
 
+// ISO 639-2 bibliographic and terminological codes for the supported
+// languages. Regional tags are handled by NormalizeLanguage below.
 var languageAliases = map[string]string{
-	"eng": "en", "spa": "es", "fra": "fr", "fre": "fr", "deu": "de", "ger": "de", "por": "pt", "ita": "it", "nld": "nl", "dut": "nl",
-	"swe": "sv", "dan": "da", "nor": "no", "fin": "fi", "pol": "pl", "ukr": "uk", "rus": "ru", "tur": "tr", "ara": "ar", "heb": "he",
-	"hin": "hi", "jpn": "ja", "kor": "ko", "zho": "zh", "chi": "zh",
+	"afr": "af", "alb": "sq", "sqi": "sq", "ara": "ar", "aze": "az", "ben": "bn", "bos": "bs",
+	"bul": "bg", "cat": "ca", "cze": "cs", "ces": "cs", "chi": "zh", "zho": "zh", "dan": "da",
+	"ger": "de", "deu": "de", "dut": "nl", "nld": "nl", "gre": "el", "ell": "el", "eng": "en",
+	"est": "et", "per": "fa", "fas": "fa", "fin": "fi", "fre": "fr", "fra": "fr", "geo": "ka",
+	"kat": "ka", "gle": "ga", "guj": "gu", "heb": "he", "hin": "hi", "hrv": "hr", "hun": "hu",
+	"ice": "is", "isl": "is", "ind": "id", "ita": "it", "jpn": "ja", "kan": "kn", "kor": "ko",
+	"lav": "lv", "lit": "lt", "mac": "mk", "mkd": "mk", "mal": "ml", "mar": "mr", "may": "ms",
+	"msa": "ms", "mon": "mn", "nor": "no", "pan": "pa", "pol": "pl", "por": "pt", "roh": "rm",
+	"rum": "ro", "ron": "ro", "rus": "ru", "slo": "sk", "slk": "sk", "slv": "sl", "spa": "es",
+	"srp": "sr", "swe": "sv", "tam": "ta", "tel": "te", "tgl": "tl", "tha": "th", "tur": "tr",
+	"ukr": "uk", "urd": "ur", "uzb": "uz", "vie": "vi",
 }
 
 // NormalizeLanguage maps common embedded ISO 639-2 labels without losing regional qualifiers.
@@ -37,6 +47,16 @@ func TrackLanguage(tag string) string {
 }
 
 func ValidAudioLanguages(list string) bool {
+	return validAudioList(list, false)
+}
+
+// ValidAudioRequirements also allows an unresolved title language in
+// saved profiles. Processing must still receive only concrete tags.
+func ValidAudioRequirements(list string) bool {
+	return validAudioList(list, true)
+}
+
+func validAudioList(list string, allowOriginal bool) bool {
 	if list == "" {
 		return true
 	}
@@ -44,7 +64,11 @@ func ValidAudioLanguages(list string) bool {
 		return false
 	}
 	for tag := range strings.SplitSeq(list, ",") {
-		if TrackLanguage(strings.Trim(tag, " ")) == "" {
+		tag = strings.Trim(tag, " ")
+		if allowOriginal && strings.EqualFold(tag, "original") {
+			continue
+		}
+		if TrackLanguage(tag) == "" {
 			return false
 		}
 	}

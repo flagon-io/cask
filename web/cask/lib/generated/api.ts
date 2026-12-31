@@ -4809,6 +4809,8 @@ export interface components {
              * @description Additional scored formats beyond the preview limit.
              */
             formats_omitted?: number;
+            /** @description Upstream language cannot be mapped. Review it locally. */
+            language_unsupported?: boolean;
             /**
              * Format: int64
              * @description Source minimum release score.
@@ -4822,6 +4824,8 @@ export interface components {
             quality_cutoff?: number;
             /** @description Supported enabled groups in descending preference. Commas separate tied formats. */
             quality_tiers: string[];
+            /** @description Radarr language code, original, or any. Only applied after explicit selection. */
+            release_language?: string;
             resolutions: string[];
             source_name: string;
             /**
@@ -5808,8 +5812,10 @@ export interface components {
             quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
+            /** @description Require this language code or original in the release labels, independently of score. Empty allows any language. */
+            release_language?: string;
             require_tmdb: boolean;
-            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags. */
             required_audio_languages?: string;
             /**
              * Format: int64
@@ -6367,8 +6373,10 @@ export interface components {
             quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
+            /** @description Require this language code or original in the release labels, independently of score. Empty allows any language. */
+            release_language?: string;
             require_tmdb: boolean;
-            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags. */
             required_audio_languages?: string;
             /**
              * Format: int64
@@ -6539,8 +6547,10 @@ export interface components {
             quality_cutoff?: number;
             /** @description Best first. Comma-separated source-resolution keys within a tier are equally preferred. */
             quality_tiers?: string[] | null;
+            /** @description Require this language code or original in the release labels, independently of score. Empty allows any language. */
+            release_language?: string;
             require_tmdb: boolean;
-            /** @description Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags. */
+            /** @description Require every comma-separated language tag on recognized audio streams before library import. Use original for the TMDB language. Up to eight tags. */
             required_audio_languages?: string;
             /**
              * Format: int64

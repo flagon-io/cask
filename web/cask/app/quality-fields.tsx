@@ -2,6 +2,7 @@
 import { SourceOrder, groupName, upgradeTarget } from "./source-order";
 import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
+import { languageName, releaseLanguages } from "./format-languages";
 import { describeCondition } from "./format-conditions";
 import { CustomFormats, maxScore, maxWeight, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
@@ -106,6 +107,7 @@ export function snapshot(v: Limits): Limits {
     ...Object.fromEntries(labels.map(([k])=>[k,v[k]||undefined])),
     ...Object.fromEntries(releaseLimits.map(([key]) => [key, v[key] || undefined])),
     formats: v.formats?.length ? v.formats : undefined,
+    release_language: v.release_language || undefined,
     required_audio_languages: v.required_audio_languages || undefined,
     upgrade_delta: v.upgrade_delta || undefined,
     quality_cutoff: v.quality_cutoff,
@@ -129,11 +131,12 @@ function validAudioLanguages(value?: string) {
   if (!value) return true;
   const tags = value.split(",");
   return value.length <= 100 && tags.length <= 8 && tags.every(tag =>
-    /^ *(?!(?:und|mul|mis|zxx)\b)[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2} *$/i.test(tag));
+    /^ *original *$/i.test(tag) || /^ *(?!(?:und|mul|mis|zxx)\b)[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2} *$/i.test(tag));
 }
 
 export function validLimits(v: Limits) {
   return (
+    (!v.release_language || releaseLanguages.includes(v.release_language)) &&
     validAudioLanguages(v.required_audio_languages) &&
     releaseLimits.every(([key, , max]) => {
       const n = v[key] ?? 0;
@@ -165,6 +168,7 @@ export function profileChanges(saved: Limits, draft: Limits) {
     if (before !== after) changes.push({ key, field, before, after });
   }
   compare("quality", "Resolution order", order);
+  compare("release_language", "Release language", v => v.release_language ? languageName(v.release_language) : "Any");
   compare("required_audio_languages", "Required audio languages", v => v.required_audio_languages || "Any");
   compare("codec", "Codec", (v) => v.codec ?? "Any");
   compare("min_seeders", "Min seeders", (v) => String(v.min_seeders));
@@ -667,7 +671,14 @@ export function QualityFields({
           <p role="alert">Maximum size per minute must be at least the minimum.</p>}
       </details>
       <details className="score-editor">
-        <summary>Release labels <small>{labels.some(([key])=>v[key])?"Custom":"Any"}</small></summary>
+        <summary>Release labels <small>{v.release_language ? languageName(v.release_language) : labels.some(([key])=>v[key])?"Custom":"Any"}</small></summary>
+        <Label>Release language
+          <SelectField value={v.release_language ?? ""} onValueChange={value => edit({release_language: value || undefined})}>
+            <SelectItem value="">Any language</SelectItem>
+            {releaseLanguages.map(code => <SelectItem key={code} value={code}>{languageName(code)}</SelectItem>)}
+          </SelectField>
+        </Label>
+        <small>Only releases listing this language qualify, regardless of score. Original language uses TMDB. A bare MULTI label cannot confirm a language. Use Audio verification to check track tags before import.</small>
         <p>Match phrases in the release name after the title. Commas separate alternatives within each field. Every filled language, audio and edition field must match.</p>
         <div className="quality-grid">
           {labels.map(([key,label,placeholder])=>
@@ -683,8 +694,8 @@ export function QualityFields({
           <Input maxLength={100} value={v.required_audio_languages ?? ""} placeholder="en, ja"
             onChange={e=>edit({required_audio_languages:e.target.value || undefined})}/>
         </Label>
-        <small>Enter up to eight comma-separated language codes. Each needs a tagged audio track. Tracks identified as commentary do not count. A regional tag like pt-BR satisfies pt. Cask checks tags after download, before importing. It cannot confirm the spoken language.</small>
-        {!validAudioLanguages(v.required_audio_languages) && <p role="alert">Use language codes such as en, jpn or pt-BR. Remove empty or unknown tags.</p>}
+        <small>Enter <code>original</code> to require the language listed by TMDB. Enter up to eight comma-separated language codes. Each needs a tagged audio track. Tracks identified as commentary do not count. A regional tag like pt-BR satisfies pt. Cask checks tags after download, before importing. It cannot confirm the spoken language.</small>
+        {!validAudioLanguages(v.required_audio_languages) && <p role="alert">Use language codes such as en, jpn or pt-BR, or enter original. Remove empty or unknown tags.</p>}
       </details>
       <CustomFormats formats={v.formats??[]} change={formats=>edit({formats:formats.length?formats:undefined})} />
       <details className="score-editor">
