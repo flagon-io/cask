@@ -2180,7 +2180,9 @@ export function Wanted({
                   )}
                 </p>
                 <small>
-                  {m.file_state === "missing"
+                  {m.file_state === "missing" && m.fulfillment.movie_parts
+                    ? "Use Check movie parts to review the missing discs."
+                    : m.file_state === "missing"
                     ? m.can_switch && m.backup_count
                       ? "Open Versions to review recorded backups for recovery."
                       : m.can_restore

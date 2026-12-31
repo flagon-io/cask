@@ -1734,6 +1734,11 @@ async function repairSecondDisc(app,member,container){
   await unlink(disc(2));
   await owner.bringToFront();
   await owner.reload();
+  if(existingParts){
+    await button(owner,"Check files").click();
+    await container.getByText("File missing",{exact:true}).first().waitFor();
+    await assert.rejects(stat(disc(2)),{code:"ENOENT"});
+  }
   const [review]=await Promise.all([
     owner.waitForResponse(r=>r.url().endsWith("/movie-parts")&&r.request().method()==="GET"),
     button(container,"Check movie parts").click(),
@@ -1776,6 +1781,51 @@ async function repairSecondDisc(app,member,container){
   assert.equal(after[1].progress.seconds,5);
   assert.equal((await tracks(owner))[1].progress,undefined);
   console.log("PASS: admin restored one missing disc from Deluge without touching its sibling or losing private resume progress across restart");
+
+  // A missed daily check runs on startup. Change only the next deadline
+  // in the disposable volume, preserving 64-bit file identities.
+  await owner.goto("http://127.0.0.1:8080/#wanted");
+  await owner.reload();
+  const schedule=owner.getByRole("dialog",{name:"File check schedule"});
+  await button(owner,"File check schedule").click();
+  await choose(schedule.getByLabel("Frequency"),"daily");
+  const restore=schedule.getByLabel("Restore missing videos from original torrents");
+  assert.equal(await restore.isChecked(),false);
+  await restore.check();
+  await button(schedule,"Save schedule").click();
+  await owner.getByText(/Next file check/).waitFor();
+  const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
+  app.kill("SIGTERM");
+  assert.deepEqual(await stopped,[0,null]);
+  await unlink(disc(1));
+  const state="/config/discovery/state.json";
+  const raw=await readFile(state,"utf8");
+  const {file_checks:checks}=JSON.parse(raw);
+  assert.equal(checks.schedule.restore_torrents,true);
+  const deadline='"next":"'+checks.next+'"';
+  assert.equal(raw.split(deadline).length,2);
+  await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
+  app=await startCask();
+  for(let i=0;i<120;i++){
+    if(await stat(disc(1)).catch(()=>null))break;
+    await sleep(500);
+  }
+  if(!await stat(disc(1)).catch(()=>null)){
+    const saved=JSON.parse(await readFile(state,"utf8"));
+    const jobs=Object.values(saved.fulfillment_jobs).filter(j=>j.movie_set);
+    assert.fail("Scheduled repair did not publish disc one: "+JSON.stringify({
+      report:saved.file_checks.report,
+      jobs:jobs.map(j=>[j.display.status,j.display.message,j.poll_errors]),
+    }));
+  }
+  assert.deepEqual(await Promise.all([1,2].map(identity)),originals);
+  assert.equal((await tracks(member))[1].progress.seconds,5);
+  await owner.reload();
+  await button(owner,"File check schedule").click();
+  await schedule.getByText(/1 queued for restoration from torrents/).first().waitFor();
+  if(movieSet)await schedule.getByText(/Checks included 1 requested movie/).first().waitFor();
+  await button(schedule,"Cancel").click();
+  console.log("PASS: scheduled check restored one disc after restart and history reported a single repair");
   return app;
 }
 

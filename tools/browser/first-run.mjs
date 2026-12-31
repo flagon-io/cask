@@ -752,13 +752,23 @@ try{
       assert.ok(n<39,"expected the pending request to reach the fixture");
       await page.waitForTimeout(500);
     }
+    // Requests polls only in the visible tab. Return to the owner after
+    // submitting from the second browser context.
+    await page.bringToFront();
     await recentRequests.getByRole("button",{name:"View all Recent Requests"}).click();
     await automatic.getByText(/Requested subtitles .*French .*Full dialogue, English .*SDH or CC/).waitFor();
   }
   await automatic.getByRole("button",{name:"Approve",exact:true}).click();
   if(household){
-    await automatic.getByText(/Waiting for the release delay/).waitFor();
-    await automatic.getByText(/^Next check/).waitFor();
+    // Keep the intermediate hold assertion even on a loaded runner. The
+    // fixture also rejects any submission before the release is old enough.
+    try {
+      await automatic.getByText(/Waiting for the release delay/).waitFor({timeout:75000});
+      await automatic.getByText(/^Next check/).waitFor();
+    } catch(error) {
+      console.error("Household approval status",await automatic.locator(".fulfillment-state").allInnerTexts(),await page.evaluate(()=>document.visibilityState));
+      throw error;
+    }
     console.log("PASS: new release held after approval until the configured minimum age");
   }
   // Allow a one-minute hold, worker jitter and one request-list refresh.

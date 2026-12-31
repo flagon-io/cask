@@ -37,6 +37,8 @@ type pendingExtension struct {
 type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
 	ManualIdentity    string                      `json:"manual_identity,omitempty"`
+	ScheduledDisc     bool                        `json:"scheduled_disc,omitempty"`
+	SetHealth         string                      `json:"movie_set_health,omitempty"`
 	MovieSet          *processing.MovieSet        `json:"movie_set,omitempty"`
 	RepairPart        int                         `json:"repair_part,omitempty"`
 	MovieSources      []processing.Receipt        `json:"movie_sources,omitempty"`
@@ -344,6 +346,9 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		j.Display.CanFollowTorrent = j.canFollowTorrent()
 		if j.MovieSet != nil && (j.Display.Status == "imported" || j.Display.Status == "import_failed") {
 			j.Display.MovieParts = len(j.MovieSet.Files)
+			if j.setProblem() {
+				j.Display.Message = "Movie file check found a problem. Check movie parts to review each disc."
+			}
 		}
 		j.Display.CanImport = j.MovieSet == nil && j.ReacquireFolder == 0 && !j.Restoring && s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
@@ -384,6 +389,8 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	if j.Hash == "" || status == "dispatching" {
 		j.MovieSources = nil
 		j.MovieSet = nil
+		j.SetHealth = ""
+		j.ScheduledDisc = false
 		j.RepairPart = 0
 		j.VideoKey = ""
 	}

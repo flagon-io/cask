@@ -103,6 +103,9 @@ func (j fulfillmentJob) checkableFile() bool {
 }
 
 func (j fulfillmentJob) fileProblem() bool {
+	if j.setProblem() {
+		return true
+	}
 	return j.checkableFile() && j.Published.Health != "" && (j.Published.Health != "verified" || j.Published.StreamState == "no_audio" || j.Published.StreamState == "unknown")
 }
 
@@ -165,10 +168,16 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		absent       bool
 	}
 	targets := make(map[string]*restoreTarget)
+	sets := make(map[string]*discCheck)
 	if restore {
 		for _, r := range s.state.Requests {
 			j := s.state.Jobs[r.ID]
-			if r.Status == "approved" && r.Media.Kind == "movie" && j.Display.Status == "imported" && j.requestFileRecorded() && j.checkableFile() {
+			if r.Status != "approved" || r.Media.Kind != "movie" || j.Display.Status != "imported" {
+				continue
+			}
+			if j.MovieSet != nil {
+				sets[r.ID] = &discCheck{job: j, requestID: r.ID}
+			} else if j.requestFileRecorded() && j.checkableFile() {
 				pending[r.ID] = j
 				targets[r.ID] = &restoreTarget{requestID: r.ID, requestMovie: true}
 			}
@@ -176,7 +185,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	}
 	for _, m := range s.state.Monitors {
 		j := s.state.Jobs[m.ID]
-		if j.checkableFile() {
+		if j.MovieSet != nil && j.Display.Status == "imported" {
+			sets[m.ID] = &discCheck{job: j, requestID: m.RequestID}
+		} else if j.checkableFile() {
 			pending[m.ID] = j
 			if recoverLibrary && j.recoveryOnly() && !m.Media.UseLinkedSeries {
 				watches[m.ID] = m.Media
@@ -188,6 +199,12 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		}
 	}
 	s.mu.Unlock()
+	for _, check := range sets {
+		if ctx.Err() != nil {
+			break
+		}
+		check.inspect(s.roots, restore)
+	}
 	results := make(map[string]string, len(pending))
 	for id, j := range pending {
 		if ctx.Err() != nil {
@@ -249,6 +266,9 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	var approved map[string]bool
 	if restore && next.Checks.Revision == settings.Revision {
 		approved = next.approvedRestores()
+	}
+	for id, check := range sets {
+		check.apply(&next, id, approved, &report)
 	}
 	for _, id := range ids {
 		health := results[id]

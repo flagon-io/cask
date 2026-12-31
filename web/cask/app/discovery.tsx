@@ -350,6 +350,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   const [pending,setPending]=useState<string>();
   const [enabledRoutes,setEnabledRoutes]=useState<Kind[]>();
   const [searchConflict, setSearchConflict] = useState<string>();
+  const [approvalUntil, setApprovalUntil] = useState(0);
   const [seriesRule,setSeriesRule]=useState<number>();
   const [movieRule,setMovieRule]=useState<number>();
   const [routeAttempt, reloadRoutes] = useState(0);
@@ -415,13 +416,16 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     const refresh=()=>{
       if(document.visibilityState==="visible")setRevision(v=>v+1);
     };
-    const timer=window.setInterval(refresh,hasActive?3000:hasImports||awaitingReview?10000:60000);
+    // A new approval can pass through a scheduled check before the first
+    // result is visible. Keep watching briefly even when next_search_at is set.
+    const watchingApproval = hasSearches && Date.now() < approvalUntil;
+    const timer=window.setInterval(refresh,hasActive||watchingApproval?3000:hasImports||awaitingReview?10000:60000);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange",refresh);
     };
-  },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending]);
+  },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending,approvalUntil]);
   async function changeSearch(item: Request, action: "start" | "stop" | "recheck") {
     const start = action !== "stop";
     if (start && !movieRule) return;
@@ -487,7 +491,11 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
     try {
       const c=await authenticatedApiClient();
       const {data,error}=await c.PATCH("/api/v1/requests/{id}",{params:{path:{id:item.id}},body:{status}});
-      if(data)setRevision(v=>v+1);else setError(error?.detail??"Could not update request.");
+      if(data){
+        if(status==="approved")setApprovalUntil(Date.now()+30000);
+        setList(previous=>previous?.items?{...previous,items:previous.items.map(row=>row.id===data.id?data:row)}:previous);
+        setRevision(v=>v+1);
+      }else setError(error?.detail??"Could not update request.");
     } catch {setError("Could not reach the request service.");}
     finally {setPending(undefined);}
   }
