@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -72,7 +73,7 @@ func (s *Service) managerFormats(ctx context.Context, src SourceConfig, profiles
 	return definitions
 }
 
-func (p managerQuality) previewFormats(order *contract.ManagerQualityOrder, definitions map[int]managerFormat, secret string) {
+func (p managerQuality) previewFormats(order *contract.ManagerQualityOrder, definitions map[int]managerFormat, manager, secret string) {
 	order.MinimumScore = p.MinFormatScore
 	order.UpgradeGain = p.MinUpgradeFormatScore
 	order.UpgradeScore = p.CutoffFormatScore
@@ -105,43 +106,84 @@ func (p managerQuality) previewFormats(order *contract.ManagerQualityOrder, defi
 		case v.Score < -1000 || v.Score > 1000:
 			result.Issue = "score"
 		default:
-			result.Pattern, result.Issue = definition.releasePattern(secret)
+			result.Pattern, result.Conditions, result.Issue = definition.releaseRule(manager, secret)
 		}
 		order.Formats = append(order.Formats, result)
 	}
 }
 
-// A single type of optional specifications matches if any is true. A
-// required match alone satisfies that group. Never drop an unsupported
-// constraint or split a single score into independently scoring rules.
-func (f managerFormat) releasePattern(secret string) (string, string) {
+// The managers use different numeric QualitySource enums. Only map
+// sources distinguishable by Cask's normalized release labels.
+func managerSource(manager string, id int) string {
+	switch manager {
+	case "radarr":
+		return map[int]string{6: "HDTV", 7: "WEBDL", 8: "WEBRip", 9: "Bluray"}[id]
+	case "sonarr":
+		return map[int]string{1: "HDTV", 3: "WEBDL", 4: "WEBRip", 6: "Bluray"}[id]
+	}
+	return ""
+}
+
+// Keep a single score and preserve every group. If any condition cannot
+// be evaluated, withhold the entire rule and all upstream values.
+func (f managerFormat) releaseRule(manager, secret string) (string, []acquisition.FormatCondition, string) {
 	if len(f.Specifications) == 0 || len(f.Specifications) > 32 {
-		return "", "unsupported"
+		return "", nil, "unsupported"
 	}
-	var required string
-	var choices []string
+	var conditions []acquisition.FormatCondition
+	var titles []string
+	var required []string
+	simple := true
 	for _, s := range f.Specifications {
-		if s.Implementation != "ReleaseTitleSpecification" || s.Negate || len(s.Fields) != 1 || s.Fields[0].Name != "value" || s.Required && required != "" {
-			return "", "unsupported"
+		if len(s.Fields) != 1 || s.Fields[0].Name != "value" {
+			return "", nil, "unsupported"
 		}
-		var value string
-		if json.Unmarshal(s.Fields[0].Value, &value) != nil || secret != "" && strings.Contains(value, secret) || (acquisition.FormatRule{Regex: true, Labels: value}).Pattern() == nil {
-			return "", "expression"
+		raw := s.Fields[0].Value
+		c := acquisition.FormatCondition{Negate: s.Negate, Required: s.Required}
+		switch s.Implementation {
+		case "ReleaseTitleSpecification":
+			c.Kind = "title"
+			if json.Unmarshal(raw, &c.Value) != nil || secret != "" && strings.Contains(c.Value, secret) || !c.Valid() {
+				return "", nil, "expression"
+			}
+			simple = simple && !c.Negate
+			titles = append(titles, c.Value)
+			if c.Required {
+				required = append(required, c.Value)
+			}
+		case "ResolutionSpecification", "SourceSpecification":
+			simple = false
+			var n int
+			if json.Unmarshal(raw, &n) != nil {
+				return "", nil, "unsupported"
+			}
+			if s.Implementation == "ResolutionSpecification" {
+				c.Kind, c.Value = "resolution", strconv.Itoa(n)+"p"
+			} else {
+				c.Kind, c.Value = "source", managerSource(manager, n)
+			}
+			if !c.Valid() {
+				return "", nil, "unsupported"
+			}
+		default:
+			return "", nil, "unsupported"
 		}
-		if s.Required {
-			required = value
-		}
-		choices = append(choices, value)
+		conditions = append(conditions, c)
 	}
-	pattern := required
-	if pattern == "" {
-		pattern = choices[0]
-		if len(choices) > 1 {
-			pattern = "(?:" + strings.Join(choices, ")|(?:") + ")"
+	// Continue returning the original pattern shape for simple profiles.
+	if simple && len(required) <= 1 {
+		pattern := titles[0]
+		if len(required) == 1 {
+			pattern = required[0]
+		} else if len(titles) > 1 {
+			pattern = "(?:" + strings.Join(titles, ")|(?:") + ")"
+		}
+		if (acquisition.FormatRule{Regex: true, Labels: pattern}).Pattern() != nil {
+			return pattern, nil, ""
 		}
 	}
-	if (acquisition.FormatRule{Regex: true, Labels: pattern}).Pattern() == nil {
-		return "", "expression"
+	if len(conditions) > 16 {
+		return "", nil, "unsupported"
 	}
-	return pattern, ""
+	return "", conditions, ""
 }

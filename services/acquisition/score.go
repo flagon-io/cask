@@ -70,6 +70,9 @@ func matchesGroups(suffix string, groups []string) bool {
 }
 
 func matchesPrimary(suffix string, f contract.FormatRule) bool {
+	if len(f.Conditions) > 0 {
+		return matchesConditions(suffix, f.Conditions)
+	}
 	if f.Regex {
 		re := f.Pattern()
 		return re != nil && re.MatchString(suffix)
@@ -83,6 +86,72 @@ func matchesPrimary(suffix string, f contract.FormatRule) bool {
 		}
 	}
 	return true
+}
+
+// Conditions of one kind form a single group. If any are required they
+// must all pass, otherwise one successful condition is enough. Never
+// infer a negative match from a missing or ambiguous source label.
+func matchesConditions(suffix string, conditions []contract.FormatCondition) bool {
+	var title, source, resolution bool
+	for _, c := range conditions {
+		switch c.Kind {
+		case "title":
+			title = true
+		case "source":
+			source = true
+		case "resolution":
+			resolution = true
+		default:
+			return false
+		}
+	}
+	if title && !matchesConditionGroup(conditions, "title", suffix) {
+		return false
+	}
+	if resolution {
+		values := resolutions.FindAllString(suffix, 2)
+		if len(values) != 1 || !matchesConditionGroup(conditions, "resolution", values[0]) {
+			return false
+		}
+	}
+	if source {
+		value := releaseSource(suffix)
+		switch value {
+		case "":
+			return false
+		case "Remux":
+			value = "Bluray"
+		case "WEB":
+			return matchesConditionGroup(conditions, "source", "WEBDL") && matchesConditionGroup(conditions, "source", "WEBRip")
+		}
+		return matchesConditionGroup(conditions, "source", value)
+	}
+	return title || resolution
+}
+
+func matchesConditionGroup(conditions []contract.FormatCondition, kind, value string) bool {
+	anyMatch := false
+	for _, c := range conditions {
+		if c.Kind != kind {
+			continue
+		}
+		match := c.Value == value
+		if kind == "title" {
+			re := (contract.FormatRule{Regex: true, Labels: c.Value}).Pattern()
+			if re == nil {
+				return false
+			}
+			match = re.MatchString(value)
+		}
+		if match == c.Negate {
+			if c.Required {
+				return false
+			}
+		} else {
+			anyMatch = true
+		}
+	}
+	return anyMatch
 }
 
 func rejectLabels(suffix string, rule *contract.MovieRule) string {
@@ -141,6 +210,11 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 		return result, fail(400, "Use up to eight formats")
 	}
 	for i, f := range in.Limits.Formats {
+		for n, c := range f.Conditions {
+			if !c.Valid() {
+				return result, fail(400, "Check condition "+strconv.Itoa(n+1)+" in format "+strconv.Itoa(i+1)+".")
+			}
+		}
 		if f.Regex && f.Pattern() == nil {
 			return result, fail(400, "Check the regular expression in format "+strconv.Itoa(i+1)+". Use a short Go pattern that does not match empty text.")
 		}

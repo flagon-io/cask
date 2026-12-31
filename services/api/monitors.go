@@ -174,7 +174,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	op := func(id, method, path, summary string) huma.Operation {
 		limit := int64(8192)
 		switch id {
-		case "monitor-selected-movies", "request-collection":
+		case "monitor-selected-movies", "request-collection", "stage-manager-wanted":
 			limit = 128 << 10
 		case "stage-sonarr-episodes", "add-monitors", "edit-monitor-rule", "preview-monitor":
 			limit = 65536

@@ -119,14 +119,36 @@ type FormatAlternative struct {
 	Groups []string `json:"groups" nullable:"false" minItems:"1" maxItems:"3" doc:"Match at least one phrase in each group."`
 }
 
+// FormatCondition evaluates one part of a custom format. Combine conditions
+// of each kind first, then require every kind to match.
+type FormatCondition struct {
+	Kind     string `json:"kind" enum:"title,source,resolution"`
+	Value    string `json:"value" minLength:"1" maxLength:"100" doc:"Go pattern over normalized release text, source name or resolution."`
+	Negate   bool   `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
+	Required bool   `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
+}
+
+func (c FormatCondition) Valid() bool {
+	switch c.Kind {
+	case "title":
+		return (FormatRule{Regex: true, Labels: c.Value}).Pattern() != nil
+	case "source":
+		return c.Value == "HDTV" || c.Value == "WEBDL" || c.Value == "WEBRip" || c.Value == "Bluray"
+	case "resolution":
+		return c.Value == "720p" || c.Value == "1080p" || c.Value == "2160p"
+	}
+	return false
+}
+
 // FormatRule matches complete normalized release phrases after the title.
 // An exception suppresses a match, even if every positive term matched.
 type FormatRule struct {
+	Conditions    []FormatCondition   `json:"conditions,omitempty" maxItems:"16" doc:"Grouped conditions in place of primary labels. All represented kinds must match."`
 	PrimaryExcept string              `json:"primary_except,omitempty" maxLength:"100" doc:"Skip just the primary conditions if any listed phrase occurs."`
 	Alternatives  []FormatAlternative `json:"alternatives,omitempty" maxItems:"3" doc:"Additional ways to match this format. Format-wide exceptions apply to every branch. Score only once."`
 	Regex         bool                `json:"regex,omitempty" doc:"Interpret labels as a case-insensitive Go regular expression over normalized release text. Cannot combine with all."`
 	Name          string              `json:"name" minLength:"1" maxLength:"32"`
-	Labels        string              `json:"labels" minLength:"1" maxLength:"100" doc:"Comma-separated release phrases"`
+	Labels        string              `json:"labels" maxLength:"100" doc:"Comma-separated release phrases or one pattern. Use an empty string only with grouped conditions."`
 	All           bool                `json:"all,omitempty" doc:"Require every phrase instead of any phrase"`
 	Groups        []string            `json:"groups,omitempty" maxItems:"3" doc:"Each additional condition requires one of its comma-separated phrases. Every condition must match."`
 	Except        string              `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
@@ -222,7 +244,7 @@ func (l QualityLimits) Valid() bool {
 	}
 	fields := []string{l.LanguageLabels, l.AudioLabels, l.EditionLabels, l.ExcludeLabels, l.PreferLabels}
 	for i, f := range l.Formats {
-		if f.Name == "" || strings.TrimSpace(f.Name) != f.Name || utf8.RuneCountInString(f.Name) > 32 || strings.IndexFunc(f.Name, unicode.IsControl) >= 0 || f.Labels == "" {
+		if f.Name == "" || strings.TrimSpace(f.Name) != f.Name || utf8.RuneCountInString(f.Name) > 32 || strings.IndexFunc(f.Name, unicode.IsControl) >= 0 || len(f.Conditions) > 16 {
 			return false
 		}
 		for _, previous := range l.Formats[:i] {
@@ -266,7 +288,18 @@ func (l QualityLimits) Valid() bool {
 			}
 			fields = append(fields, group)
 		}
-		if f.Regex {
+		if len(f.Conditions) != 0 {
+			if f.Labels != "" || f.Regex || f.All {
+				return false
+			}
+			for _, condition := range f.Conditions {
+				if !condition.Valid() {
+					return false
+				}
+			}
+		} else if f.Labels == "" {
+			return false
+		} else if f.Regex {
 			if f.Pattern() == nil {
 				return false
 			}

@@ -73,17 +73,18 @@ func TestManagerScoredFormats(t *testing.T) {
 func TestUnsupportedManagerFormats(t *testing.T) {
 	for _, spec := range []string{
 		`{"implementation":"LanguageSpecification","fields":[{"name":"value","value":1}]}`,
-		`{"implementation":"ReleaseTitleSpecification","negate":true,"fields":[{"name":"value","value":"cam"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":"(?=cam)"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":".*"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":2}]}`,
-		`{"implementation":"ReleaseTitleSpecification","required":true,"fields":[{"name":"value","value":"one"}]},{"implementation":"ReleaseTitleSpecification","required":true,"fields":[{"name":"value","value":"two"}]}`,
+		`{"implementation":"ResolutionSpecification","fields":[{"name":"value","value":480}]}`,
+		`{"implementation":"SourceSpecification","fields":[{"name":"value","value":999}]}`,
+		`{"implementation":"SourceSpecification","fields":[{"name":"value","value":"7"}]}`,
 	} {
 		var f managerFormat
 		if err := json.Unmarshal([]byte(`{"specifications":[{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":"ok"}]},`+spec+`]}`), &f); err != nil {
 			t.Fatal(err)
 		}
-		if pattern, issue := f.releasePattern(""); pattern != "" || issue == "" {
+		if pattern, conditions, issue := f.releaseRule("radarr", ""); pattern != "" || conditions != nil || issue == "" {
 			t.Fatal("partially mapped format", spec)
 		}
 	}
@@ -92,8 +93,42 @@ func TestUnsupportedManagerFormats(t *testing.T) {
 		p.FormatItems = append(p.FormatItems, managerScore{Format: i, Score: 1, Name: "Same"})
 	}
 	var o contract.ManagerQualityOrder
-	p.previewFormats(&o, map[int]managerFormat{}, "")
+	p.previewFormats(&o, map[int]managerFormat{}, "sonarr", "")
 	if len(o.Formats) != 64 || o.FormatsOmitted != 2 || o.Formats[0].Issue != "identity" {
 		t.Fatal("preview bound")
+	}
+}
+
+func TestManagerGroupedFormats(t *testing.T) {
+	for _, tc := range []struct {
+		manager string
+		source  int
+		want    string
+	}{
+		{"radarr", 6, "HDTV"}, {"radarr", 7, "WEBDL"}, {"radarr", 8, "WEBRip"}, {"radarr", 9, "Bluray"},
+		{"sonarr", 1, "HDTV"}, {"sonarr", 3, "WEBDL"}, {"sonarr", 4, "WEBRip"}, {"sonarr", 6, "Bluray"},
+	} {
+		var f managerFormat
+		raw := fmt.Sprintf(`{"specifications":[
+			{"implementation":"ReleaseTitleSpecification","required":true,"fields":[{"name":"value","value":"atmos"}]},
+			{"implementation":"ReleaseTitleSpecification","required":true,"negate":true,"fields":[{"name":"value","value":"dubbed"}]},
+			{"implementation":"ResolutionSpecification","fields":[{"name":"value","value":1080}]},
+			{"implementation":"SourceSpecification","fields":[{"name":"value","value":%d}]}]}`, tc.source)
+		if err := json.Unmarshal([]byte(raw), &f); err != nil {
+			t.Fatal(err)
+		}
+		p, c, issue := f.releaseRule(tc.manager, "")
+		if p != "" || issue != "" || len(c) != 4 || !c[0].Required || !c[1].Required || !c[1].Negate || c[2].Kind != "resolution" || c[2].Value != "1080p" || c[3].Kind != "source" || c[3].Value != tc.want {
+			t.Fatal(tc, c, issue)
+		}
+		if p, c, issue = f.releaseRule(tc.manager, "dubbed"); p != "" || c != nil || issue == "" {
+			t.Fatal("private value in grouped rule")
+		}
+		for len(f.Specifications) < 17 {
+			f.Specifications = append(f.Specifications, f.Specifications[0])
+		}
+		if p, c, issue = f.releaseRule(tc.manager, ""); p != "" || c != nil || issue == "" {
+			t.Fatal("truncated rule")
+		}
 	}
 }

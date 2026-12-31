@@ -101,7 +101,7 @@ func (s *Service) managerOrders(ctx context.Context, src SourceConfig) []contrac
 		if !ok {
 			return nil
 		}
-		p.previewFormats(&order, formats, src.APIKey)
+		p.previewFormats(&order, formats, src.Kind, src.APIKey)
 		orders = append(orders, order)
 	}
 	return orders

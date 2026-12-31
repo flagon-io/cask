@@ -1,4 +1,5 @@
 "use client";
+import { GroupedConditions, validCondition, validPattern } from "./format-conditions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,7 +20,9 @@ export function validFormats(formats: Format[]) {
         !formats
           .slice(0, i)
           .some((v) => v.name.toLowerCase() === f.name.toLowerCase()) &&
-        (f.regex ? !f.all && !!f.labels.trim() && new TextEncoder().encode(f.labels).length <= 100 : phrases(f.labels)) &&
+        (f.conditions?.length
+          ? f.conditions.length <= 16 && !f.labels && !f.all && !f.regex && f.conditions.every(validCondition)
+          : f.regex ? !f.all && validPattern(f.labels) : phrases(f.labels)) &&
         (f.groups?.length ?? 0) <= 3 &&
         (f.groups ?? []).every(phrases) &&
         (f.alternatives?.length ?? 0) <= 3 &&
@@ -138,6 +141,9 @@ export function CustomFormats({
               <Trash2 />
             </Button>
           </div>
+          {f.conditions?.length ? (
+            <GroupedConditions conditions={f.conditions} change={conditions => update(i, { conditions })} />
+          ) : <>
           <div className="format-row">
             <Label>
               Match
@@ -163,6 +169,7 @@ export function CustomFormats({
             </Label>
           </div>
           {f.regex && <small>Go regular expression, up to 100 bytes. Case-insensitive by default. Punctuation becomes spaces. Try web (dl|rip) in Test release labels. Conditions and exceptions still use phrases.</small>}
+          </>}
           {(f.groups ?? []).map((group, index) => (
             <div className="format-row" key={index}>
               <Label>
@@ -262,7 +269,7 @@ export function CustomFormats({
       ))}
       {!validFormats(formats) && (
         <p role="alert">
-          Give each format a unique name and each condition at least one phrase. Use nonzero
+          Give each format a unique name and each condition a valid value. Use nonzero
           whole points from −1000 to 1000 for scoring.
         </p>
       )}
@@ -279,6 +286,13 @@ export function CustomFormats({
         >
           <Plus />
           Add format
+        </Button>
+      )}
+      {formats.length < 8 && (
+        <Button type="button" variant="secondary" onClick={() => change([...formats,
+          { name: "", labels: "", conditions: [{ kind: "title", value: "" }], mode: "score", points: 50 },
+        ])}>
+          <Plus /> Add grouped format
         </Button>
       )}
     </details>

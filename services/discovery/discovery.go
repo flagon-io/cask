@@ -576,7 +576,7 @@ func response(w http.ResponseWriter, value any, err error) {
 }
 func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	switch out.(type) {
-	case *contract.MovieMonitorSelection, *contract.CollectionSelection:
+	case *contract.MovieMonitorSelection, *contract.CollectionSelection, *contract.ManagerSelection:
 		return decodeLimit(w, r, out, 128<<10)
 	case *contract.MonitorInput, *contract.MonitorRuleWrite, *contract.MovieAutomationWrite, *contract.MoviePreviewInput:
 		return decodeLimit(w, r, out, 65536)
