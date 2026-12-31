@@ -4699,7 +4699,31 @@ export interface components {
             /** Format: int64 */
             season_count?: number;
         };
+        ManagerFormat: {
+            /**
+             * @description Why the scored format needs manual review.
+             * @enum {string}
+             */
+            issue?: "unavailable" | "identity" | "unsupported" | "expression" | "score";
+            name: string;
+            /** @description Case-insensitive Go expression for the normalized release suffix. Test locally before saving. */
+            pattern?: string;
+            /** Format: int64 */
+            points: number;
+        };
         ManagerQualityOrder: {
+            /** @description Nonzero release scores with proposed rules or review reasons. */
+            formats?: components["schemas"]["ManagerFormat"][] | null;
+            /**
+             * Format: int64
+             * @description Additional scored formats beyond the preview limit.
+             */
+            formats_omitted?: number;
+            /**
+             * Format: int64
+             * @description Source minimum release score.
+             */
+            minimum_score?: number;
             name: string;
             /**
              * Format: int64
@@ -4715,6 +4739,16 @@ export interface components {
              * @description Enabled qualities omitted because Cask cannot match them.
              */
             unsupported: number;
+            /**
+             * Format: int64
+             * @description Source minimum upgrade score gain.
+             */
+            upgrade_gain?: number;
+            /**
+             * Format: int64
+             * @description Source score cutoff for upgrades. Informational only.
+             */
+            upgrade_score?: number;
         };
         ManagerQualityOrders: {
             /**

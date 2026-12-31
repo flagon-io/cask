@@ -10,7 +10,7 @@
 
 ## Quality profiles
 
-Administrators can [copy a quality order from Radarr or Sonarr](coexistence.md#copy-a-quality-order-from-radarr-or-sonarr) into a search rule and save it for reuse. Preview the enabled sources and resolutions before applying them. Scores, language filters and size limits remain local. Cask also supports standalone source groups without a manager.
+Administrators can [copy a quality order from Radarr or Sonarr](coexistence.md#copy-a-quality-order-from-radarr-or-sonarr) into a search rule and save it for reuse. Preview the enabled sources and resolutions before applying them. You can also [review and copy custom format scores](coexistence.md#copy-custom-format-scores). Language filters and size limits remain local. Cask also supports standalone source groups without a manager.
 
 **Choose sources by resolution** in the quality editor to build an order from scratch. Add the best release first. Use **Move up** to reorder groups and **Tie with group** to treat formats equally. For example, add Remux-1080p, WEBDL-1080p, WEBRip-1080p and HDTV-1080p. Tie WEBRip with WEB-DL. Set **Upgrade cutoff** to the WEB group. A new search still prefers Remux, but an HDTV import only needs WEB or better to finish. Enable automatic upgrades separately for new monitors or approval rules.
 

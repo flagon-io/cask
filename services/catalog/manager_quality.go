@@ -13,9 +13,13 @@ import (
 )
 
 type managerQuality struct {
-	Cutoff int
-	Name   string
-	Items  []struct {
+	FormatItems           []managerScore
+	MinFormatScore        int
+	MinUpgradeFormatScore int
+	CutoffFormatScore     int
+	Cutoff                int
+	Name                  string
+	Items                 []struct {
 		ID      int
 		Allowed bool
 		Quality *struct {
@@ -90,12 +94,14 @@ func (s *Service) managerOrders(ctx context.Context, src SourceConfig) []contrac
 	if err != nil || status != http.StatusOK || profiles == nil || len(profiles) > 100 {
 		return nil
 	}
+	formats := s.managerFormats(ctx, src, profiles)
 	orders := make([]contract.ManagerQualityOrder, 0, len(profiles))
 	for _, p := range profiles {
 		order, ok := p.order(src.Name)
 		if !ok {
 			return nil
 		}
+		p.previewFormats(&order, formats, src.APIKey)
 		orders = append(orders, order)
 	}
 	return orders

@@ -85,10 +85,20 @@ Open **Movie quality** or **Series quality** when staging titles. Choose **Read 
 - **Use quality order** copies the displayed groups into the draft. This is a snapshot. Subsequent manager edits and disconnections do not affect saved rules.
 - A group can include several sources and resolutions. Cask filters out ineligible releases first, then chooses the first group with a match. Within a group, local scores and the usual tie breakers apply. A bare WEB label qualifies only when WEB-DL and WEBRip share a group at that resolution.
 - The preview counts omitted enabled qualities. Cask recognizes HDTV, WEB-DL, WEBRip and Blu-ray at 720p, 1080p and 2160p, plus Remux at 1080p and 2160p. Missing or conflicting source labels fail the search rule. Review local scores, custom formats, language and size limits before staging.
-- Cask copies the cutoff if it maps to an enabled quality or group in the preview. Otherwise the first group becomes the default target. Review **Edit sources and upgrade cutoff** and save the order. Staging alone leaves upgrades off. Enable upgrades on a new Wanted monitor or an approval rule to follow the [quality cutoff](quality.md#quality-profiles). Manager upgrade permissions and custom format scores stay separate.
+- Cask copies the cutoff if it maps to an enabled quality or group in the preview. Otherwise the first group becomes the default target. Review **Edit sources and upgrade cutoff** and save the order. Staging alone leaves upgrades off. Enable upgrades on a new Wanted monitor or an approval rule to follow the [quality cutoff](quality.md#quality-profiles). Manager upgrade permissions stay separate.
 - For existing videos and one-time Deluge imports, [confirm the current source](upgrades.md#upgrade-by-source) before using a source order. If you cannot confirm the source, skip the video or choose a resolution-only profile.
 
 Update Catalog, Discovery, Acquisition and the web application together in a split installation.
+
+## Copy custom format scores
+
+After reading a Radarr or Sonarr profile, review **Custom format scores**. The list shows the first 64 nonzero scores. Check the rules you want and choose **Add selected scores only** or **Use quality order and selected scores**. Existing rules stay in place. The draft can hold eight formats and each name must be unique.
+
+- Positive and negative scores from -1,000 to 1,000 can carry over. Each format scores once. Several optional release title expressions become alternatives. If one expression is required, it must match.
+- If all scored rules fit and are selected, you can also replace the local minimum score and minimum upgrade gain. This is optional. The manager's score cutoff is shown for comparison. Set an upgrade target separately.
+- Negation, multiple required expressions, conditions other than release titles, unsupported patterns and ambiguous names need manual review. A failed format lookup leaves the quality order available.
+
+Use **Test release labels** before saving. Cask applies case-insensitive Go expressions to normalized text after the movie year or episode number. The original manager may match a different title or filename. Test both a release you want and a release you would exclude. The local rules keep working after disconnection.
 
 ## Stage a wanted list in Cask
 
@@ -96,7 +106,7 @@ Connect a media server or index at least one local file so the comparison includ
 
 1. Select up to 20 eligible titles on the current page. Choose the search source, client and separate movie and series quality settings. Library imports and preferred season packs are optional.
 2. Select **Stage**. Cask checks the current catalog snapshot and looks up the selected titles in TMDB. For a TVDB-only series, the lookup must resolve uniquely and the series details must confirm the TVDB ID. A failed check leaves the batch unchanged. Existing Cask monitors and subscriptions keep their settings.
-3. Review the paused entries in **Wanted**. Staging creates no transfers and makes no changes to the managers. A series subscription covers all regular seasons, including episodes previously disabled in Sonarr. Only an explicitly selected [quality order](#copy-a-quality-order-from-radarr-or-sonarr) carries over. Manager exclusions and queues stay separate.
+3. Review the paused entries in **Wanted**. Staging creates no transfers and makes no changes to the managers. A series subscription covers all regular seasons, including episodes previously disabled in Sonarr. You can also include a reviewed [quality order](#copy-a-quality-order-from-radarr-or-sonarr) and [custom format scores](#copy-custom-format-scores). Manager exclusions and queues stay separate.
 4. Check for in-flight transfers, unmatched local files and ownership conflicts before resuming. Keep the new entries paused during a side-by-side trial. After an explicit handoff, use **Resume** for movies and **Resume discovery** for series. Existing availability and manager checks still apply before download.
 
 ## Adoption workflow
