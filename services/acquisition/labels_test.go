@@ -262,3 +262,74 @@ func TestBranchExclusions(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupedReleaseConditions(t *testing.T) {
+	f := contract.FormatRule{Name: "Clean", Mode: "score", Points: 20, Conditions: []contract.FormatCondition{
+		{Kind: "title", Value: "\\batmos\\b", Required: true},
+		{Kind: "title", Value: "dubbed", Required: true, Negate: true},
+		{Kind: "title", Value: "optional"},
+		{Kind: "resolution", Value: "1080p"},
+		{Kind: "source", Value: "WEBDL"},
+		{Kind: "source", Value: "WEBRip"},
+	}}
+	r := &contract.MovieRule{QualityLimits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 20, MaxGiB: 10, Formats: []contract.FormatRule{f}}}
+	if !r.Valid() {
+		t.Fatal("rejected grouped rule")
+	}
+	for title, want := range map[string]int{
+		"1080p.WEB-DL.Atmos":              20,
+		"1080p.WEBRip.Atmos.Optional":     20,
+		"1080p.WEB.Atmos":                 20,
+		"1080p.WEB.Atmos.Optional.Dubbed": 0,
+		"1080p.WEB.Optional":              0,
+		"1080p.BluRay.Atmos":              0,
+		"720p.WEB.Atmos":                  0,
+		"1080p.720p.WEB.Atmos":            0,
+		"WEB.Atmos":                       0,
+		"1080p.Atmos":                     0,
+		"1080p.WEB-DL.HDTV.Atmos":         0,
+	} {
+		var hit contract.MovieCandidate
+		if !scoreRelease(words(title), r, &hit) || hit.Score != want {
+			t.Errorf("%s scored %d, want %d", title, hit.Score, want)
+		}
+	}
+	for _, tc := range []struct {
+		suffix, kind, value string
+		negate, want        bool
+	}{
+		{"WEB", "source", "WEBDL", false, false},
+		{"WEB", "source", "WEBDL", true, false},
+		{"WEB", "source", "HDTV", true, true},
+		{"HDR", "source", "HDTV", true, false},
+		{"BluRay.Remux", "source", "Bluray", false, true},
+		{"HDR", "resolution", "720p", true, false},
+		{"2160p", "resolution", "720p", true, true},
+		{"HDR", "title", "(?=cam)", true, false},
+	} {
+		c := contract.FormatCondition{Kind: tc.kind, Value: tc.value, Negate: tc.negate}
+		if matchesConditions(words(tc.suffix), []contract.FormatCondition{c}) != tc.want {
+			t.Errorf("unexpected match for %+v", tc)
+		}
+	}
+	for _, mutate := range []func(*contract.FormatRule){
+		func(f *contract.FormatRule) { f.Labels = "WEB" },
+		func(f *contract.FormatRule) { f.All = true },
+		func(f *contract.FormatRule) { f.Regex = true },
+		func(f *contract.FormatRule) { f.Conditions = nil },
+		func(f *contract.FormatRule) {
+			f.Conditions = []contract.FormatCondition{{Kind: "title", Value: "(?=cam)", Negate: true}}
+		},
+		func(f *contract.FormatRule) {
+			for len(f.Conditions) < 17 {
+				f.Conditions = append(f.Conditions, f.Conditions[0])
+			}
+		},
+	} {
+		r.Formats[0] = f
+		mutate(&r.Formats[0])
+		if r.Valid() {
+			t.Errorf("accepted %+v", r.Formats[0])
+		}
+	}
+}

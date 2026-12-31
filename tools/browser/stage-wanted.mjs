@@ -29,12 +29,19 @@ export async function managers(partial,acrossSeasons){
     }))},
     {id:9,name:"Avoid dubbed",specifications:[{implementation:"ReleaseTitleSpecification",required:true,negate:false,fields:[{name:"value",value:"\\bdubbed\\b"}]}]},
   ];
-  Object.assign(orders[0],{minFormatScore:25,minUpgradeFormatScore:5,cutoffFormatScore:70,formatItems:[
-    {format:7,name:"Preferred web",score:35},{format:9,name:"Avoid dubbed",score:-50},
+  const spec=(kind,value,required=false,negate=false)=>({
+    implementation:kind+"Specification",fields:[{name:"value",value}],required,negate,
+  });
+  const clean=(dl,rip)=>({id:11,name:"Clean HD web",specifications:[
+    spec("ReleaseTitle","\\bweb\\b",true),spec("ReleaseTitle","\\bdubbed\\b",true,true),
+    spec("Resolution",1080),spec("Source",dl),spec("Source",rip),
+  ]});
+  Object.assign(orders[0],{minFormatScore:50,minUpgradeFormatScore:5,cutoffFormatScore:70,formatItems:[
+    {format:7,name:"Preferred web",score:35},{format:9,name:"Avoid dubbed",score:-50},{format:11,name:"Clean HD web",score:20},
   ]});
   const routes={
-    "/movies/api/v3/customformat":formats,
-    "/shows/api/v3/customformat":formats,
+    "/movies/api/v3/customformat":[...formats,clean(7,8)],
+    "/shows/api/v3/customformat":[...formats,clean(3,4)],
     "/movies/api/v3/qualityprofile":orders,
     "/shows/api/v3/qualityprofile":orders,
     "/movies/api/v3/movie":[
@@ -129,18 +136,31 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       assert.equal(await prefer.isChecked(),false);
       await prefer.check();
       await scores.getByRole("checkbox",{name:/Avoid dubbed/}).check();
+      await scores.getByRole("checkbox",{name:/Clean HD web/}).check();
       await scores.getByRole("checkbox",{name:/Replace the local minimum/}).check();
       await button(controls,"Use quality order and selected scores").click();
+      const editor=controls.locator("details.score-editor").filter({hasText:"Custom formats"}).last();
+      await editor.locator("summary").first().click();
+      const second=editor.getByRole("group",{name:"Condition 2",exact:true});
+      const invert=second.getByLabel("Invert");
+      assert.ok(await second.getByLabel("Required").isChecked());
+      assert.ok(await invert.isChecked());
+      assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const sample=controls.locator("details").filter({has:owner.locator("summary").filter({hasText:"Test release labels"})}).last();
       await sample.locator("summary").first().click();
       await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL");
       await button(sample,"Test labels").click();
-      await sample.getByText(/Label checks passed.*35 points/).waitFor();
+      await sample.getByText(/Label checks passed.*55 points/).waitFor();
       await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL.Dubbed");
       await button(sample,"Test labels").click();
       await sample.getByText(/Below minimum score.*-15 points/).waitFor();
+      await invert.uncheck();
+      await button(sample,"Test labels").click();
+      await sample.getByText(/Below minimum score.*5 points/).waitFor();
+      await invert.check();
       await sample.locator("summary").first().click();
-      console.log("PASS: "+kind+" imported both manager formats, matched alternatives only once and applied the negative score");
+      await editor.locator("summary").first().click();
+      console.log("PASS: "+kind+" imported grouped manager conditions, applied the score once and honored an edited negation");
       await controls.getByText(/Only listed sources/).waitFor();
     }
     await controls.getByLabel("Min MiB",{exact:true}).fill("1");
@@ -176,8 +196,12 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   if(!gap){
     for(const rule of [body.movie_rule,body.series_rule]){
       assert.equal(rule.quality_cutoff,1);
-      assert.deepEqual(rule.formats.map(f=>[f.name,f.points,f.mode,f.regex]),[["Preferred web",35,"score",true],["Avoid dubbed",-50,"score",true]]);
-      assert.equal(rule.score_minimum,25);
+      assert.deepEqual(rule.formats.map(f=>[f.name,f.points,f.mode,f.regex]),[["Preferred web",35,"score",true],["Avoid dubbed",-50,"score",true],["Clean HD web",20,"score",undefined]]);
+      assert.deepEqual(rule.formats[2].conditions.map(c=>[c.kind,c.value,!!c.required,!!c.negate]),[
+        ["title","\\bweb\\b",true,false],["title","\\bdubbed\\b",true,true],
+        ["resolution","1080p",false,false],["source","WEBDL",false,false],["source","WEBRip",false,false],
+      ]);
+      assert.equal(rule.score_minimum,50);
       assert.equal(rule.upgrade_delta,5);
       assert.deepEqual(rule.quality_tiers,["WEBRip-1080p,WEBDL-1080p","HDTV-1080p"]);
     }

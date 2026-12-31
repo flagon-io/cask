@@ -4199,6 +4199,16 @@ export interface components {
             /** @description Match at least one phrase in each group. */
             groups: string[];
         };
+        FormatCondition: {
+            /** @enum {string} */
+            kind: "title" | "source" | "resolution";
+            /** @description Invert this condition before combining it with its group. */
+            negate?: boolean;
+            /** @description Every required condition of this kind must pass. Without required conditions, any one must pass. */
+            required?: boolean;
+            /** @description Go pattern over normalized release text, source name or resolution. */
+            value: string;
+        };
         FormatMatch: {
             /**
              * Format: int64
@@ -4228,11 +4238,13 @@ export interface components {
             all?: boolean;
             /** @description Additional ways to match this format. Format-wide exceptions apply to every branch. Score only once. */
             alternatives?: components["schemas"]["FormatAlternative"][] | null;
+            /** @description Grouped conditions in place of primary labels. All represented kinds must match. */
+            conditions?: components["schemas"]["FormatCondition"][] | null;
             /** @description Ignore this match if any exception phrase occurs */
             except?: string;
             /** @description Each additional condition requires one of its comma-separated phrases. Every condition must match. */
             groups?: string[] | null;
-            /** @description Comma-separated release phrases */
+            /** @description Comma-separated release phrases or one pattern. Use an empty string only with grouped conditions. */
             labels: string;
             /** @enum {string} */
             mode: "score" | "require" | "reject";
@@ -4723,6 +4735,8 @@ export interface components {
             season_count?: number;
         };
         ManagerFormat: {
+            /** @description Compound rule for local review, including source and resolution groups. */
+            conditions?: components["schemas"]["FormatCondition"][] | null;
             /**
              * @description Why the scored format needs manual review.
              * @enum {string}

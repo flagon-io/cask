@@ -94,9 +94,9 @@ Update Catalog, Discovery, Acquisition and the web application together in a spl
 
 After reading a Radarr or Sonarr profile, review **Custom format scores**. The list shows the first 64 nonzero scores. Check the rules you want and choose **Add selected scores only** or **Use quality order and selected scores**. Existing rules stay in place. The draft can hold eight formats and each name must be unique.
 
-- Positive and negative scores from -1,000 to 1,000 can carry over. Each format scores once. Several optional release title expressions become alternatives. If one expression is required, it must match.
+- Positive and negative scores from -1,000 to 1,000 can carry over. Each format scores once. Cask can copy release title patterns, resolution and source conditions, including inverted matches and multiple required patterns. Open [Custom formats](quality.md#quality-profiles) to inspect or edit the result.
 - If all scored rules fit and are selected, you can also replace the local minimum score and minimum upgrade gain. This is optional. The manager's score cutoff is shown for comparison. Set an upgrade target separately.
-- Negation, multiple required expressions, conditions other than release titles, unsupported patterns and ambiguous names need manual review. A failed format lookup leaves the quality order available.
+- If any condition is unsupported, the whole format stays unchecked and unavailable. Review language, size, release group and other unmapped specifications separately. Ambiguous names and patterns Cask cannot run also need review. A failed format lookup leaves the quality order available.
 
 Use **Test release labels** before saving. Cask applies case-insensitive Go expressions to normalized text after the movie year or episode number. The original manager may match a different title or filename. Test both a release you want and a release you would exclude. The local rules keep working after disconnection.
 

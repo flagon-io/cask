@@ -1,11 +1,14 @@
 package contract
 
-// A missing pattern is a review item and must never be applied as a rule.
+import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+
+// Only formats with a pattern or a complete set of conditions can be applied.
 type ManagerFormat struct {
-	Name    string `json:"name"`
-	Points  int    `json:"points"`
-	Pattern string `json:"pattern,omitempty" doc:"Case-insensitive Go expression for the normalized release suffix. Test locally before saving."`
-	Issue   string `json:"issue,omitempty" enum:"unavailable,identity,unsupported,expression,score" doc:"Why the scored format needs manual review."`
+	Conditions []acquisition.FormatCondition `json:"conditions,omitempty" maxItems:"16" doc:"Compound rule for local review, including source and resolution groups."`
+	Name       string                        `json:"name"`
+	Points     int                           `json:"points"`
+	Pattern    string                        `json:"pattern,omitempty" doc:"Case-insensitive Go expression for the normalized release suffix. Test locally before saving."`
+	Issue      string                        `json:"issue,omitempty" enum:"unavailable,identity,unsupported,expression,score" doc:"Why the scored format needs manual review."`
 }
 
 type ManagerQualityOrder struct {

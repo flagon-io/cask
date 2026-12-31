@@ -1,5 +1,6 @@
 "use client";
 
+import { describeCondition } from "./format-conditions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -35,7 +36,7 @@ export function ManagerQuality({ series, limits, edit }: {
   const local = limits.formats ?? [];
   const formats = profile?.formats ?? [];
   const available = (name: string) => !local.some(f => f.name.toLowerCase() === name.toLowerCase());
-  const chosen = formats.filter((f, i) => selected.includes(i) && available(f.name) && !f.issue && !!f.pattern);
+  const chosen = formats.filter((f, i) => selected.includes(i) && available(f.name) && !f.issue && (f.pattern || f.conditions?.length));
   const minimum = profile?.minimum_score ?? 0;
   const gain = profile?.upgrade_gain ?? 0;
   const canCopyThresholds = !profile?.formats_omitted && chosen.length === formats.length &&
@@ -57,7 +58,8 @@ export function ManagerQuality({ series, limits, edit }: {
     }
     if (chosen.length) {
       changes.formats = [...local, ...chosen.map(f => ({
-        name: f.name, labels: f.pattern!, regex: true, mode: "score" as const, points: f.points,
+        ...(f.conditions?.length ? { conditions: f.conditions, labels: "" } : { labels: f.pattern!, regex: true }),
+        name: f.name, mode: "score" as const, points: f.points,
       }))];
       if (thresholds && canCopyThresholds) {
         changes.score_minimum = minimum;
@@ -118,14 +120,16 @@ export function ManagerQuality({ series, limits, edit }: {
           const checked = chosen.includes(f);
           const reason = f.issue ? reasons[f.issue] : !available(f.name) ? "Name already in this draft." : undefined;
           return <label className="monitor-check" key={i}>
-            <input type="checkbox" checked={checked} disabled={!!reason || !f.pattern || (!checked && local.length + chosen.length >= 8)}
+            <input type="checkbox" checked={checked} disabled={!!reason || (!f.pattern && !f.conditions?.length) || (!checked && local.length + chosen.length >= 8)}
               onChange={() => {
                 setSelected(checked ? selected.filter(n => n !== i) : [...selected,i]);
                 setThresholds(false);
               }}/>
             <span style={{minWidth:0, overflowWrap:"anywhere"}}>
               <strong>{f.name}</strong> ({f.points > 0 ? "+" : ""}{f.points})
-              {reason ? <small className="block">{reason}</small> : <code className="block">{f.pattern}</code>}
+              {reason ? <small className="block">{reason}</small> : f.conditions?.length
+                ? f.conditions.map((condition, j) => <code className="block" key={j}>{describeCondition(condition)}</code>)
+                : <code className="block">{f.pattern}</code>}
             </span>
           </label>;
         })}

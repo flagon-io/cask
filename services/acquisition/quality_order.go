@@ -7,9 +7,8 @@ import (
 
 var releaseSources = regexp.MustCompile(`\b(?:web(?: ?dl| ?rip)?|blu ?ray|bdrip|brip|brrip|remux|hdtv)\b`)
 
-// sourceTier reads only the normalized suffix, after title and episode matching.
-// A bare WEB label is safe only if both interpretations share a tier.
-func sourceTier(suffix, quality string, tiers []string) int {
+// Read the normalized suffix after title and episode matching.
+func releaseSource(suffix string) string {
 	source := ""
 	for _, label := range releaseSources.FindAllString(suffix, -1) {
 		next := map[string]string{"web": "WEB", "webdl": "WEBDL", "webrip": "WEBRip", "hdtv": "HDTV", "remux": "Remux"}[strings.ReplaceAll(label, " ", "")]
@@ -20,10 +19,16 @@ func sourceTier(suffix, quality string, tiers []string) int {
 			continue
 		}
 		if source != "" && source != next && !(source == "Bluray" && next == "Remux") {
-			return 0
+			return ""
 		}
 		source = next
 	}
+	return source
+}
+
+// A bare WEB label is safe only if both interpretations share a tier.
+func sourceTier(suffix, quality string, tiers []string) int {
+	source := releaseSource(suffix)
 	rank := func(name string) int {
 		key := "," + name + "-" + quality + ","
 		for i, tier := range tiers {

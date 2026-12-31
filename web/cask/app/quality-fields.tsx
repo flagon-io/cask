@@ -2,6 +2,7 @@
 import { SourceOrder, groupName, upgradeTarget } from "./source-order";
 import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
+import { describeCondition } from "./format-conditions";
 import { CustomFormats, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -191,7 +192,8 @@ export function profileChanges(saved: Limits, draft: Limits) {
       return [
         f.name,
         action,
-        (f.regex ? "Pattern " : f.all ? "All of " : "Any of ") + f.labels,
+        ...(f.conditions?.length ? f.conditions.map(describeCondition) :
+          [(f.regex ? "Pattern " : f.all ? "All of " : "Any of ") + f.labels]),
         ...(f.groups ?? []).map((g) => "And any of " + g),
         ...(f.primary_except ? ["Skip primary for " + f.primary_except] : []),
         ...(f.alternatives ?? []).map(({ groups, except }) =>

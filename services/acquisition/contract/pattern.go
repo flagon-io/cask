@@ -38,7 +38,8 @@ func (f FormatRule) Pattern() *regexp.Regexp {
 	if err != nil || re.MatchString("") {
 		return nil
 	}
-	if len(patterns.entries) >= 64 {
+	// Retain at least one full profile of compound expressions while scoring.
+	if len(patterns.entries) >= 128 {
 		clear(patterns.entries)
 	}
 	patterns.entries[f.Labels] = re
