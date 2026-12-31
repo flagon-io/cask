@@ -63,7 +63,7 @@ func TestNamedFormats(t *testing.T) {
 		{"ENG.Hybrid.IMAX.BluRay", "", 0},
 	} {
 		suffix := words(c.title)
-		if got := rejectLabels(suffix, r); got != c.reason {
+		if got := rejectLabels(suffix, 0, r); got != c.reason {
 			t.Fatal(c.title, got)
 		}
 		if c.reason != "" {
@@ -218,13 +218,13 @@ func TestCompoundFormats(t *testing.T) {
 			rule := *r
 			rule.Formats = []contract.FormatRule{f}
 			rule.Formats[0].Mode, rule.Formats[0].Points = mode, 0
-			if blocked := rejectLabels(suffix, &rule) != ""; blocked != (match == (mode == "reject")) {
+			if blocked := rejectLabels(suffix, 0, &rule) != ""; blocked != (match == (mode == "reject")) {
 				t.Errorf("%s %s blocked=%t", title, mode, blocked)
 			}
 		}
 	}
 	f.All = true
-	if matchesFormat(words("WEB HDR Atmos ENG"), f) || !matchesFormat(words("WEB BluRay HDR Atmos ENG"), f) {
+	if matchesFormat(words("WEB HDR Atmos ENG"), 0, f) || !matchesFormat(words("WEB BluRay HDR Atmos ENG"), 0, f) {
 		t.Fatal("lost all-phrases constraint")
 	}
 	for _, groups := range [][]string{{""}, {"HDR,"}, {" ", "Atmos"}, {"x", "y", "z", "w"}, {strings.Repeat("a", 101)}, {"HDR\nDV"}} {
@@ -315,7 +315,7 @@ func TestBranchExclusions(t *testing.T) {
 		"web dubbed bluray extended atmos french": -1, "web bluray extended": 0,
 		"web bluray atmos sample": -1, "bluray extendedcut": 1, "web dubbed": -1,
 	} {
-		if got := matchingBranch(input, f); got != want {
+		if got := matchingBranch(input, 0, f); got != want {
 			t.Errorf("%s matched %d, want %d", input, got, want)
 		}
 	}
@@ -332,6 +332,92 @@ func TestBranchExclusions(t *testing.T) {
 				t.Fatal("accepted invalid exception", bad)
 			}
 		}
+	}
+}
+
+func TestSizeFormatsInSearchAndPreview(t *testing.T) {
+	const lower, upper int64 = 1 << 29, 3 << 29
+	rule := &contract.MovieRule{QualityLimits: contract.QualityLimits{
+		Quality: "1080p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8,
+		Formats: []contract.FormatRule{{Name: "Compact web", Conditions: []contract.FormatCondition{
+			{Kind: "size", Size: &contract.FormatSize{MinGiB: 0.5, MaxGiB: 1.5}},
+			{Kind: "source", Value: "WEBDL"},
+		}}},
+	}}
+	f := &rule.Formats[0]
+	seeds := 10
+	for _, mode := range []string{"score", "require", "reject"} {
+		f.Mode, f.Points = mode, 0
+		if mode == "score" {
+			f.Points = 20
+		}
+		for _, tc := range []struct {
+			size  int64
+			label string
+			match bool
+		}{
+			{lower, "WEB-DL", false}, {lower + 1, "WEB-DL", true},
+			{upper, "WEB-DL", true}, {upper + 1, "WEB-DL", false},
+			{upper, "HDTV", false},
+		} {
+			suffix := "1080p." + tc.label
+			want, score := "", 0
+			if mode == "require" && !tc.match {
+				want = "format_required"
+			} else if mode == "reject" && tc.match {
+				want = "format_blocked"
+			} else if tc.match {
+				score = f.Points
+			}
+			result, err := testFormat(contract.FormatSample{Limits: rule.QualityLimits, Suffix: suffix, SizeBytes: tc.size})
+			if err != nil || result.Score != score || result.Rejection != want || (len(result.Matched) == 1) != tc.match {
+				t.Fatalf("preview %s %+v: %+v %v", mode, tc, result, err)
+			}
+			for _, item := range []struct {
+				identity        string
+				season, episode int
+				pack            bool
+			}{{"2025", 0, 0, false}, {"S02E01", 2, 1, false}, {"S02.COMPLETE", 2, 1, true}} {
+				q := contract.MovieSearch{Title: "Fixture", Year: "2025", TMDBID: 1, RequestID: "request", Quality: "1080p", Rule: rule, Season: item.season, Episode: item.episode, SeasonPack: item.pack}
+				r := adapter.Release{Title: "Fixture." + item.identity + "." + suffix, SizeBytes: &tc.size, Seeders: &seeds, Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("a", 40)}
+				hit, reason := matchMovie(q, savedConnection{}, r)
+				if reason != want || hit.Score != score {
+					t.Fatalf("search %s %s %d: %q %d", mode, r.Title, tc.size, reason, hit.Score)
+				}
+			}
+		}
+	}
+}
+
+func TestSizeConditions(t *testing.T) {
+	c := contract.FormatCondition{Kind: "size", Negate: true, Required: true, Size: &contract.FormatSize{MinGiB: 1, MaxGiB: 2}}
+	conditions := []contract.FormatCondition{c, {Kind: "size", Size: &contract.FormatSize{MaxGiB: 3}}}
+	for size, want := range map[int64]bool{0: false, 1 << 30: true, 2 << 30: false, 4 << 30: true} {
+		if matchesConditions("", size, conditions) != want {
+			t.Error(size, want)
+		}
+	}
+	in := contract.FormatSample{Suffix: "1080p.WEB", Limits: contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 10, MaxGiB: 8, Formats: []contract.FormatRule{{Name: "Size", Mode: "require", Conditions: conditions}}}}
+	if _, err := testFormat(in); err == nil {
+		t.Fatal("scored missing size")
+	}
+	for _, bounds := range []*contract.FormatSize{nil, {}, {MinGiB: -1, MaxGiB: 1}, {MinGiB: 2, MaxGiB: 2}, {MaxGiB: 1 << 33}, {MaxGiB: 1e-12}} {
+		c.Size = bounds
+		if c.Valid() || matchesConditions("", 42, []contract.FormatCondition{c}) {
+			t.Fatal("accepted invalid or inverted range", bounds)
+		}
+	}
+	c.Size = &contract.FormatSize{MaxGiB: 2.5 / (1 << 30)}
+	if !c.Size.Contains(2) || c.Size.Contains(3) {
+		t.Fatal("half byte should round to even")
+	}
+	c.Value = "WEBRip"
+	if c.Valid() {
+		t.Fatal("size with text")
+	}
+	c.Kind = "source"
+	if c.Valid() {
+		t.Fatal("source with size")
 	}
 }
 
@@ -380,7 +466,7 @@ func TestGroupedReleaseConditions(t *testing.T) {
 		{"HDR", "title", "(?=cam)", true, false},
 	} {
 		c := contract.FormatCondition{Kind: tc.kind, Value: tc.value, Negate: tc.negate}
-		if matchesConditions(words(tc.suffix), []contract.FormatCondition{c}) != tc.want {
+		if matchesConditions(words(tc.suffix), 0, []contract.FormatCondition{c}) != tc.want {
 			t.Errorf("unexpected match for %+v", tc)
 		}
 	}

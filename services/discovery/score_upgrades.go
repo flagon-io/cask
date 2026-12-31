@@ -33,7 +33,7 @@ func (s *Service) reviewScore(ctx context.Context, id string, rule *acquisition.
 	if s.catalog == nil || s.acquisition == nil {
 		return failure(503, "Cannot check the release score.")
 	}
-	sample := acquisition.FormatSample{Suffix: baseline.Suffix, Limits: rule.QualityLimits}
+	sample := acquisition.FormatSample{SizeBytes: file.Bytes, Suffix: baseline.Suffix, Limits: rule.QualityLimits}
 	sample.Limits.Quality, sample.Limits.Fallback, sample.Limits.LastChoice = active.Quality, "", ""
 	var result acquisition.FormatResult
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)

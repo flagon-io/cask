@@ -41,15 +41,15 @@ func matchesLabels(suffix, raw string) bool {
 	}
 	return false
 }
-func matchesFormat(suffix string, f contract.FormatRule) bool {
-	return matchingBranch(suffix, f) >= 0
+func matchesFormat(suffix string, size int64, f contract.FormatRule) bool {
+	return matchingBranch(suffix, size, f) >= 0
 }
 
-func matchingBranch(suffix string, f contract.FormatRule) int {
+func matchingBranch(suffix string, size int64, f contract.FormatRule) int {
 	if matchesLabels(suffix, f.Except) {
 		return -1
 	}
-	if !matchesLabels(suffix, f.PrimaryExcept) && matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, f) {
+	if !matchesLabels(suffix, f.PrimaryExcept) && matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, size, f) {
 		return 0
 	}
 	for i, alt := range f.Alternatives {
@@ -69,9 +69,9 @@ func matchesGroups(suffix string, groups []string) bool {
 	return true
 }
 
-func matchesPrimary(suffix string, f contract.FormatRule) bool {
+func matchesPrimary(suffix string, size int64, f contract.FormatRule) bool {
 	if len(f.Conditions) > 0 {
-		return matchesConditions(suffix, f.Conditions)
+		return matchesConditions(suffix, size, f.Conditions)
 	}
 	if f.Regex {
 		re := f.Pattern()
@@ -91,8 +91,8 @@ func matchesPrimary(suffix string, f contract.FormatRule) bool {
 // Conditions of one kind form a single group. If any are required they
 // must all pass, otherwise one successful condition is enough. Never
 // infer a negative match from a missing or ambiguous source label.
-func matchesConditions(suffix string, conditions []contract.FormatCondition) bool {
-	var title, source, resolution bool
+func matchesConditions(suffix string, size int64, conditions []contract.FormatCondition) bool {
+	var title, source, resolution, sized bool
 	for _, c := range conditions {
 		switch c.Kind {
 		case "title":
@@ -101,18 +101,23 @@ func matchesConditions(suffix string, conditions []contract.FormatCondition) boo
 			source = true
 		case "resolution":
 			resolution = true
+		case "size":
+			sized = true
 		default:
 			return false
 		}
 	}
-	if title && !matchesConditionGroup(conditions, "title", suffix) {
+	if title && !matchesConditionGroup(conditions, "title", suffix, 0) {
 		return false
 	}
 	if resolution {
 		values := resolutions.FindAllString(suffix, 2)
-		if len(values) != 1 || !matchesConditionGroup(conditions, "resolution", values[0]) {
+		if len(values) != 1 || !matchesConditionGroup(conditions, "resolution", values[0], 0) {
 			return false
 		}
+	}
+	if sized && (size <= 0 || !matchesConditionGroup(conditions, "size", "", size)) {
+		return false
 	}
 	if source {
 		value := releaseSource(suffix)
@@ -122,21 +127,27 @@ func matchesConditions(suffix string, conditions []contract.FormatCondition) boo
 		case "Remux":
 			value = "Bluray"
 		case "WEB":
-			return matchesConditionGroup(conditions, "source", "WEBDL") && matchesConditionGroup(conditions, "source", "WEBRip")
+			return matchesConditionGroup(conditions, "source", "WEBDL", 0) && matchesConditionGroup(conditions, "source", "WEBRip", 0)
 		}
-		return matchesConditionGroup(conditions, "source", value)
+		return matchesConditionGroup(conditions, "source", value, 0)
 	}
-	return title || resolution
+	return title || resolution || sized
 }
 
-func matchesConditionGroup(conditions []contract.FormatCondition, kind, value string) bool {
+func matchesConditionGroup(conditions []contract.FormatCondition, kind, value string, size int64) bool {
 	anyMatch := false
 	for _, c := range conditions {
 		if c.Kind != kind {
 			continue
 		}
 		match := c.Value == value
-		if kind == "title" {
+		switch kind {
+		case "size":
+			if !c.Valid() {
+				return false
+			}
+			match = c.Size.Contains(size)
+		case "title":
 			re := (contract.FormatRule{Regex: true, Labels: c.Value}).Pattern()
 			if re == nil {
 				return false
@@ -154,7 +165,7 @@ func matchesConditionGroup(conditions []contract.FormatCondition, kind, value st
 	return anyMatch
 }
 
-func rejectLabels(suffix string, rule *contract.MovieRule) string {
+func rejectLabels(suffix string, size int64, rule *contract.MovieRule) string {
 	if rule == nil {
 		return ""
 	}
@@ -169,10 +180,10 @@ func rejectLabels(suffix string, rule *contract.MovieRule) string {
 		return "edition"
 	}
 	for _, f := range rule.Formats {
-		if f.Mode == "require" && !matchesFormat(suffix, f) {
+		if f.Mode == "require" && !matchesFormat(suffix, size, f) {
 			return "format_required"
 		}
-		if f.Mode == "reject" && matchesFormat(suffix, f) {
+		if f.Mode == "reject" && matchesFormat(suffix, size, f) {
 			return "format_blocked"
 		}
 	}
@@ -194,7 +205,7 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 		hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: "Custom labels", Points: rule.ScoreCustom})
 	}
 	for _, f := range rule.Formats {
-		if f.Mode == "score" && matchesFormat(suffix, f) {
+		if f.Mode == "score" && matchesFormat(suffix, hit.SizeBytes, f) {
 			hit.Score += f.Points
 			hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: f.Name, Points: f.Points})
 		}
@@ -211,6 +222,9 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	}
 	for i, f := range in.Limits.Formats {
 		for n, c := range f.Conditions {
+			if c.Kind == "size" && in.SizeBytes <= 0 {
+				return result, fail(400, "Enter the whole release size for this profile.")
+			}
 			if !c.Valid() {
 				return result, fail(400, "Check condition "+strconv.Itoa(n+1)+" in format "+strconv.Itoa(i+1)+".")
 			}
@@ -220,7 +234,7 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 		}
 	}
 	suffix := words(in.Suffix)
-	if suffix == "" || utf8.RuneCountInString(in.Suffix) > 512 || !in.Limits.Valid() {
+	if in.SizeBytes < 0 || suffix == "" || utf8.RuneCountInString(in.Suffix) > 512 || !in.Limits.Valid() {
 		return result, fail(400, "Enter valid quality limits and release text")
 	}
 	rule := &contract.MovieRule{QualityLimits: in.Limits}
@@ -234,13 +248,13 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	}
 	result.Matched = []string{}
 	for _, f := range rule.Formats {
-		if branch := matchingBranch(suffix, f); branch >= 0 {
+		if branch := matchingBranch(suffix, in.SizeBytes, f); branch >= 0 {
 			result.Matches = append(result.Matches, contract.FormatMatch{Name: f.Name, Branch: branch})
 			result.Matched = append(result.Matched, f.Name)
 		}
 	}
-	_, _, result.Rejection = checkSuffix(suffix, "", rule)
-	hit := contract.MovieCandidate{Breakdown: []contract.ScoreContribution{}}
+	_, _, result.Rejection = checkSuffix(suffix, "", in.SizeBytes, rule)
+	hit := contract.MovieCandidate{SizeBytes: in.SizeBytes, Breakdown: []contract.ScoreContribution{}}
 	if !scoreRelease(suffix, rule, &hit) && result.Rejection == "" {
 		result.Rejection = "score"
 	}

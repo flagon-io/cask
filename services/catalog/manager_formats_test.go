@@ -72,6 +72,11 @@ func TestManagerScoredFormats(t *testing.T) {
 
 func TestUnsupportedManagerFormats(t *testing.T) {
 	for _, spec := range []string{
+		`{"implementation":"SizeSpecification","fields":[{"name":"max","value":2}]}`,
+		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":null},{"name":"max","value":2}]}`,
+		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":"0"},{"name":"max","value":2}]}`,
+		`{"implementation":"SizeSpecification","fields":[{"name":"max","value":0},{"name":"max","value":2}]}`,
+		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":3},{"name":"max","value":2}]}`,
 		`{"implementation":"LanguageSpecification","fields":[{"name":"value","value":1}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":"(?=cam)"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":".*"}]}`,
@@ -113,13 +118,17 @@ func TestManagerGroupedFormats(t *testing.T) {
 			{"implementation":"ReleaseTitleSpecification","required":true,"fields":[{"name":"value","value":"atmos"}]},
 			{"implementation":"ReleaseTitleSpecification","required":true,"negate":true,"fields":[{"name":"value","value":"dubbed"}]},
 			{"implementation":"ResolutionSpecification","fields":[{"name":"value","value":1080}]},
-			{"implementation":"SourceSpecification","fields":[{"name":"value","value":%d}]}]}`, tc.source)
+			{"implementation":"SourceSpecification","fields":[{"name":"value","value":%d}]},
+			{"implementation":"SizeSpecification","required":true,"negate":true,"fields":[{"name":"max","value":2.25},{"name":"min","value":0.5}]}]}`, tc.source)
 		if err := json.Unmarshal([]byte(raw), &f); err != nil {
 			t.Fatal(err)
 		}
 		p, c, issue := f.releaseRule(tc.manager, "")
-		if p != "" || issue != "" || len(c) != 4 || !c[0].Required || !c[1].Required || !c[1].Negate || c[2].Kind != "resolution" || c[2].Value != "1080p" || c[3].Kind != "source" || c[3].Value != tc.want {
+		if p != "" || issue != "" || len(c) != 5 || !c[0].Required || !c[1].Required || !c[1].Negate || c[2].Kind != "resolution" || c[2].Value != "1080p" || c[3].Kind != "source" || c[3].Value != tc.want {
 			t.Fatal(tc, c, issue)
+		}
+		if c[4].Kind != "size" || !c[4].Required || !c[4].Negate || c[4].Size == nil || c[4].Size.MinGiB != 0.5 || c[4].Size.MaxGiB != 2.25 {
+			t.Fatal(tc, c[4])
 		}
 		if p, c, issue = f.releaseRule(tc.manager, "dubbed"); p != "" || c != nil || issue == "" {
 			t.Fatal("private value in grouped rule")

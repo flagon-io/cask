@@ -47,8 +47,9 @@ func (f FormatRule) Pattern() *regexp.Regexp {
 }
 
 type FormatSample struct {
-	Limits QualityLimits `json:"limits"`
-	Suffix string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
+	SizeBytes int64         `json:"size_bytes,omitempty" minimum:"1" doc:"Whole release or inspected file size in bytes. Required for size conditions."`
+	Limits    QualityLimits `json:"limits"`
+	Suffix    string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
 }
 type FormatMatch struct {
 	Name   string `json:"name"`

@@ -17,11 +17,25 @@ export function validPattern(value: string) {
   return !!value.trim() && new TextEncoder().encode(value).length <= 100;
 }
 
-export function validCondition({ kind, value }: Condition) {
+// Match the manager's byte conversion at fractional GiB boundaries.
+export function sizeBytes(gib: number) {
+  const bytes = gib * 2 ** 30;
+  return bytes % 2 === 0.5 ? Math.floor(bytes) : Math.round(bytes);
+}
+
+export function validCondition({ kind, value, size }: Condition) {
+  if (kind === "size") {
+    return !value && !!size && size.min_gib >= 0 && size.max_gib < 2 ** 33 &&
+      sizeBytes(size.min_gib) < sizeBytes(size.max_gib);
+  }
+  if (size) return false;
   return kind === "title" ? validPattern(value) : choices[kind]?.includes(value);
 }
 
-export function describeCondition({ kind, value, negate, required }: Condition) {
+export function describeCondition({ kind, value, size, negate, required }: Condition) {
+  if (kind === "size" && size) {
+    return [required && "Required", negate && "Invert", `${size.min_gib} GiB < size <= ${size.max_gib} GiB`].filter(Boolean).join(" ");
+  }
   const label = kind === "title" ? "Title pattern" : kind === "source" ? "Source" : "Resolution";
   return [required && "Required", label, negate && "excluding", value].filter(Boolean).join(" ");
 }
@@ -40,7 +54,7 @@ export function GroupedConditions({ conditions, change }: {
       Invert flips a condition before matching. Title patterns use Go regular
       expressions on normalized text after the year or episode number.
     </small>
-    {conditions.map(({ kind, value, required, negate }, i) => (
+    {conditions.map(({ kind, value, size, required, negate }, i) => (
       <fieldset className="format-alternative" key={i}>
         <legend>Condition {i + 1}</legend>
         <div className="format-row">
@@ -48,14 +62,27 @@ export function GroupedConditions({ conditions, change }: {
             Type
             <SelectField value={kind} onValueChange={(next) => {
               const type = next as Condition["kind"];
-              update(i, { kind: type, value: type === "title" ? "" : choices[type][0] });
+              update(i, type === "size"
+                ? { kind: type, value: "", size: { min_gib: 0, max_gib: 1 } }
+                : { kind: type, value: type === "title" ? "" : choices[type][0], size: undefined });
             }}>
               <SelectItem value="title">Title pattern</SelectItem>
               <SelectItem value="source">Source</SelectItem>
               <SelectItem value="resolution">Resolution</SelectItem>
+              <SelectItem value="size">Release size</SelectItem>
             </SelectField>
           </Label>
-          <Label>
+          {kind === "size" ? <>
+            <Label>Over (GiB)
+              <Input type="number" min={0} step="any" value={Number.isFinite(size?.min_gib) ? size?.min_gib : ""}
+                onChange={e => update(i, { size: { min_gib: e.target.valueAsNumber, max_gib: size?.max_gib ?? 1 } })} />
+            </Label>
+            <Label>Up to and including (GiB)
+              <Input type="number" min={0} step="any" value={Number.isFinite(size?.max_gib) ? size?.max_gib : ""}
+                onChange={e => update(i, { size: { min_gib: size?.min_gib ?? 0, max_gib: e.target.valueAsNumber } })} />
+            </Label>
+            <small>Use the full download size, including every episode in a pack.</small>
+          </> : <Label>
             {kind === "title" ? "Pattern" : "Value"}
             {kind === "title" ? (
               <Input maxLength={100} value={value} placeholder="web (dl|rip)"
@@ -65,7 +92,7 @@ export function GroupedConditions({ conditions, change }: {
                 {choices[kind].map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
               </SelectField>
             )}
-          </Label>
+          </Label>}
         </div>
         <div className="format-flags">
           <label>

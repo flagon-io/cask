@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { sizeBytes } from "./format-conditions";
 import { reasons } from "./release-rejections";
 
 type Schema = components["schemas"];
@@ -17,7 +18,12 @@ export function FormatTest({ limits, valid }: {
   const [suffix, setSuffix] = useState("");
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ key: string; data?: Schema["FormatResult"]; error?: string }>();
-  const key = JSON.stringify([limits, suffix]);
+  const [size, setSize] = useState("");
+  const needsSize = limits.formats?.some(f => f.conditions?.some(c => c.kind === "size"));
+  const bytes = needsSize ? sizeBytes(Number(size)) : undefined;
+  const ready = valid && !busy && !!suffix.trim() &&
+    (bytes === undefined || (Number.isSafeInteger(bytes) && bytes > 0));
+  const key = JSON.stringify([limits, suffix, bytes]);
   const result = report?.key === key ? report : undefined;
 
   async function run() {
@@ -26,7 +32,7 @@ export function FormatTest({ limits, valid }: {
     try {
       const api = await authenticatedApiClient();
       const { data, error } = await api.POST("/api/v1/acquisition/format-test", {
-        body: { limits, suffix },
+        body: { limits, suffix, size_bytes: bytes },
       });
       setReport({ key, data, error: data ? undefined : error?.detail ?? "Check the profile settings." });
     } catch {
@@ -39,13 +45,18 @@ export function FormatTest({ limits, valid }: {
   return (
     <details className="score-editor">
       <summary>Test release labels <small>Offline</small></summary>
-      <p>Paste everything after the movie year or episode number. This checks names and scores only. No source search or download.</p>
+      <p>Paste everything after the movie year or episode number. This checks format rules and scores. No source search or download.</p>
       <Label>Sample release labels
         <Input maxLength={512} placeholder="1080p.WEB-DL.HEVC.Atmos" value={suffix}
           onChange={e => setSuffix(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!busy && valid && suffix.trim()) void run(); } }}/>
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (ready) void run(); } }}/>
       </Label>
-      <Button type="button" variant="secondary" disabled={!valid || busy || !suffix.trim()} onClick={()=>void run()}>
+      {needsSize && <Label>Sample size (GiB)
+        <Input type="number" min={0} step="any" placeholder="Whole release" value={size}
+          onChange={e => setSize(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (ready) void run(); } }} />
+      </Label>}
+      <Button type="button" variant="secondary" disabled={!ready} onClick={()=>void run()}>
         <FlaskConical size={15}/>{busy ? "Checking…" : "Test labels"}
       </Button>
       {result?.error && <p role="alert" className="notice error">{result.error}</p>}
