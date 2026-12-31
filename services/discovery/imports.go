@@ -523,7 +523,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				return false
 			}
 		}
-		if assignment != "" && (!s.verifyAssignment(ctx, r.Media, assignment) || ctx.Err() != nil) {
+		if assignment != "" && (!s.verifyAssignment(ctx, r.Media, assignment, file.Path, relative) || ctx.Err() != nil) {
 			mappingChanged = true
 			return false
 		}

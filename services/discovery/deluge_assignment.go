@@ -118,18 +118,27 @@ func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string)
 		}
 		return importConflict(r, relative)
 	}
-	if src == nil || src.Sample == "" || src.Path != relative || !assignableFile(r.Media, file, relative) {
+	_, titleKey := delugeNamedSeason(r.Media, file, relative)
+	if src == nil || src.Sample == "" || src.Path != relative || titleKey == "" && !assignableFile(r.Media, file, relative) {
 		return "The assigned file or its labels changed. Review the transfer again."
 	}
 	return ""
 }
 
-func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp string) bool {
+func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp, file, relative string) bool {
 	if m.Kind == "movie" {
 		return stamp == assignmentIdentity(m, contract.Episode{})
 	}
 	season, err := s.season(ctx, m.TMDBID, m.SeasonNumber)
 	if err != nil {
+		return false
+	}
+	if _, key := delugeNamedSeason(m, file, relative); key != "" {
+		if ep := delugeTitleIndex(season)[key]; ep.Number > 0 && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep) {
+			return true
+		}
+	}
+	if !assignableFile(m, file, relative) {
 		return false
 	}
 	return slices.ContainsFunc(season.Episodes, func(ep contract.Episode) bool {
@@ -189,18 +198,9 @@ func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache d
 		if !ok || approval && st.direct == nil && !seasonRequested(r, n) || !approval && n != m.SeasonNumber {
 			return nil
 		}
-		key := [2]int{m.TMDBID, n}
-		list, ok := cache[key]
-		if !ok {
-			if len(cache) >= 12 {
-				return failure(409, "Review transfers covering at most twelve matching seasons.")
-			}
-			var err error
-			list, err = s.season(ctx, m.TMDBID, n)
-			if err != nil {
-				return err
-			}
-			cache[key] = list
+		list, err := s.delugeSeason(ctx, cache, m.TMDBID, n)
+		if err != nil {
+			return err
 		}
 		for _, ep := range list.Episodes {
 			if !approval && (ep.Number != m.EpisodeNumber || ep.AirDate != m.ReleaseDate) {
@@ -233,7 +233,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache d
 // Manual choices are available only in a single Activity transfer review.
 // A scan can never auto-select a missing label. Group files with the same
 // eligible targets so a whole season needs one list of episode identities.
-func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.DelugeTransfer, row acquisition.DelugeSnapshot, review *contract.DelugeImportReview, choices []contract.DelugeImportChoice) ([]delugeMatch, error) {
+func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.DelugeTransfer, row acquisition.DelugeSnapshot, review *contract.DelugeImportReview, choices []contract.DelugeImportChoice, known []delugeMatch) ([]delugeMatch, error) {
 	file, lookup := row.File, row.Lookup
 	videos := file.Videos
 	if file.Status == "ready" {
@@ -247,6 +247,9 @@ func (s *Service) assignDeluge(ctx context.Context, st delugeScope, in contract.
 	for _, v := range videos {
 		if ctx.Err() != nil {
 			return nil, failure(503, "Transfer inspection timed out.")
+		}
+		if slices.ContainsFunc(known, func(m delugeMatch) bool { return m.option.EpisodeTitle != "" && m.file.Path == v.Path }) {
+			continue
 		}
 		if _, _, labelled, _ := medianame.Episode(path.Base(v.Path)); labelled || v.Name == "" || v.Size < 1 {
 			continue

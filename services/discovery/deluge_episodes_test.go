@@ -114,3 +114,51 @@ func TestUniqueWatchedVideos(t *testing.T) {
 		t.Error("dropped distinct videos")
 	}
 }
+
+func TestDelugeTitleMatches(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	n := 2
+	r := contract.Request{ID: "request", Status: "approved", Season: &n, Media: contract.Media{Kind: "series", Title: "The Show", TMDBID: 42, Year: "2019"}}
+	first := contract.Episode{Number: 1, ProviderID: 25, Name: "My Return", AirDate: "2024-01-02"}
+	next := contract.Episode{Number: 2, ProviderID: 26, Name: "Next", AirDate: "2099-01-01"}
+	list := contract.Season{Number: 2, Episodes: []contract.Episode{next, first}}
+	seasons := delugeSeasons{{42, 2}: list}
+	s := &Service{}
+	st := delugeScope{state: state{Requests: []contract.Request{r}}}
+	c := delugeCandidate{request: r, newJob: true}
+	test := func(file string, want bool) contract.Media {
+		t.Helper()
+		got, ep, err := s.namedDelugeEpisode(t.Context(), seasons, st, c, file, "The.Show.S02/"+file, now)
+		if err != nil || (ep.Number == 1) != want || want && (got.Media.SeasonNumber != 2 || got.Media.EpisodeNumber != 1 || got.Media.ReleaseDate != first.AirDate) {
+			t.Fatalf("%s: %+v %v", file, ep, err)
+		}
+		return got.Media
+	}
+	const good = "The.Show.S02.COMPLETE.1080p.WEB/my-return.mkv"
+	matched := test(good, true)
+	test("The Show (2019)/Season 02/My Return.webm", true)
+	for _, file := range []string{"my-return.mkv", "S02/My Return.mkv", "The Show.S02-S03/My Return.mkv", "The.Show.2018.S02/My Return.mkv", "Other/S02/My Return.mkv", "Extras/The.Show.S02/My Return.mkv", "The Show/Season 02/My Return trailer.mkv", "The Show/S02/Next.mkv", "The Show/S02/My Return.S02E01.mkv", "The Show/S02/Return.mkv", "The Show/S02/Episode 1.mkv", "The Show/S03/My Return.mkv", "The Show/S00/My Return.mkv"} {
+		test(file, false)
+	}
+	st.automatic = true
+	test(good, false)
+	st.matchTitles = true
+	test(good, true)
+	list.Episodes[0].Name = "my...return"
+	test(good, false)
+	list.Episodes[0] = next
+	list.Episodes[0].ProviderID = first.ProviderID
+	test(good, false)
+	list.Episodes[0] = next
+	list.Episodes[1].ProviderID = 0
+	test(good, false)
+	list.Episodes[1] = first
+	st = delugeScope{direct: &r.Media}
+	test(good, true)
+	st = delugeScope{state: state{Monitors: []monitorRecord{{Media: matched}}}}
+	test(good, false)
+	c = delugeCandidate{request: contract.Request{Media: matched}}
+	test(good, true)
+	c.request.Media.ReleaseDate = "2024-01-03"
+	test(good, false)
+}

@@ -1,0 +1,111 @@
+package discovery
+
+import (
+	"context"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+// Only use directories inside this torrent. The configured save path is
+// shared by unrelated shows and cannot establish an episode's identity.
+func delugeNamedSeason(m contract.Media, file, relative string) (int, string) {
+	if m.Kind != "series" || m.Daily || m.DailyTitle != "" || m.AbsoluteStart != 0 || m.EpisodeEnd != 0 || m.PackSpan != nil || !movieYear.MatchString(m.Year) || conflictingDownload(relative, m) || medianame.AncillaryVideo(file) {
+		return 0, ""
+	}
+	parts := strings.Split(file, "/")
+	var season int
+	var ok bool
+	switch len(parts) {
+	case 2:
+		season, ok = assignmentSeason(medianame.Words(parts[0]), m)
+	case 3:
+		root, title := medianame.Words(parts[0]), medianame.Words(m.Title)
+		if title == "" || root != title && root != title+" "+m.Year {
+			return 0, ""
+		}
+		season, ok = medianame.BoxSeason(parts[1])
+	}
+	if !ok || season < 1 || m.SeasonNumber != 0 && season != m.SeasonNumber {
+		return 0, ""
+	}
+	base := path.Base(file)
+	if _, _, labelled, _ := medianame.Episode(base); labelled {
+		return 0, ""
+	}
+	key := medianame.BoxTitleKey(season, strings.TrimSuffix(base, path.Ext(base)))
+	if key == "" {
+		return 0, ""
+	}
+	return season, key
+}
+
+// Check the entire season, including future and undated episodes. A second
+// title or repeated provider ID makes the mapping unsafe even if only one
+// of the two episodes has aired.
+func delugeTitleIndex(list contract.Season) map[string]contract.Episode {
+	counts := map[int]int{}
+	for _, ep := range list.Episodes {
+		counts[ep.ProviderID]++
+	}
+	index := map[string]contract.Episode{}
+	for _, ep := range list.Episodes {
+		key := medianame.BoxTitleKey(list.Number, ep.Name)
+		if key == "" {
+			continue
+		}
+		if _, duplicate := index[key]; duplicate || ep.ProviderID <= 0 || counts[ep.ProviderID] != 1 || ep.AirDate == "" {
+			index[key] = contract.Episode{}
+			continue
+		}
+		index[key] = ep
+	}
+	return index
+}
+
+func delugeTitleIdentity(m contract.Media, ep contract.Episode) string {
+	return assignmentDigest("deluge-episode-title", assignmentIdentity(m, ep))
+}
+
+func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons, st delugeScope, candidate delugeCandidate, file, relative string, now time.Time) (contract.Request, contract.Episode, error) {
+	var none contract.Episode
+	r := candidate.request
+	if st.automatic && !st.matchTitles {
+		return r, none, nil
+	}
+	n, key := delugeNamedSeason(r.Media, file, relative)
+	if n == 0 || candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
+		return r, none, nil
+	}
+	list, err := s.delugeSeason(ctx, seasons, r.Media.TMDBID, n)
+	if err != nil {
+		return r, none, err
+	}
+	coord := [2]int{r.Media.TMDBID, n}
+	index := st.namedEpisodes[coord]
+	if index == nil {
+		index = delugeTitleIndex(list)
+		if st.namedEpisodes != nil {
+			st.namedEpisodes[coord] = index
+		}
+	}
+	ep := index[key]
+	if ep.Number == 0 {
+		return r, none, nil
+	}
+	if candidate.newJob {
+		r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.ReleaseDate = n, ep.Number, ep.AirDate
+		if st.direct == nil && !st.untrackedEpisode(r, r.Media) || st.direct != nil && !st.canAddDelugeVideo(r.Media, now) {
+			return r, none, nil
+		}
+	} else if r.Media.EpisodeNumber != ep.Number || r.Media.ReleaseDate != ep.AirDate {
+		return r, none, nil
+	}
+	if !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
+		return r, none, nil
+	}
+	return r, ep, nil
+}

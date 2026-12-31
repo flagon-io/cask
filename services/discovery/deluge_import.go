@@ -82,7 +82,7 @@ func (s *Service) reviewTransfer(ctx context.Context, in contract.DelugeTransfer
 	if err != nil || review == nil && !slices.ContainsFunc(choices, func(c contract.DelugeImportChoice) bool { return c.Assignment != "" }) {
 		return matches, err
 	}
-	manual, err := s.assignDeluge(ctx, scope, in, row, review, choices)
+	manual, err := s.assignDeluge(ctx, scope, in, row, review, choices, matches)
 	return append(matches, manual...), err
 }
 
@@ -135,6 +135,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	now := time.Now().UTC()
 	candidates := st.candidates(lookup.ClientBinding, now)
 	seasons := delugeSeasons{}
+	st.namedEpisodes = map[[2]int]map[string]contract.Episode{}
 	var out []delugeMatch
 	if len(videos) > 1 {
 		for _, candidate := range candidates {
@@ -166,9 +167,13 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 		var local processing.LocalFile
 		folder := delugeEpisodeFolder(v.Path)
 		label := medianame.Words(path.Base(v.Path)) + " "
+		root, _, nested := strings.Cut(v.Path, "/")
+		root = medianame.Words(root) + " "
+		_, _, numbered, _ := medianame.Episode(path.Base(v.Path))
 		for _, candidate := range candidates {
 			r := candidate.request
-			if !strings.HasPrefix(label, candidate.title) && !strings.HasPrefix(folder+" ", candidate.title) && !r.Media.Daily && r.Media.AbsoluteStart == 0 {
+			named := nested && !numbered && r.Media.Kind == "series" && !r.Media.Daily && r.Media.AbsoluteStart == 0 && strings.HasPrefix(root, candidate.title)
+			if !named && !strings.HasPrefix(label, candidate.title) && !strings.HasPrefix(folder+" ", candidate.title) && !r.Media.Daily && r.Media.AbsoluteStart == 0 {
 				continue
 			}
 			if ctx.Err() != nil {
@@ -176,7 +181,20 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			}
 			request := candidate.newJob
 			var episodes []contract.Episode
-			if request && r.Media.Kind == "series" {
+			var titleMatch contract.Episode
+			if named {
+				var err error
+				r, titleMatch, err = s.namedDelugeEpisode(ctx, seasons, st, candidate, v.Path, relative, now)
+				if err != nil {
+					return nil, err
+				}
+				if titleMatch.Number == 0 {
+					continue
+				}
+				if request {
+					episodes = []contract.Episode{titleMatch}
+				}
+			} else if request && r.Media.Kind == "series" {
 				var err error
 				r, episodes, err = s.delugeEpisode(ctx, seasons, st, r, relative, folder, now)
 				if err != nil {
@@ -186,7 +204,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 					continue
 				}
 			}
-			if !delugeFileMatch(r, relative, folder) {
+			if !named && !delugeFileMatch(r, relative, folder) {
 				continue
 			}
 			if local.File.Path == "" {
@@ -221,7 +239,18 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			} else if j.Rule.Rank(local.Quality) < 0 {
 				continue
 			}
-			out = append(out, prepareDeluge(in, row, single, v, local, r, j, request, st.direct != nil, episodes))
+			match := prepareDeluge(in, row, single, v, local, r, j, request, st.direct != nil, episodes)
+			if named {
+				if st.sourceAssigned(local.File) {
+					continue
+				}
+				match.job.ManualIdentity = delugeTitleIdentity(r.Media, titleMatch)
+				match.option.EpisodeTitle = titleMatch.Name
+				// Bind the browser choice to this provider identity. Keep the original
+				// video key for the worker's check against Deluge's full file list.
+				match.option.Key = assignmentDigest(match.option.Key, match.job.ManualIdentity)
+			}
+			out = append(out, match)
 			if len(out) > 50 {
 				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
 			}
@@ -347,7 +376,7 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 				return none, failure(412, "The watch changed during inspection.")
 			}
 		}
-		if (match.followRevision != 0 || match.assignment != "" || match.direct || len(j.MovieSources) > 0) && slices.ContainsFunc(j.delugeSources(), next.sourceAssigned) {
+		if (match.followRevision != 0 || j.ManualIdentity != "" || match.direct || len(j.MovieSources) > 0) && slices.ContainsFunc(j.delugeSources(), next.sourceAssigned) {
 			return none, failure(412, "This video is already assigned to another import. Refresh the transfer.")
 		}
 		for _, src := range j.delugeSources() {

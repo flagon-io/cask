@@ -104,9 +104,10 @@ const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const lateBatch=process.argv.includes("--ordered-batch");
 const packTitle=sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB";
+const matchTitles=process.argv.includes("--request-import")&&!process.argv.includes("--combined-request")&&!existingParts;
 const assignFiles=process.argv.includes("--assign-files");
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
-  name:assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
+  name:matchTitles&&n!==2?(n===1?"Return.webm":"Unselected.webm"):assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
 const combinedRequest=process.argv.includes("--combined-request");
 if(combinedRequest)episodes.push({name:"Fixture.Discovery.Series.S02E01-E02.webm",bytes:await readFile("/tmp/fallback.webm")});
@@ -1859,7 +1860,11 @@ async function watchApprovedQueue(app,member,season){
   assert.equal(await button(member,"Watch Deluge").count(),0);
   await button(season(owner),"Watch Deluge").click();
   await dialog.getByRole("combobox",{name:"Deluge queue"}).getByText("Local Deluge").waitFor();
+  const named=dialog.getByLabel("Match episode titles in season folders");
+  assert.equal(await named.isChecked(),false);
+  if(matchTitles)await named.check();
   const started=await save("Start watching");
+  assert.equal(!!started.request().postDataJSON().match_titles,matchTitles);
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
   const headers={Authorization:"Bearer "+token};
   assert.equal((await member.request.put(started.url(),{headers,data:started.request().postDataJSON()})).status(),403);
@@ -1868,6 +1873,7 @@ async function watchApprovedQueue(app,member,season){
   assert.ok((await list.json()).items.every(r=>!r.deluge_follow));
   await season(owner).getByText(/Waiting for a completed video/).waitFor({timeout:30000});
   await button(row(owner),"Watch Deluge").click();
+  assert.equal(await named.count(),0);
   await save("Start watching");
   await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:85000});
   assert.equal((await transfers()).length,1);
@@ -1879,6 +1885,7 @@ async function watchApprovedQueue(app,member,season){
   await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
   await owner.reload();
   await button(season(owner),"Manage Deluge watch").click();
+  if(matchTitles)await dialog.getByText("Matching unique episode titles in season folders.").waitFor();
   await save("Check queue now");
   await season(owner).getByText("3 of 3 tracked episodes available").waitFor({timeout:85000});
   await button(season(owner),"Manage Deluge watch").click();
@@ -1889,6 +1896,20 @@ async function watchApprovedQueue(app,member,season){
   await button(season(owner),"Watch Deluge").waitFor();
   await member.reload();
   await season(member).getByText("3 of 3 tracked episodes available").waitFor();
+  if(matchTitles){
+    await owner.goto("http://127.0.0.1:8080/#wanted");
+    await owner.reload();
+    const first=owner.locator("article.monitor-row").filter({hasText:"S02E01"});
+    await first.getByText("Imported",{exact:true}).first().waitFor();
+    // Drop just the disposable library link. The title proof must still
+    // select the same seeding file after a restart and stopped watch.
+    await unlink(seasonDir+"/"+showName+" - S02E01.webm");
+    await button(owner,"Check files").click();
+    await button(first,"Restore file").click();
+    await button(first,"Confirm restore").click();
+    await first.getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
+    console.log("PASS: restored the title-matched episode from the original Deluge pack after restart");
+  }
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
@@ -1979,6 +2000,10 @@ async function checkRequestedDelugeImports(app,member){
   assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3);
   for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
   const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
+  if(matchTitles){
+    assert.deepEqual(page.options.filter(v=>v.episode_title).map(v=>v.episode_title).sort(),["Return","Unselected"]);
+    await dialog.getByRole("checkbox",{name:/S02E01.*Matched by episode title.*Return/}).waitFor();
+  }
   if(existingParts){
     const set=page.options.find(v=>!v.requested_episode);
     assert.deepEqual(set.parts,[1,2].map(n=>movie.title+partSuffix(n)+".webm"));
@@ -2034,6 +2059,7 @@ async function checkRequestedDelugeImports(app,member){
   const available=(await remaining.json()).options;
   assert.equal(available.length,1);
   assert.match(available[0].title,/S02E03/);
+  if(matchTitles)assert.equal(available[0].episode_title,"Unselected");
   assert.equal(pack.fetches,0);
   assert.ok(await readBack(pack)>0);
   await member.bringToFront();
@@ -3005,7 +3031,7 @@ async function checkLargeMovieList(app,member){
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial,!!thirdGap);
-  run("node",["arr-fixture.mjs"],process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],matchTitles?{CASK_FIXTURE_EPISODE_IDS:"1"}:process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});

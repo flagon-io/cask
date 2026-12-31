@@ -3592,6 +3592,8 @@ export interface components {
             client?: string;
             /** Format: date-time */
             last_check?: string;
+            /** @description Also match unique episode titles in regular season folders. Off by default. */
+            match_titles?: boolean;
             message?: string;
             /** Format: date-time */
             next_check?: string;
@@ -3609,6 +3611,8 @@ export interface components {
             action: "start" | "stop" | "check";
             /** @description Current Deluge queue binding. Required to start. */
             binding?: string;
+            /** @description Also match unique episode titles in regular season folders. Off by default. */
+            match_titles?: boolean;
             request_id: string;
             /** Format: int64 */
             revision: number;
@@ -3645,6 +3649,8 @@ export interface components {
             additional_episodes?: string[] | null;
             /** @description Fulfills an approved request without starting another download. */
             approved_request?: boolean;
+            /** @description Unique episode title matched in a regular season folder instead of a numbered filename. */
+            episode_title?: string;
             /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;
@@ -7964,6 +7970,8 @@ export interface components {
             client: string;
             /** Format: uuid */
             client_id: string;
+            /** @description Unique episode title matched in a regular season folder instead of a numbered filename. */
+            episode_title?: string;
             /** @description Wanted monitor UUID, movie request ID or opaque review token for a new monitor. */
             id: string;
             key: string;

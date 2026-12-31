@@ -57,6 +57,21 @@ func delugeSpan(name string) (medianame.Span, bool) {
 // so a changed air date or episode identity invalidates the administrator's review.
 type delugeSeasons map[[2]int]contract.Season
 
+func (s *Service) delugeSeason(ctx context.Context, seasons delugeSeasons, id, n int) (contract.Season, error) {
+	key := [2]int{id, n}
+	if list, ok := seasons[key]; ok {
+		return list, nil
+	}
+	if len(seasons) >= 12 {
+		return contract.Season{}, failure(409, "Too many matching seasons in this torrent. Select individual episodes in Wanted.")
+	}
+	list, err := s.season(ctx, id, n)
+	if err == nil {
+		seasons[key] = list
+	}
+	return list, err
+}
+
 func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st delugeScope, r contract.Request, relative, folder string, now time.Time) (contract.Request, []contract.Episode, error) {
 	var none []contract.Episode
 	span, exact := delugeSpan(path.Base(relative))
@@ -71,18 +86,9 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st d
 	if !delugeFileMatch(r, relative, folder) || st.direct == nil && !st.untrackedEpisode(r, r.Media) {
 		return r, none, nil
 	}
-	key := [2]int{r.Media.TMDBID, season}
-	list, ok := seasons[key]
-	if !ok {
-		if len(seasons) >= 12 {
-			return r, none, failure(409, "Too many matching seasons in this torrent. Select individual episodes in Wanted.")
-		}
-		var err error
-		list, err = s.season(ctx, key[0], season)
-		if err != nil {
-			return r, none, err
-		}
-		seasons[key] = list
+	list, err := s.delugeSeason(ctx, seasons, r.Media.TMDBID, season)
+	if err != nil {
+		return r, none, err
 	}
 	// Bind the review to the whole lineup in episode order, even if the
 	// provider returned it in a different order. A gap invalidates the file.
