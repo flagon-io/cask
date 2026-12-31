@@ -32,28 +32,29 @@ type snapshot struct {
 	at            time.Time
 }
 type Service struct {
-	restricted         *restrictedCatalog
-	videoIndexMu       sync.Mutex
-	videoStreamsMu     sync.Mutex
-	videoReschedule    chan struct{}
-	videoWatchStatus   string
-	collectionMu       sync.Mutex
-	matches            map[string]savedMatch
-	matchMu            sync.Mutex
-	historyMu          sync.Mutex
-	subtitleDownloadMu sync.Mutex
-	progressDB         *sql.DB
-	library            string
-	config             Config
-	configPath         string
-	generation         uint64
-	publications       uint64
-	client             *http.Client
-	mu                 sync.Mutex
-	delegationMu       sync.Mutex
-	managersReadOnly   bool
-	cache              snapshot
-	refreshing         chan struct{}
+	restricted          *restrictedCatalog
+	videoIndexMu        sync.Mutex
+	videoStreamsMu      sync.Mutex
+	videoReschedule     chan struct{}
+	videoWatchStatus    string
+	collectionMu        sync.Mutex
+	collectionDownloads string
+	matches             map[string]savedMatch
+	matchMu             sync.Mutex
+	historyMu           sync.Mutex
+	subtitleDownloadMu  sync.Mutex
+	progressDB          *sql.DB
+	library             string
+	config              Config
+	configPath          string
+	generation          uint64
+	publications        uint64
+	client              *http.Client
+	mu                  sync.Mutex
+	delegationMu        sync.Mutex
+	managersReadOnly    bool
+	cache               snapshot
+	refreshing          chan struct{}
 }
 
 func New(cfg Config) (*Service, error) {
@@ -247,6 +248,9 @@ func (s *Service) Handler(token string) http.Handler {
 	}
 	mux.Handle("POST /v1/video-index/streams", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 	mux.Handle("PUT /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
+	mux.Handle("POST /v1/collections/completed", auth.RequireService(token, http.HandlerFunc(s.serveCompletedShelf)))
+	mux.Handle("GET /v1/collections/target", auth.RequireService(token, http.HandlerFunc(s.serveShelfTarget)))
+	mux.Handle("POST /v1/collections/inbox", auth.RequireService(token, http.HandlerFunc(s.serveCollectionInbox)))
 	mux.Handle("PUT /v1/collections/watches", auth.RequireService(token, http.HandlerFunc(s.serveWatches)))
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))
 	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))

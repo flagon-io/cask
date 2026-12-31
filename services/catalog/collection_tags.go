@@ -21,6 +21,7 @@ import (
 // Keep probes out of the SQLite transaction. Only commit new observations and
 // evict stale tags together with a successful inventory. No paths are stored.
 type collectionTags struct {
+	Issue                                                                                         string
 	Title, Creator, AlbumArtistID, ReleaseGroup, ProviderID, Language, Narrator, Publisher, Codec string
 	Track, Tracks, Disc, Discs, Chapters                                                          int
 	ChapterTitles                                                                                 []string
@@ -68,7 +69,7 @@ func (c *tagCache) save(ctx context.Context, tx *sql.Tx, kind string) error {
 
 func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, format string, info fs.FileInfo) (collectionTags, error) {
 	var out collectionTags
-	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
+	eligible := kind == "comics" && format == "cbz" || kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
 	if c == nil || info.Size() == 0 || !eligible {
 		return out, nil
 	}
@@ -108,7 +109,9 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	if !same(f.Stat()) {
 		return out, errCollection
 	}
-	if format == "epub" {
+	if kind == "comics" && format == "cbz" {
+		out = comicTags(f, info.Size())
+	} else if format == "epub" {
 		out = epubTags(f, info.Size())
 	} else if format == "fb2" {
 		out = fb2Tags(f)

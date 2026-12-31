@@ -25,6 +25,7 @@ func main() {
 		log.Fatal(err)
 	}
 	library.WithLibrary(config.MediaStorage().Library)
+	library.WithCollectionDownloads(config.MediaStorage().Downloads)
 	if err := library.ConfigureRestricted(config.Env("CASK_RESTRICTED_DIR", ""), config.Env("CASK_RESTRICTED_ADMIN", "")); err != nil {
 		log.Fatal(err)
 	}
@@ -53,6 +54,9 @@ func main() {
 	}
 	acquire, err := acquisition.Open(config.Env("CASK_ACQUISITION_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "acquisition", "state.json")))
 	if err != nil {
+		log.Fatal(err)
+	}
+	if err := acquire.ConnectCollectionCatalog(config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081")); err != nil {
 		log.Fatal(err)
 	}
 	if err := acquire.ConfigureCrossSeeding(ctx); err != nil {

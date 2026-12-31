@@ -85,6 +85,7 @@ func validWatches(kind string, settings contract.PublicationSettings) bool {
 	if !watchable(kind) || settings.Revision < 0 || settings.Watches == nil || len(settings.Watches) > 100 {
 		return false
 	}
+	remainingDates := 1000
 	seen := map[string]bool{}
 	for _, w := range settings.Watches {
 		for _, s := range []string{w.Author, w.Title} {
@@ -101,12 +102,28 @@ func validWatches(kind string, settings contract.PublicationSettings) bool {
 		id := publicationID(w.Identifier)
 		date, err := time.Parse(time.DateOnly, w.FirstDate)
 		dated := err == nil && date.Year() >= 1900 && date.Year() <= 9998
+		if len(w.FollowingIssues) > 0 && (kind != "magazines" || w.Frequency != "calendar") {
+			return false
+		}
 		if kind == "magazines" {
 			if !validISSN(id) || w.Title == "" || w.Author != "" || !dated || w.FirstIssue < 1 || w.FirstIssue > 99999 {
 				return false
 			}
 			switch w.Frequency {
 			case "weekly", "monthly", "quarterly", "yearly":
+			case "calendar":
+				remainingDates -= len(w.FollowingIssues)
+				if len(w.FollowingIssues) > 100 || remainingDates < 0 {
+					return false
+				}
+				last := w.FirstIssue
+				for _, issue := range w.FollowingIssues {
+					next, err := time.Parse(time.DateOnly, issue.Date)
+					if err != nil || next.Year() > 9998 || next.Before(date) || issue.Number <= last || issue.Number > 99999 {
+						return false
+					}
+					last, date = issue.Number, next
+				}
 			default:
 				return false
 			}
@@ -165,6 +182,23 @@ func issueDate(first time.Time, frequency string, index int) time.Time {
 	return month.AddDate(0, 0, min(last, first.Day())-1)
 }
 
+// A manually supplied calendar ends with its last known issue. Never
+// infer gaps between non-consecutive numbers or extrapolate future dates.
+func scheduledIssue(w contract.PublicationWatch, first time.Time, i int) (int, time.Time) {
+	if i == 0 {
+		return w.FirstIssue, first
+	}
+	if w.Frequency != "calendar" {
+		return w.FirstIssue + i, issueDate(first, w.Frequency, i)
+	}
+	if i > len(w.FollowingIssues) {
+		return 0, time.Time{}
+	}
+	issue := w.FollowingIssues[i-1]
+	date, _ := time.Parse(time.DateOnly, issue.Date)
+	return issue.Number, date
+}
+
 func publicationReport(kind string, settings contract.PublicationSettings, items []contract.CollectionEntry, now time.Time) *contract.PublicationReport {
 	report := &contract.PublicationReport{Revision: settings.Revision, Items: []contract.PublicationStatus{}}
 	index := map[string][]*contract.CollectionEntry{}
@@ -175,6 +209,12 @@ func publicationReport(kind string, settings contract.PublicationSettings, items
 			add(item.ProviderID, item)
 		}
 		add("creator:"+strings.ToLower(item.Creator), item)
+		if (kind == "books" || kind == "audiobooks") && item.Metadata != nil {
+			creator := item.Metadata.Creator
+			if creator != "" && !strings.EqualFold(creator, item.Creator) {
+				add("creator:"+strings.ToLower(creator), item)
+			}
+		}
 		if kind == "music" && item.Metadata != nil {
 			m := item.Metadata
 			for _, artist := range m.AlbumArtistIDs {
@@ -222,8 +262,11 @@ func publicationReport(kind string, settings contract.PublicationSettings, items
 				}
 			}
 		} else {
-			for n := w.FirstIssue; n <= 99999; n++ {
-				date := issueDate(first, w.Frequency, n-w.FirstIssue)
+			for i := 0; i <= 99999-w.FirstIssue; i++ {
+				n, date := scheduledIssue(w, first, i)
+				if n == 0 {
+					break
+				}
 				if date.After(now) {
 					status.NextDate = date.Format(time.DateOnly)
 					status.NextIssue = n

@@ -13,6 +13,36 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
+func TestIrregularIssueCalendar(t *testing.T) {
+	w := contract.PublicationWatch{Title: "Orbit", Identifier: "0317-8471", FirstIssue: 12, FirstDate: "2024-01-31", Frequency: "calendar",
+		FollowingIssues: []contract.IssueDate{{Number: 15, Date: "2024-03-15"}, {Number: 17, Date: "2024-09-30"}}}
+	settings := contract.PublicationSettings{Watches: []contract.PublicationWatch{w}}
+	now := time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)
+	if !validWatches("magazines", settings) {
+		t.Fatal("invalid calendar")
+	}
+	got := publicationReport("magazines", settings, nil, now).Items[0]
+	if got.Missing != 2 || got.NextIssue != 17 || strings.Join(got.Gaps, ",") != "#12,#15" {
+		t.Fatal(got)
+	}
+	for id, want := range map[string]bool{"12": true, "13": false, "15": true, "17": false} {
+		if wantedPackage("magazines", contract.CollectionEntry{ProviderID: "issn:03178471#" + id}, settings, now) != want {
+			t.Fatal(id)
+		}
+	}
+	settings.Watches[0].FollowingIssues[1].Date = "2024-03-20"
+	got = publicationReport("magazines", settings, nil, now).Items[0]
+	if got.Missing != 3 || got.NextIssue != 0 {
+		t.Fatal(got)
+	}
+	for _, bad := range []contract.IssueDate{{Number: 15, Date: "2024-05-01"}, {Number: 16, Date: "2024-01-01"}, {Number: 17, Date: "2024-02-30"}} {
+		settings.Watches[0].FollowingIssues[1] = bad
+		if validWatches("magazines", settings) {
+			t.Fatal(bad)
+		}
+	}
+}
+
 func TestPublicationCalendar(t *testing.T) {
 	watches := contract.PublicationSettings{Watches: []contract.PublicationWatch{
 		{Title: "Orbit", Identifier: "0317-8471", FirstIssue: 12, FirstDate: "2024-01-31", Frequency: "monthly"},
@@ -156,6 +186,19 @@ func TestPublicationMonitoring(t *testing.T) {
 	}
 	if p = get("books"); p.Total != 3 || len(p.Watches.Items) != 0 {
 		t.Fatal(p)
+	}
+}
+
+func TestEmbeddedAuthorWatch(t *testing.T) {
+	settings := contract.PublicationSettings{Watches: []contract.PublicationWatch{{Author: "Author"}}}
+	for _, kind := range []string{"books", "audiobooks"} {
+		items := []contract.CollectionEntry{
+			{Creator: "Folder", State: "complete", Metadata: &contract.CollectionMetadata{Creator: "Author"}},
+			{Creator: "Author", State: "complete", Metadata: &contract.CollectionMetadata{Creator: "AUTHOR"}},
+		}
+		if got := publicationReport(kind, settings, items, time.Now()).Items[0]; got.Present != 2 {
+			t.Fatal(kind, got)
+		}
 	}
 }
 
