@@ -316,7 +316,7 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 		if s.monitorAvailability(ctx, r.Media, j) != "no_match" || !chosen.File.Matches(s.roots.library) || ctx.Err() != nil {
 			return fail()
 		}
-		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, current.File, active, false) {
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, current.File, active, false, "") {
 			return fail()
 		}
 		if different {
@@ -338,8 +338,22 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if p := j.Published; p != nil {
+		if p.MovieRecoveryProof != "" && (!j.linkedRecovery() || !j.LinkedMovie || !validBinding.MatchString(p.MovieRecoveryProof)) {
+			return false
+		}
+		if p.RecoveredLink && (!j.linkedRecovery() || p.RecoveryOnly || !j.Independent || j.Adopted || j.Upgrade || j.Installed != nil ||
+			p.Library.Sample == "" || p.Download.Sample == "" || p.MovieFolderInode == 0 || j.Rule == nil || !j.Rule.CopyToLibrary ||
+			j.ReacquireFolder != 0 && j.ReacquireFolder != p.MovieFolderInode ||
+			j.ReacquireFolder == 0 && !j.Restoring && (j.Display.Status != "imported" || j.ImportMode != "copy" || j.Selection == nil || j.Hash == "")) {
+			return false
+		}
+	}
 	if j.recoveryOnly() {
 		p := j.Published
+		if j.LinkedMovie && p.MovieRecoveryProof == "" {
+			return false
+		}
 		if !j.Independent || j.Upgrade || j.Installed != nil || j.PackGroup != "" || j.Restoring || j.LostTorrent != nil ||
 			j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.AlternateClient != nil || len(j.Rule.QualityTiers) != 0 || j.Rule.Fallback != "" ||
 			p.Library.Sample == "" || p.Download.Inode != 0 || p.MovieFolderInode == 0 ||
@@ -374,11 +388,14 @@ func (j fulfillmentJob) validVersions() bool {
 	if j.StageOutcome != "" && (j.StageID != "" || !j.Independent || j.Display.Status != "cancelled" || j.StageOutcome != "imported" && j.StageOutcome != "import_failed") {
 		return false
 	}
-	if j.LinkedMovie && (!j.Adopted || j.Published == nil || j.LinkedSeriesID != "" || j.Installed == nil && j.ReacquireFolder == 0 && (!j.Restoring || j.Published.MovieFolderInode == 0 || j.Published.Download.Sample == "")) {
+	if j.LinkedMovie && (j.LinkedSeriesID != "" || j.Route.Kind != "movie") {
+		return false
+	}
+	if j.LinkedMovie && !j.linkedRecovery() && (!j.Adopted || j.Published == nil || j.Installed == nil && j.ReacquireFolder == 0 && (!j.Restoring || j.Published.MovieFolderInode == 0 || j.Published.Download.Sample == "")) {
 		return false
 	}
 	if j.LinkedSeriesID != "" {
-		if !j.Adopted || j.Published == nil || seriesFolderID(j.Published.Library) != j.LinkedSeriesID {
+		if j.Route.Kind != "series" || !j.Adopted && !j.linkedRecovery() || j.Published == nil || seriesFolderID(j.Published.Library) != j.LinkedSeriesID {
 			return false
 		}
 	}
@@ -426,7 +443,7 @@ func seriesFolderID(file processing.Receipt) string {
 
 func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media, j fulfillmentJob) (contract.FileVersion, installedRelease, string) {
 	var active installedRelease
-	target := processing.Movie{LinkedSeries: m.UseLinkedSeries, MovieEdition: m.MovieEdition, FilenameTemplate: m.FilenameTemplate, Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared}
+	target := processing.Movie{LinkedMovie: j.LinkedMovie, LinkedSeries: m.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: m.MovieEdition, FilenameTemplate: m.FilenameTemplate, Title: m.Title, TMDBID: m.TMDBID, Year: m.Year, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Shared: s.roots.shared}
 	local, err := processing.Inspect(ctx, s.roots.library, target)
 	if err == processing.ErrSource && !m.UseLinkedSeries && m.Kind == "series" && j.Published == nil {
 		target.LinkedSeries = true
@@ -517,6 +534,7 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 		j.ImportMode == "copy" && j.Selection != nil && validSelection(*j.Selection) && j.Selection.Quality == active.Quality &&
 		j.Hash != "" && j.ClientBinding != "" && j.ClientBinding == rule.ClientFor(p.Usenet) {
 		pub = *p
+		pub.RecoveredLink = false
 		pub.Health = "verified"
 		pub.Fallback = &fallbackTransfer{VideoKey: j.VideoKey, Selection: *j.Selection, Hash: j.Hash, ClientBinding: j.ClientBinding}
 	}
@@ -699,12 +717,12 @@ func movieFileKey(file processing.Receipt) string {
 	return catalog.MovieFileKey(file.Path, file.Device, file.Inode, file.Size, file.Modified)
 }
 
-func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media, current, next processing.Receipt, restore bool) bool {
+func (s *Service) prepareMovieExchange(ctx context.Context, media contract.Media, current, next processing.Receipt, restore bool, proof string) bool {
 	c := s.catalog
 	if c == nil {
 		return false
 	}
-	in := catalog.MovieExchange{TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
+	in := catalog.MovieExchange{RecoveryProof: proof, TMDBID: media.TMDBID, MovieEdition: media.MovieEdition, Current: movieFileKey(current), Next: movieFileKey(next)}
 	if restore {
 		folder := filepath.Dir(current.Path)
 		if current.LooseMovie() {
@@ -740,7 +758,7 @@ func (s *Service) recoverBackup(ctx context.Context, r contract.Request, j fulfi
 			operation.Missing.Health(s.roots.library) != "missing" || active.Health(s.roots.library) != "missing" || chosen.File.Health(s.roots.library) != "verified" {
 			return fail()
 		}
-		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, operation.Missing, active, true) {
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, r.Media, operation.Missing, active, true, "") {
 			return fail()
 		}
 		if ctx.Err() != nil || operation.Apply(s.roots.library) != nil {

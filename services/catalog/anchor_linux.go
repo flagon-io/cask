@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"fmt"
 	"os"
 	"syscall"
 
@@ -9,7 +8,7 @@ import (
 )
 
 func seriesAnchor(info os.FileInfo, id string) string {
-	return matchDigest(id, fmt.Sprint(info.Sys().(*syscall.Stat_t).Ino))
+	return seriesDirectoryAnchor(id, info.Sys().(*syscall.Stat_t).Ino)
 }
 
 func movieKey(path string, info os.FileInfo) string {

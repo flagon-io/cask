@@ -40,7 +40,9 @@ Select aired episodes with a known date and unambiguous numbering. Combined file
 
 Choose **Recover if missing** for a movie or episode to keep its current resolution, including 2160p. You can also choose **Watch eligible files for loss** for the batch. Review the selections, choose a torrent source and a writable Deluge client, then confirm **Start monitoring**. You can mix these watches with resolution upgrades. Only the upgrade selections search immediately.
 
-Recovery requires a TMDB-tagged movie or series folder and a recognized filename. For a name such as `Film (2025) [Bluray-1080p][x264]-Group.mkv`, confirm the proposed `Film (2025)` name. Only a replacement uses the clean name. The watch leaves the current video and subtitles untouched. A linked folder, loose movie or unrecognized release suffix needs review. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
+Use a TMDB-tagged folder or first use **Match local titles** for an existing movie or series. Supported locations include a matched movie directly under the movies root, a movie in its own title-and-year folder, and numbered episodes in season folders. For a name such as `Film (2025) [Bluray-1080p][x264]-Group.mkv`, confirm the proposed `Film (2025)` name. Only a replacement uses the clean name. The watch leaves the current video and subtitles untouched. Unrecognized release suffixes still need review.
+
+Keep the match and the original directories in place. Cask checks the movie identity saved at review or the series directory attached to the match. Even if the last episode is gone, Cask can verify the series against its saved folder. A missing directory, a changed match or a competing manager blocks automatic recovery. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
 
 ### Upgrade by source
 

@@ -73,6 +73,26 @@ func (p Receipt) VacantFolder(library string) uint64 {
 	return p.folderIdentity(library, "missing")
 }
 
+// SeriesInode identifies the directory above the reviewed season. A scan of
+// a vacant season already checks the file's device and every parent.
+func (p Receipt) SeriesInode(library string) uint64 {
+	dir := filepath.Dir(filepath.Dir(p.Path))
+	if !filepath.IsLocal(dir) || dir == "." {
+		return 0
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return 0
+	}
+	defer root.Close()
+	info, err := root.Lstat(dir)
+	if err != nil || !info.IsDir() {
+		return 0
+	}
+	_, ino := identity(info)
+	return ino
+}
+
 // VerifiedFolder records the exact parent of a reviewed video before loss.
 func (p Receipt) VerifiedFolder(library string) uint64 {
 	return p.folderIdentity(library, "verified")

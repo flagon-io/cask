@@ -27,6 +27,7 @@ func MovieFileKey(path string, device, inode uint64, size, modified int64) strin
 }
 
 type MovieExchange struct {
+	RecoveryProof string `json:"recovery_proof,omitempty"`
 	MovieEdition  string `json:"movie_edition,omitempty"`
 	RestoreItemID string `json:"restore_item_id,omitempty"`
 	TMDBID        int    `json:"tmdb_id"`
@@ -44,17 +45,27 @@ type MediaIdentity struct {
 	TMDBID       int    `json:"tmdbId" minimum:"1"`
 	TVDBID       int    `json:"tvdbId,omitempty"`
 }
+
+// An empty linked series disappears from inventory. Fresh recovery checks
+// bind it to the saved title directory even when the last episode is gone.
+type SeriesRecovery struct {
+	ItemID string `json:"item_id"`
+	Inode  uint64 `json:"inode"`
+}
+
 type AvailabilityQuery struct {
-	Items []MediaIdentity `json:"items"`
+	RecoverSeries *SeriesRecovery `json:"recover_series,omitempty"`
+	Items         []MediaIdentity `json:"items"`
 }
 type AvailabilityMatch struct {
-	LocalSeriesID  string       `json:"local_series_id,omitempty"`
-	LocalMovieID   string       `json:"local_movie_id,omitempty"`
-	LocalMovieKey  string       `json:"local_movie_key,omitempty"`
-	LinkedMovieKey string       `json:"linked_movie_key,omitempty"`
-	LinkedSeriesID string       `json:"linked_series_id,omitempty"`
-	MovieEditions  []string     `json:"movie_editions,omitempty"`
-	Players        []PlayerLink `json:"players,omitempty"`
+	MovieRecoveryProof string       `json:"movie_recovery_proof,omitempty"`
+	LocalSeriesID      string       `json:"local_series_id,omitempty"`
+	LocalMovieID       string       `json:"local_movie_id,omitempty"`
+	LocalMovieKey      string       `json:"local_movie_key,omitempty"`
+	LinkedMovieKey     string       `json:"linked_movie_key,omitempty"`
+	LinkedSeriesID     string       `json:"linked_series_id,omitempty"`
+	MovieEditions      []string     `json:"movie_editions,omitempty"`
+	Players            []PlayerLink `json:"players,omitempty"`
 	MediaIdentity
 	State string `json:"state" enum:"on_server,managed,no_match,unknown"`
 }

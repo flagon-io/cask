@@ -184,9 +184,9 @@ func (s *Service) inspectLibraryVideos(ctx context.Context, picks []contract.Lib
 	out.active = active
 	out.folders = make([]uint64, len(active))
 	for i, v := range files.Items {
-		if v.File != nil && !v.File.LinkedMovie && !v.File.LinkedSeries {
+		if v.File != nil {
 			out.folders[i] = active[i].File.VerifiedFolder(s.roots.library)
-			v.File.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", v.File.ID, out.folders[i]))))
+			v.File.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", v.File.ID+active[i].MovieRecoveryProof, out.folders[i]))))
 		}
 	}
 	s.mu.Lock()
@@ -268,8 +268,11 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 			return none, err
 		}
 		if t := in.Targets[i]; t.Target == "recover" {
+			if v.File.LinkedMovie && !validBinding.MatchString(review.active[i].MovieRecoveryProof) {
+				return none, failure(409, "Cannot verify the movie match for recovery. Check Catalog and review the file again.")
+			}
 			if t.UpgradeScore != 0 || review.folders[i] == 0 || review.folders[i] != review.active[i].File.VerifiedFolder(s.roots.library) {
-				return none, failure(409, "Recovery requires a verified video in its tagged folder without an upgrade score.")
+				return none, failure(409, "Recovery requires a verified video in its reviewed location without an upgrade score.")
 			}
 		}
 		review.active[i].Tier = tier
@@ -302,7 +305,7 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 					return none, failure(409, "Check the release filters for recovery at the current resolution.")
 				}
 				j.Rule = &rule
-				j.Published = &publication{RecoveryOnly: true, Library: review.active[i].File, MovieFolderInode: review.folders[i], Health: "verified"}
+				j.Published = &publication{RecoveryOnly: true, MovieRecoveryProof: review.active[i].MovieRecoveryProof, Library: review.active[i].File, MovieFolderInode: review.folders[i], Health: "verified"}
 			} else if err := next.adoptVersion(id, &j, review.active[i], t.Target, t.UpgradeScore); err != nil {
 				return none, err
 			}

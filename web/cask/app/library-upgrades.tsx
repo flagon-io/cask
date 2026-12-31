@@ -23,10 +23,6 @@ type S = components["schemas"];
 type Target = S["LibraryUpgradeChoice"]["target"];
 const title = "Upgrade library videos";
 
-function canRecover(file: S["FileVersion"]) {
-  return !file.linked_movie && !file.linked_series;
-}
-
 type PickedVideo = S["LibraryMovie"];
 
 const selectionLimit = 100;
@@ -534,7 +530,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                   for (const row of review) {
                     if (!row.file || row.problem || value === "skip") continue;
                     if (value === "recover") {
-                      if (canRecover(row.file)) next[videoKey(row)] = value;
+                      next[videoKey(row)] = value;
                     } else if (row.file.quality === "720p") next[videoKey(row)] = value as Target;
                     else if (row.file.quality === "1080p" && value !== "1080p") next[videoKey(row)] = "2160p";
                   }
@@ -548,7 +544,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                 <SelectItem value="recover">Watch eligible files for loss</SelectItem>
                 <SelectItem value="skip">Skip all</SelectItem>
               </SelectField>
-              <small>Recovery watches require a tagged folder. They keep the current resolution.</small>
+              <small>Recovery keeps the current resolution. Manually matched titles must stay linked in Library.</small>
             </div>}
             {review.map((row) => (
               <div key={videoKey(row)} className="match-origin">
@@ -573,7 +569,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                         setInstalled({...installed, [videoKey(row)]: v});
                         setConfirmed(false);
                       }} />
-                  ) : row.file.quality === "2160p" && !canRecover(row.file) ? <small>Already at 2160p. Use source groups to upgrade at this resolution.</small> : (
+                  ) : (
                     <SelectField
                       aria-label={"Upgrade target for " + row.title + episodeLabel(row)}
                       disabled={busy}
@@ -592,7 +588,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                         <SelectItem value="1080p">1080p</SelectItem>
                       )}
                       {row.file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
-                      {canRecover(row.file) && <SelectItem value="recover">Recover if missing ({row.file.quality})</SelectItem>}
+                      <SelectItem value="recover">Recover if missing ({row.file.quality})</SelectItem>
                     {row.file.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}

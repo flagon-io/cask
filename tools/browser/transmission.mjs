@@ -2202,16 +2202,35 @@ async function upgradeImportedVideos(app,member,monitor,files){
   console.log("PASS: selected upgrade sources after one-time movie and season imports, verified two new 1080p hardlinks and protected backups after restart with originals seeding");
 }
 
-const watchedFile=libraryEpisode?taggedEpisode.replace(".720p.",".1080p."):taggedMovie.replace("-720p]","-1080p]");
+const matchedRecovery=process.argv.includes("--matched-recovery");
+const looseRecovery=process.argv.includes("--loose-recovery");
+const localTitle=libraryEpisode?"Fixture Discovery Series":"Fixture Automatic Movie";
+const localFolder=localTitle+" (2024)";
+const watchedDir=!matchedRecovery?(libraryEpisode?seasonDir:libraryDir):libraryEpisode?
+  "/data/media/tv/"+localFolder+"/Season 02":"/data/media/movies"+(looseRecovery?"":"/"+localFolder);
+const recoveredFile=matchedRecovery?watchedDir+"/"+(libraryEpisode?localTitle+" - S02E01":localFolder)+".webm":libraryEpisode?episodeFile:libraryFile;
+const watchedFile=looseRecovery?recoveredFile:recoveredFile.replace(/\.webm$/,libraryEpisode?".1080p.WEB-DL.VP9-Archive.webm":" [WEBDL-1080p][VP9]-Archive.webm");
 const watchedSubtitle=watchedFile.replace(/\.webm$/,".fr.srt");
 
 async function checkLibraryRecovery(app){
-  const file=libraryEpisode?episodeFile:libraryFile;
+  const file=recoveredFile;
   const release=libraryEpisode?episodeListing:movie;
   const original=await stat(watchedFile,{bigint:true});
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/#library");
   await owner.reload();
+  if(matchedRecovery){
+    await button(owner,"Match local titles").click();
+    const panel=owner.locator(".match-panel");
+    await panel.getByRole("button",{name:new RegExp(localTitle)}).click();
+    const id=libraryEpisode?"2000":"1003";
+    await panel.getByLabel("Search TMDB by title or #ID").fill("#"+id);
+    await panel.getByText("TMDB "+id,{exact:true}).click();
+    await button(panel,"Review (1)").click();
+    await button(panel,"Save changes").click();
+    await panel.getByText("1 title updated.").waitFor();
+    await button(panel,"Done").click();
+  }
   await button(owner,"Upgrade library videos").click();
   const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
   if(libraryEpisode){
@@ -2221,8 +2240,13 @@ async function checkLibraryRecovery(app){
   }else await button(dialog,"Select movie page (1)").click();
   await button(dialog,"Inspect selected (1)").click();
   await choose(dialog.getByRole("combobox",{name:/Upgrade target for Fixture/}),"recover");
-  await dialog.getByText(/If lost, the replacement will use/).waitFor();
-  await dialog.getByText(file.split("/").pop().replace(/\.webm$/,""),{exact:true}).waitFor();
+  if(matchedRecovery)await dialog.getByText(/Recovery requires this .* to stay linked/).waitFor();
+  if(looseRecovery){
+    await dialog.getByText(/directly in the movies root/).waitFor();
+  }else{
+    await dialog.getByText(/If lost, the replacement will use/).waitFor();
+    await dialog.getByText(/If lost, the replacement will use/).getByText(file.split("/").pop().replace(/\.webm$/,""),{exact:true}).waitFor();
+  }
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.getByLabel(/Watch recovery selections/).check();
@@ -2262,13 +2286,39 @@ async function checkLibraryRecovery(app){
   assert.equal((await stat(file,{bigint:true})).ino,source.ino);
   assert.deepEqual(await readFile(file),video);
   assert.equal((await stat("/data/original.webm",{bigint:true})).ino,original.ino);
-  await assert.rejects(stat(watchedFile),{code:"ENOENT"});
+  if(!looseRecovery)await assert.rejects(stat(watchedFile),{code:"ENOENT"});
   assert.equal(await readFile(watchedSubtitle,"utf8"),originalCaption);
   assert.equal(JSON.parse(await readFile(path,"utf8")).file_checks.report.library_searches,1);
   peer.close();
   app=await restart(app);
   assert.equal((await transfers()).length,1);
   assert.ok(await readBack(release)>0);
+  if(matchedRecovery){
+    const base="http://127.0.0.1:8080";
+    const {token}=await (await owner.request.get(base+"/api/auth/token")).json();
+    const headers={Authorization:"Bearer "+token};
+    const titleID=libraryEpisode?"series-2000":"movie-1003";
+    const list=await owner.request.get(base+"/api/v1/playback/titles/"+titleID,{headers});
+    assert.equal(list.status(),200);
+    const {tracks}=await list.json();
+    assert.equal(tracks.length,1);
+    if(libraryEpisode)assert.deepEqual([tracks[0].season,tracks[0].episode],[2,1]);
+    console.log("PASS: linked playback retained the correct title and track after restart");
+    await owner.goto("http://127.0.0.1:8080/#wanted");
+    await owner.reload();
+    const monitor=owner.locator("article.monitor-row").filter({hasText:localTitle});
+    await monitor.waitFor();
+    await rename(file,"/data/second-loss.webm");
+    await button(owner,"Check files").click();
+    await button(monitor,"Restore file").click();
+    await button(monitor,"Confirm restore").click();
+    for(let i=0;i<120&&!await stat(file).catch(()=>null);i++)await sleep(500);
+    assert.equal((await stat(file,{bigint:true})).ino,source.ino);
+    if(looseRecovery)assert.deepEqual(await readFile(watchedDir+"/Neighbor (2023).webm"),video);
+    assert.equal((await transfers()).length,1);
+    assert.equal(await readFile(watchedSubtitle,"utf8"),originalCaption);
+    console.log("PASS: restored a second loss from the same torrent in the manually linked "+(libraryEpisode?"series":looseRecovery?"movies root":"movie folder"));
+  }
   console.log("PASS: recovered a missing library "+(libraryEpisode?"episode":"movie")+" at the same resolution after restart and verified the seeding hardlink");
 }
 
@@ -2800,7 +2850,8 @@ async function test(){
     if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
   }
   if(libraryRecovery){
-    await mkdir(libraryEpisode?seasonDir:libraryDir,{recursive:true});
+    await mkdir(watchedDir,{recursive:true});
+    if(looseRecovery)await writeFile(watchedDir+"/Neighbor (2023).webm",video,{flag:"wx"});
     await writeFile(watchedFile,video,{flag:"wx"});
     await writeFile(watchedSubtitle,originalCaption,{flag:"wx"});
   }else if(libraryEpisode){

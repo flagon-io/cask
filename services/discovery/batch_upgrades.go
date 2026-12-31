@@ -133,6 +133,9 @@ func (s *Service) inspectUpgradeFiles(ctx context.Context, targets []contract.Mo
 				}
 				if f.LinkedSeries || f.LinkedMovie {
 					for k, match := range matches.Items {
+						if picks != nil && owner[k] == i && f.LinkedMovie {
+							a.MovieRecoveryProof = match.MovieRecoveryProof
+						}
 						if owner[k] == i && (f.LinkedSeries && match.LinkedSeriesID != seriesFolderID(a.File) || f.LinkedMovie && (match.LinkedMovieKey == "" || match.LinkedMovieKey != movieFileKey(a.File))) {
 							row.Problem = "Cannot verify the linked library item. Review the match in Library."
 							break

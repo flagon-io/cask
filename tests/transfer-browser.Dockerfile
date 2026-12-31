@@ -218,6 +218,15 @@ RUN --network=none timeout 300s node transmission.mjs --deluge --series --existi
 FROM deluge AS deluge-existing
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge && touch /tmp/deluge-existing.ok
 
+FROM deluge AS deluge-linked-movie
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-upgrade --recover-library --matched-recovery && touch /tmp/deluge-linked-movie.ok
+
+FROM deluge AS deluge-loose-movie
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-upgrade --recover-library --matched-recovery --loose-recovery && touch /tmp/deluge-loose-movie.ok
+
+FROM deluge AS deluge-linked-episode
+RUN --network=none timeout 300s node transmission.mjs --deluge --library-episode --recover-library --matched-recovery && touch /tmp/deluge-linked-episode.ok
+
 FROM deluge AS deluge-library-recovery
 RUN --network=none timeout 300s node transmission.mjs --deluge --library-upgrade --recover-library && touch /tmp/deluge-library-recovery.ok
 
@@ -428,6 +437,8 @@ COPY --from=deluge-season-a-checks / /
 COPY --from=deluge-season-b-checks / /
 
 FROM scratch AS deluge-import-a-checks
+COPY --from=deluge-linked-movie /tmp/deluge-linked-movie.ok /
+COPY --from=deluge-loose-movie /tmp/deluge-loose-movie.ok /
 COPY --from=deluge-watch /tmp/deluge-watch.ok /
 COPY --from=deluge-combined-request /tmp/deluge-combined-request.ok /
 COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
@@ -435,6 +446,7 @@ COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
 
 FROM scratch AS deluge-import-b-checks
+COPY --from=deluge-linked-episode /tmp/deluge-linked-episode.ok /
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /

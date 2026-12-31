@@ -58,6 +58,28 @@ func TestMovieExchangeMatch(t *testing.T) {
 		}
 	}
 	put("wrong", 401)
+	// A movie enrolled before any exchange needs the exact linked review.
+	query := contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 42}}}
+	fresh := upgradeAvailability(snapshot{items: []contract.Item{row()}}, query).Items[0]
+	if fresh.MovieRecoveryProof == "" || fresh.LinkedMovieKey != in.Current {
+		t.Fatal("missing initial recovery proof", fresh)
+	}
+	upgrade := in
+	in.RestoreItemID = item.ID
+	in.Next = in.Current
+	must(os.Rename(active, hidden+".lost"))
+	put("test-service-token-for-movie-exchange", 412)
+	in.RecoveryProof = fresh.MovieRecoveryProof
+	put("test-service-token-for-movie-exchange", 200)
+	in.Current = key(hidden)
+	put("test-service-token-for-movie-exchange", 412)
+	in.Current = upgrade.Current
+	in.TMDBID = 43
+	put("test-service-token-for-movie-exchange", 412)
+	in.TMDBID = 42
+	must(os.Rename(hidden+".lost", active))
+	put("test-service-token-for-movie-exchange", 409)
+	in = upgrade
 	dup := filepath.Join(root, "Movies", "Film (2020) {tmdb-42}.mkv")
 	must(os.WriteFile(dup, []byte("other"), 0600))
 	put("test-service-token-for-movie-exchange", 412)

@@ -8,6 +8,51 @@ import (
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
+func TestEmptySeriesRecovery(t *testing.T) {
+	id := contract.LibraryItemID("series", "TV", "Show (2024)")
+	identity := contract.MediaIdentity{Kind: "series", TMDBID: 42, TVDBID: 84, Season: 1, Episode: 1}
+	q := contract.AvailabilityQuery{RecoverSeries: &contract.SeriesRecovery{ItemID: id, Inode: 31}, Items: []contract.MediaIdentity{identity}}
+	prior := savedMatch{Kind: "series", TMDBID: 42, TVDBID: 84, Anchor: matchDigest(id, "31")}
+	check := func(data snapshot, saved savedMatch, want string) {
+		t.Helper()
+		v := matchAvailability(data, q, true)
+		attachSeriesLinks(data, v, false)
+		verifySeriesRecovery(data, v, *q.RecoverSeries, saved)
+		if v.Items[0].LinkedSeriesID != want {
+			t.Fatal(v)
+		}
+	}
+	if !validLookup(q) {
+		t.Fatal("invalid recovery lookup")
+	}
+	check(snapshot{}, prior, id)
+	check(snapshot{}, savedMatch{}, "")
+	for _, change := range []func(*savedMatch){
+		func(m *savedMatch) { m.Kind = "movie" },
+		func(m *savedMatch) { m.TMDBID++ },
+		func(m *savedMatch) { m.TVDBID++ },
+		func(m *savedMatch) { m.Anchor = matchDigest(id, "32") },
+	} {
+		changed := prior
+		change(&changed)
+		check(snapshot{}, changed, "")
+	}
+	check(snapshot{items: []contract.Item{{SourceID: localID, Kind: "series", ID: id}}}, prior, "")
+	check(snapshot{items: []contract.Item{{SourceID: localID, Kind: "series", TMDBID: 42, AmbiguousEpisodes: true}}}, prior, "")
+	check(snapshot{sources: []contract.Source{{ID: "remote", Kind: "sonarr", Status: "connected"}}, items: []contract.Item{{SourceID: "remote", Kind: "series", TMDBID: 42}}}, prior, "")
+	check(snapshot{sources: []contract.Source{{ID: "remote", Kind: "plex", Status: "unavailable"}}}, prior, "")
+	q.Items = append(q.Items, identity)
+	q.Items[1].TMDBID++
+	if validLookup(q) {
+		t.Fatal("accepted mixed titles")
+	}
+	q.Items = q.Items[:1]
+	q.RecoverSeries.Inode = 0
+	if validLookup(q) {
+		t.Fatal("accepted missing folder identity")
+	}
+}
+
 func TestSeriesConflictBlocksAvailability(t *testing.T) {
 	for _, ids := range [][2]int{{10, 201}, {11, 200}} {
 		conflict := contract.Item{Kind: "series", SourceID: "manager", TMDBID: ids[0], TVDBID: ids[1]}

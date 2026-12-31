@@ -1302,7 +1302,7 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 		if j.Published == nil || j.Published.Library.VacantFolder(s.roots.library) != j.ReacquireFolder {
 			return "changed"
 		}
-		if j.LinkedMovie && !s.prepareMovieExchange(ctx, m, j.Published.Library, j.Published.Library, true) {
+		if j.LinkedMovie && !s.prepareMovieExchange(ctx, m, j.Published.Library, j.Published.Library, true, j.Published.MovieRecoveryProof) {
 			return "link_changed"
 		}
 		j.Installed = nil
@@ -1316,6 +1316,13 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 	}
 	identity := mediaIdentity(m)
 	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
+	if j.Restoring && j.LinkedSeriesID != "" && j.linkedRecovery() {
+		ino := j.Published.Library.SeriesInode(s.roots.library)
+		if ino == 0 {
+			return "link_changed"
+		}
+		q.RecoverSeries = &catalog.SeriesRecovery{ItemID: j.LinkedSeriesID, Inode: ino}
+	}
 	for ep := m.EpisodeNumber + 1; ep <= m.EpisodeEnd; ep++ {
 		entry := identity
 		entry.Episode = ep
