@@ -9,7 +9,7 @@ Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Searc
 
 ![Cask Discover showing a featured movie, streaming filters and trending titles](docs/images/cask-discover.jpg)
 
-*Discover with fictional titles and sample artwork.*
+*Discover with fictional titles, sample artwork, and fallback service icons. [See the mobile layout](docs/images/cask-mobile.jpg).*
 
 Cask runs in one container without Radarr, Sonarr, Seerr, or a separate playback server. You can also [compare it with your existing stack](docs/coexistence.md#first-side-by-side-trial) in read-only mode.
 

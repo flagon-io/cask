@@ -339,7 +339,7 @@ createServer(async (req,res) => {
     else if (path==="/trending/all/day") body={results:[{...archive,media_type:"movie"}],total_pages:1};
     else if (path==="/trending/all/week") body={results:[{id:9002,name:"Weekly Feature",media_type:"tv"}],total_pages:1};
     else if (path==="/tv/9002") body={id:9002,name:"Weekly Feature"};
-    else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
+    else if (path.startsWith("/watch/providers/") && url.searchParams.get("watch_region")==="US") body={results:[{provider_id:8,provider_name:"Netflix"},{provider_id:350,provider_name:"Apple TV+"},{provider_id:311,provider_name:"International Adventure and Documentary Channel"},...Array.from({length:22},(_,i)=>({provider_id:400+i,provider_name:"Studio "+(i+1)}))]};
     else if(process.env.CASK_FIXTURE_BROWSE && path.startsWith("/discover/") && url.searchParams.get("sort_by")==="popularity.desc" && !url.searchParams.has("with_watch_providers")){
       const page=Number(url.searchParams.get("page"));
       const tv=path.endsWith("/tv");
