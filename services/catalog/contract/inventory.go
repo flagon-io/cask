@@ -70,6 +70,7 @@ type ContinueItem struct {
 }
 
 type Inventory struct {
+	LocalLibrary       bool           `json:"local_library,omitempty" doc:"Local media storage is configured, even when there are no recognized video titles."`
 	Genres             []string       `json:"genres,omitempty" doc:"Available library genres before genre selection and pagination."`
 	ContinueWatching   []ContinueItem `json:"continue_watching,omitempty" doc:"Up to twelve local titles in last viewed order for the signed-in viewer."`
 	HistoryUnavailable bool           `json:"history_unavailable,omitempty"`

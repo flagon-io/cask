@@ -1,0 +1,243 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
+)
+
+// Keep large directory scans off the playback database's single connection.
+// Only Catalog opens this file. Views never substitute for live availability.
+const videoIndexSchema = `
+ CREATE TABLE IF NOT EXISTS settings(
+  id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER, cadence TEXT,
+  scanned TEXT, failed INTEGER, folders TEXT
+ );
+ INSERT OR IGNORE INTO settings VALUES(1,0,'manual','',0,'[]');
+ CREATE TABLE IF NOT EXISTS files(
+  path TEXT PRIMARY KEY, kind TEXT, bytes INTEGER, issue TEXT, signature TEXT, change TEXT, at TEXT
+ ) WITHOUT ROWID;
+ CREATE TABLE IF NOT EXISTS changes(
+  path TEXT, kind TEXT, bytes INTEGER, issue TEXT, change TEXT, at TEXT
+ );
+ CREATE TRIGGER IF NOT EXISTS record_video_add AFTER INSERT ON files WHEN new.change<>'baseline' BEGIN
+  INSERT INTO changes VALUES(new.path,new.kind,new.bytes,new.issue,new.change,new.at);
+ END;
+ CREATE TRIGGER IF NOT EXISTS record_video_change AFTER UPDATE ON files BEGIN
+  INSERT INTO changes VALUES(new.path,new.kind,new.bytes,new.issue,new.change,new.at);
+ END;`
+
+func (s *Service) videoIndexPath() string {
+	return filepath.Join(filepath.Dir(s.configPath), "video-index.sqlite")
+}
+
+func (s *Service) openVideoIndex(ctx context.Context) (*sql.DB, error) {
+	if s.library == "" || s.configPath == "" {
+		return nil, errPersistence
+	}
+	path, err := filepath.Abs(s.videoIndexPath())
+	if err != nil || os.MkdirAll(filepath.Dir(path), 0700) != nil {
+		return nil, errPersistence
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil || f.Close() != nil {
+		return nil, errPersistence
+	}
+	uri := url.URL{Scheme: "file", Path: path, RawQuery: "_pragma=busy_timeout(3000)&_txlock=immediate"}
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.ExecContext(ctx, videoIndexSchema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+type videoIndexScan struct {
+	insert  *sql.Stmt
+	folders []string
+}
+
+func (v *videoIndexScan) add(ctx context.Context, path, kind, issue string, info os.FileInfo, scope string, first, last int) error {
+	if !utf8.ValidString(path) || len(path) > 4096 {
+		return errPersistence
+	}
+	signature := movieKey(path, info)
+	if signature == "" {
+		signature = fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
+	}
+	_, err := v.insert.ExecContext(ctx, filepath.ToSlash(path), kind, info.Size(), issue, signature, scope, first, last)
+	return err
+}
+
+// Stage the whole walk in a temporary table. Failed scans, including a
+// disappearing media mount, cannot turn the saved inventory into removals.
+func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var previous, folders string
+	if err := tx.QueryRowContext(ctx, "SELECT scanned,folders FROM settings WHERE id=1").Scan(&previous, &folders); err != nil {
+		return err
+	}
+	var expected []string
+	if json.Unmarshal([]byte(folders), &expected) != nil {
+		return errPersistence
+	}
+	root, err := os.OpenRoot(s.library)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if _, err := tx.ExecContext(ctx, "CREATE TEMP TABLE observed(path TEXT PRIMARY KEY,kind TEXT,bytes INTEGER,issue TEXT,signature TEXT,scope TEXT,first_ep INTEGER,last_ep INTEGER) WITHOUT ROWID"); err != nil {
+		return err
+	}
+	stmt, err := tx.PrepareContext(ctx, "INSERT INTO observed VALUES(?,?,?,?,?,?,?,?)")
+	if err != nil {
+		return err
+	}
+	scan := videoIndexScan{insert: stmt}
+	_, err = readLibrary(ctx, root, nil, &scan)
+	stmt.Close()
+	if err != nil {
+		return err
+	}
+	if len(scan.folders) == 0 || slices.ContainsFunc(expected, func(f string) bool { return !slices.Contains(scan.folders, f) }) {
+		return errors.New("missing media directory")
+	}
+	for _, dir := range scan.folders {
+		info, e := root.Lstat(dir)
+		if e != nil || !info.IsDir() {
+			return errors.New("media directory changed")
+		}
+	}
+	// Mark every file in an overlap, including the interior of a combined
+	// episode. Keep unrelated shows and different seasons independent.
+	if _, err := tx.ExecContext(ctx, `UPDATE observed SET issue='overlap' WHERE path IN (
+ SELECT path FROM (
+   SELECT path,first_ep,last_ep,
+    max(last_ep) OVER (PARTITION BY scope ORDER BY first_ep,path ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous_end,
+    lead(first_ep) OVER (PARTITION BY scope ORDER BY first_ep,path) AS next_start
+   FROM observed WHERE scope<>''
+ ) WHERE first_ep<=previous_end OR last_ep>=next_start)`); err != nil {
+		return err
+	}
+	data, _ := json.Marshal(scan.folders)
+	at := now.UTC().Format(time.RFC3339Nano)
+	// A baseline should never bury actual changes under thousands of additions.
+	first := "added"
+	if previous == "" {
+		first = "baseline"
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO files(path,kind,bytes,issue,signature,change,at)
+ SELECT path,kind,bytes,issue,signature,?,? FROM observed WHERE true
+ ON CONFLICT(path) DO UPDATE SET
+ kind=excluded.kind,bytes=excluded.bytes,issue=excluded.issue,signature=excluded.signature,
+ change=CASE WHEN files.change='missing' THEN 'returned' ELSE 'changed' END,at=excluded.at
+ WHERE files.change='missing' OR files.signature<>excluded.signature OR files.issue<>excluded.issue`, first, at); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET change='missing',at=?
+ WHERE change<>'missing' AND NOT EXISTS(SELECT 1 FROM observed WHERE observed.path=files.path)`, at); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DROP TABLE observed;
+ DELETE FROM changes WHERE rowid < (SELECT rowid FROM changes ORDER BY rowid DESC LIMIT 1 OFFSET 9999);
+ DELETE FROM files WHERE path IN (SELECT path FROM files WHERE change='missing' ORDER BY at DESC,path LIMIT -1 OFFSET 250000)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE settings SET scanned=?,failed=0,folders=? WHERE id=1", at, string(data)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time) error {
+	if err := s.scanVideos(ctx, db, now); err != nil {
+		save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if _, saveErr := db.ExecContext(save, "UPDATE settings SET failed=1 WHERE id=1"); saveErr != nil {
+			return saveErr
+		}
+		return err
+	}
+	return nil
+}
+
+func (s *Service) scheduledVideoCheck(ctx context.Context) error {
+	if !s.videoIndexMu.TryLock() {
+		return nil
+	}
+	defer s.videoIndexMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	db, err := s.openVideoIndex(ctx)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var interval, at string
+	if err := db.QueryRowContext(ctx, "SELECT cadence,scanned FROM settings WHERE id=1").Scan(&interval, &at); err != nil {
+		return err
+	}
+	duration := map[string]time.Duration{"hourly": time.Hour, "daily": 24 * time.Hour}[interval]
+	last, _ := time.Parse(time.RFC3339Nano, at)
+	if duration == 0 || time.Since(last) < duration {
+		return nil
+	}
+	return s.runVideoCheck(ctx, db, time.Now().UTC())
+}
+
+func videoIndexPage(ctx context.Context, db *sql.DB, view, search string, offset int) (contract.VideoIndexPage, error) {
+	page := contract.VideoIndexPage{Entries: []contract.VideoIndexEntry{}}
+	if err := db.QueryRowContext(ctx, "SELECT revision,cadence,scanned,failed FROM settings WHERE id=1").Scan(&page.Settings.Revision, &page.Settings.Interval, &page.LastScan, &page.Failed); err != nil {
+		return page, err
+	}
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE change<>'missing'),count(*) FILTER (WHERE change='missing'),count(*) FILTER (WHERE issue<>'' AND change<>'missing') FROM files`).Scan(&page.Present, &page.Missing, &page.Issues); err != nil {
+		return page, err
+	}
+	query, order := " FROM files WHERE change<>'missing'", " ORDER BY path"
+	switch view {
+	case "missing":
+		query = " FROM files WHERE change='missing'"
+	case "issues":
+		query += " AND issue<>''"
+	case "changes":
+		query = " FROM changes WHERE 1"
+		order = " ORDER BY rowid DESC"
+	}
+	query += " AND instr(lower(path),lower(?))>0"
+	search = strings.TrimSpace(search)
+	if err := db.QueryRowContext(ctx, "SELECT count(*)"+query, search).Scan(&page.Total); err != nil {
+		return page, err
+	}
+	rows, err := db.QueryContext(ctx, "SELECT path,kind,bytes,issue,change,at"+query+order+" LIMIT 50 OFFSET ?", search, offset)
+	if err != nil {
+		return page, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e contract.VideoIndexEntry
+		if err := rows.Scan(&e.File, &e.Kind, &e.Bytes, &e.Issue, &e.Change, &e.At); err != nil {
+			return page, err
+		}
+		page.Entries = append(page.Entries, e)
+	}
+	return page, rows.Err()
+}

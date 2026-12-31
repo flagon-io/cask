@@ -3,6 +3,7 @@
 [Quick start](../README.md#quick-start) · [Playback](playback.md) · [Imports](automation.md#optional-imports-and-transcoding-with-isolated-mounts)
 
 - [Local library](#local-library)
+- [Track movie and episode file changes](#track-movie-and-episode-file-changes)
 - [Browse your library](#browse-your-library)
 - [Keep a restricted catalog separate](#keep-a-restricted-catalog-separate)
 - [Check music, books, audiobooks and comics](#check-music-books-audiobooks-and-comics)
@@ -16,6 +17,19 @@ The default Compose mount maps `./library` to `/library`. Use `CASK_LIBRARY_PATH
 - `TV/Example (2020) {tmdb-123}/Season 01/Example.S01E01.mkv`
 
 Use a folder per title. Movie files directly under `Movies` are also recognized. For a single episode, use `S01E02`, `S1E2`, `1x02` or `01x02`. The x form accepts one or two season digits and exactly two episode digits. Cask recognizes these names in the library, returned releases, RSS feeds and completed downloads. Indexer queries use `S01E02` by default. Choose an alternate spelling per source under **Episode query format**. Mixed or repeated labels require review. Use the S/E format for combined episodes. Counts represent files, not episode completeness. Untagged titles appear in Library but cannot participate in exact identity checks. Symlinks, hidden files, empty files and common extras folders are skipped. An unreadable directory, a scan deeper than eight levels or over 250,000 entries reports an unavailable source and blocks automatic acquisition.
+
+## Track movie and episode file changes
+
+Open **Library > File history** as an administrator. Choose **Scan files** to record a starting inventory. The first scan lists the videos already on disk without counting them as new additions. This covers your existing movie and TV folders, including files added outside Cask.
+
+Run another scan after an import or choose **Hourly** or **Daily** under **Scan schedule**. Catalog checks for due scans at startup and about every 15 minutes. Choose **Manual** to stop scheduled scans and keep the history.
+
+- **Changes** lists the latest 10,000 additions, changes, disappearances and returns. A file move can produce two entries. Cask compares paths, sizes, modification times and, on Linux, filesystem and inode numbers. Changes to episode overlap warnings also appear here.
+- **Missing** lists up to 250,000 paths absent from the latest successful scan. Check the mount before replacing anything. For Cask imports, use the recovery controls in Wanted or Requests.
+- **Needs review** flags empty videos, TV files without a show folder or clear episode label, and overlapping numbers in the same show folder and season. For example, a combined S01E01-E03 and a separate S01E02 both appear here.
+- **All files** searches the current inventory by relative path. A listed file may still need matching or conversion before playback.
+
+Scans follow the same video extensions, folder exclusions and directory limits as the local library. A failed scan keeps the last complete inventory. If a previously scanned top-level media directory disappears, restore the mount or directory before scanning again. An accessible but empty directory may look like missing files. Manual scans have a short request timeout. For a large library, schedule a scan to allow up to three minutes. File history never edits, deletes or automatically reacquires a video.
 
 ## Browse your library
 
@@ -37,7 +51,7 @@ Remove both settings and restart to disable access. Watches persist in a separat
 
 ## Check music, books, audiobooks and comics
 
-See the [collection guide](collections.md) for folder examples, embedded tags, audiobook chapters and publication watches. These libraries use local files and have separate scan histories.
+With local storage configured, administrators can open these collections even when the movie and TV library is empty. See the [collection guide](collections.md) for folder examples, embedded tags, audiobook chapters and publication watches. These libraries use local files and have separate scan histories.
 
 ## Match a local library
 

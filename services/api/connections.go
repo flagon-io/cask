@@ -34,6 +34,16 @@ type PublicationInput struct {
 	Kind          string `query:"kind" required:"true" enum:"books,audiobooks,music,comics,magazines"`
 	Body          contract.PublicationSettings
 }
+type VideoIndexInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	View          string `query:"view" enum:"all,changes,missing,issues"`
+	Query         string `query:"q" maxLength:"100"`
+	Offset        int    `query:"offset" minimum:"0" maximum:"500000"`
+}
+type VideoIndexScheduleInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.VideoIndexSettings
+}
 type LocalCollectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Kind          string `query:"kind" required:"true" enum:"music,books,audiobooks,comics,magazines"`
@@ -226,6 +236,27 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 		}
 		return http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, nil
 	}
+	for _, op := range []struct{ method, id, summary string }{
+		{"GET", "get-video-index", "Review local movie and episode files and their change history"},
+		{"POST", "scan-video-index", "Compare movie and episode files with the previous complete scan"},
+	} {
+		huma.Register(hapi, huma.Operation{OperationID: op.id, Method: op.method, Path: "/api/v1/catalog/video-index", Summary: op.summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}}, func(ctx context.Context, i *VideoIndexInput) (*connectionOutput[contract.VideoIndexPage], error) {
+			h, err := privateHeaders(ctx, i.Authorization)
+			if err != nil {
+				return nil, err
+			}
+			target := catalog.JoinPath("v1", "video-index")
+			target.RawQuery = url.Values{"view": {i.View}, "q": {i.Query}, "offset": {strconv.Itoa(i.Offset)}}.Encode()
+			return requestService[contract.VideoIndexPage](ctx, client, cfg, target, op.method, nil, h, "Catalog")
+		})
+	}
+	huma.Register(hapi, huma.Operation{OperationID: "schedule-video-index", Method: "PUT", Path: "/api/v1/catalog/video-index", Summary: "Schedule local movie and episode file scans", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 412, 422, 503}}, func(ctx context.Context, i *VideoIndexScheduleInput) (*connectionOutput[contract.VideoIndexSettings], error) {
+		h, err := privateHeaders(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.VideoIndexSettings](ctx, client, cfg, catalog.JoinPath("v1", "video-index"), "PUT", i.Body, h, "Catalog")
+	})
 	huma.Register(hapi, privateOp("restricted-access", "GET", "access", "Check access to a separate restricted library"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.RestrictedAccess], error) {
 		h, err := privateHeaders(ctx, i.Authorization)
 		if err != nil {
