@@ -4365,6 +4365,8 @@ export interface components {
             loose_movie?: boolean;
             /** @description Title language from the metadata provider for score review. */
             original_language?: string;
+            /** @description Explicitly excluded from automatic removal and Trash until unpinned. */
+            pinned?: boolean;
             /** @description Adopted or legacy version excluded from automatic backup removal. */
             protected_original?: boolean;
             /** @description Removal interrupted. Review and confirm again to finish. */
@@ -8343,7 +8345,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention" | "pin" | "unpin";
             /** @description Required only for score upgrades at the verified resolution. */
             baseline?: components["schemas"]["ScoreBaseline"];
             /** @description Required only for permanent removal of a previously trashed backup. */
