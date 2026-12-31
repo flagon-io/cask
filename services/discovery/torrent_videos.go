@@ -33,6 +33,9 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 	if set, ok := s.movieSet(ctx, r, j, file); ok {
 		return []videoCandidate{set}
 	}
+	if len(j.MovieSources) > 0 {
+		return nil
+	}
 	var out []videoCandidate
 	seen := map[string]bool{}
 	for _, v := range file.Videos {
@@ -62,6 +65,10 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 }
 
 func (j fulfillmentJob) allowsVideoReview() bool {
+	return len(j.MovieSources) == 0 && j.eligibleTorrentVideo()
+}
+
+func (j fulfillmentJob) eligibleTorrentVideo() bool {
 	return j.ManualSource == nil && j.Display.Native && j.Selection != nil && validImportMode(j.ImportMode) && !j.Usenet && validTorrentHash.MatchString(j.Hash) &&
 		!j.Restoring && j.ReacquireFolder == 0 && !j.RecoverBackup && j.StageID == "" && j.SwitchID == "" &&
 		(j.Rule == nil || j.Rule.ClientFor(false) == j.ClientBinding)

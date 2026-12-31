@@ -3631,6 +3631,8 @@ export interface components {
             id: string;
             key: string;
             name: string;
+            /** @description Ordered movie filenames. Approving this choice imports every listed part together. */
+            parts?: string[] | null;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             /** @description Creates one monitor for a reviewed video within an approved request. */
@@ -7866,6 +7868,8 @@ export interface components {
             id: string;
             key: string;
             name: string;
+            /** @description Ordered movie filenames. Approving this choice imports every listed part together. */
+            parts?: string[] | null;
             /** @enum {string} */
             quality: "720p" | "1080p" | "2160p";
             /** @description Creates one monitor for a reviewed video within an approved request. */

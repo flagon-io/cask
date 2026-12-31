@@ -80,13 +80,15 @@ async function checkArchive(file,release){
 const deriveHash=process.argv.includes("--derive-hash");
 const chooseVideo=process.argv.includes("--choose-video");
 const movieSet=process.argv.includes("--movie-parts");
-const extras=movieSet||chooseVideo||process.argv.includes("--with-extras");
+const existingParts=process.argv.includes("--existing-parts");
+const partSuffix=n=>process.argv.includes("--watch-queue")?".Disc."+n+".of.2":".CD"+n;
+const extras=existingParts||movieSet||chooseVideo||process.argv.includes("--with-extras");
 const movieFiles=extras?[
   {name:"sample.webm",bytes:await readFile("/tmp/episode1.webm")},
   {name:title+".webm",bytes:video},
   {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
 ]:[{bytes:originalVideo}];
-if(movieSet)movieFiles.splice(1,1,{name:title+".CD2.webm",bytes:await readFile("/tmp/episode3.webm")},{name:title+".CD1.webm",bytes:video});
+if(movieSet||existingParts)movieFiles.splice(1,1,{name:title+partSuffix(2)+".webm",bytes:await readFile("/tmp/episode3.webm")},{name:title+partSuffix(1)+".webm",bytes:video});
 if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...(volumes?rarMovie():archive?archived(title,[["episode1.webm","Sample/sample.webm"],["movie.webm",title+".webm"]]):torrent(extras?title:title+".webm",movieFiles))};
 const subscription=process.argv.includes("--subscription");
@@ -1706,6 +1708,21 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function checkExistingParts(){
+  const folder=preMovieDir+"/"+movie.title;
+  assert.deepEqual((await readdir(libraryDir)).sort(),[1,2].map(n=>libraryName+" - Disc "+n+" of 2.webm"));
+  for(const n of [1,2]){
+    const file=movieFiles.find(v=>v.name===movie.title+partSuffix(n)+".webm");
+    const src=await stat(folder+"/"+file.name,{bigint:true});
+    const dest=libraryDir+"/"+libraryName+" - Disc "+n+" of 2.webm";
+    const saved=await stat(dest,{bigint:true});
+    assert.equal(saved.ino,src.ino);
+    assert.equal(saved.dev,src.dev);
+    assert.ok((await readFile(dest)).equals(file.bytes));
+  }
+  assert.equal(movie.fetches,0);
+  console.log("PASS: both ordered movie parts hardlinked from the pre-existing read-only Deluge queue without a submission");
+}
 async function watchApprovedQueue(app,member,season){
   const endpoint="/api/v1/monitors/deluge-imports/follow";
   const dialog=owner.getByRole("dialog",{name:"Watch Deluge"});
@@ -1733,7 +1750,8 @@ async function watchApprovedQueue(app,member,season){
   await save("Start watching");
   await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:85000});
   assert.equal((await transfers()).length,1);
-  assert.equal((await stat(libraryFile,{bigint:true})).ino,(await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true})).ino);
+  if(existingParts)await checkExistingParts();
+  else assert.equal((await stat(libraryFile,{bigint:true})).ino,(await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true})).ino);
   console.log("PASS: an administrator watched a read-only Deluge queue and imported a movie without a search or a second torrent");
 
   app=await restart(app);
@@ -1840,6 +1858,13 @@ async function checkRequestedDelugeImports(app,member){
   assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3);
   for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
   const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
+  if(existingParts){
+    const set=page.options.find(v=>!v.requested_episode);
+    assert.deepEqual(set.parts,[1,2].map(n=>movie.title+partSuffix(n)+".webm"));
+    assert.equal(set.size,movieFiles[1].bytes.length+movieFiles[2].bytes.length);
+    await dialog.getByRole("checkbox",{name:/approved movie request.*CD1.*CD2/}).waitFor();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
   await dialog.getByRole("checkbox",{name:/approved movie request/}).check();
   if(combinedRequest){
     const combined=dialog.getByRole("checkbox",{name:/S02E01-E02.*requested episode/});
@@ -1913,10 +1938,13 @@ async function checkRequestedDelugeImports(app,member){
   await button(member,"Close player").click();
   await member.reload();
   console.log("PASS: member played the two reviewed episodes after restart and only the remaining episode was offered for import");
-  const before=await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true});
-  const savedFile=await stat(libraryFile,{bigint:true});
-  assert.equal(savedFile.ino,before.ino);
-  assert.equal(savedFile.dev,before.dev);
+  if(existingParts)await checkExistingParts();
+  else{
+    const before=await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true});
+    const savedFile=await stat(libraryFile,{bigint:true});
+    assert.equal(savedFile.ino,before.ino);
+    assert.equal(savedFile.dev,before.dev);
+  }
   assert.equal(movie.fetches,0);
   assert.ok(await readBack(movie)>0);
   assert.equal((await transfers()).length,2);
@@ -2024,7 +2052,7 @@ async function checkExistingDeluge(app,member){
       assert.equal((await member.request.post(result.url(),{headers:{Authorization:"Bearer "+token},data:result.request().postDataJSON()})).status(),403);
       for(const option of options){
         if(option.title.includes("S02E03"))continue;
-        await dialog.getByRole("checkbox",{name:new RegExp(option.name)}).check();
+        await dialog.getByRole("checkbox",{name:option.parts?/Movie set.*CD1.*CD2/:new RegExp(option.name)}).check();
       }
       const queue=button(dialog,"Queue imports ("+count+")");
       assert.ok(await queue.isDisabled());
@@ -2057,7 +2085,8 @@ async function checkExistingDeluge(app,member){
     assert.equal(await monitor("S02E03").count(),0);
     assert.equal(await owner.locator("article.monitor-row").count(),3);
   }else await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
-  const files=[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",originalVideo]];
+  if(existingParts)await checkExistingParts();
+  const files=existingParts?[]:[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",originalVideo]];
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
     if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
@@ -2101,6 +2130,12 @@ async function checkExistingDeluge(app,member){
       await button(member,title).first().click();
       await button(member,"Watch in Cask").click();
       await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+      if(existingParts&&title==="Fixture Automatic Movie"){
+        const player=member.getByRole("dialog",{name:/Playing Fixture Automatic Movie/});
+        await button(player,"Next Part 2 of 2").click();
+        await player.getByText("Part 2 of 2",{exact:true}).waitFor();
+        await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+      }
       if(title==="Fixture Discovery Series"){
         const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
         await button(player,"Next S02E02").click();
@@ -2110,7 +2145,7 @@ async function checkExistingDeluge(app,member){
       }
       await button(member,"Close player").click();
     }
-    console.log("PASS: a member played all three newly imported files directly from Library after restart");
+    console.log("PASS: a member played the newly imported files directly from Library after restart");
   }
   console.log(direct
     ?"PASS: imported a new movie and two episodes without requests, monitors or indexers, rejected replays, skipped the third file and verified seeding after restart"
@@ -2847,7 +2882,10 @@ async function test(){
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});
     await mkdir(prePackDir+"/"+pack.title,{recursive:true});
-    await writeFile(preMovieDir+"/"+movie.title+".webm",originalVideo,{flag:"wx"});
+    if(existingParts){
+      await mkdir(preMovieDir+"/"+movie.title,{recursive:true});
+      for(const file of movieFiles)await writeFile(preMovieDir+"/"+movie.title+"/"+file.name,file.bytes,{flag:"wx"});
+    }else await writeFile(preMovieDir+"/"+movie.title+".webm",originalVideo,{flag:"wx"});
     for(const ep of episodes)await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes,{flag:"wx"});
     await observe.addExisting(movie,mapping.remote+"/"+mapping.movies);
     if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);

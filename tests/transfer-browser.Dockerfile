@@ -201,6 +201,18 @@ RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -y -i /tmp
 FROM deluge-fallback AS deluge-combined-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --combined-request && touch /tmp/deluge-combined-request.ok
 
+FROM deluge AS deluge-parts-watch
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --request-import --watch-queue && touch /tmp/deluge-parts-watch.ok
+
+FROM deluge AS deluge-parts-request
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --request-import && touch /tmp/deluge-parts-request.ok
+
+FROM deluge AS deluge-parts-direct
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --direct-import && touch /tmp/deluge-parts-direct.ok
+
+FROM deluge AS deluge-parts-scan
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --scan-deluge && touch /tmp/deluge-parts-scan.ok
+
 FROM deluge AS deluge-watch
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --watch-queue && touch /tmp/deluge-watch.ok
 
@@ -446,6 +458,8 @@ COPY --from=deluge-season-b-checks / /
 FROM scratch AS deluge-import-a-checks
 COPY --from=deluge-linked-movie /tmp/deluge-linked-movie.ok /
 COPY --from=deluge-loose-movie /tmp/deluge-loose-movie.ok /
+COPY --from=deluge-parts-watch /tmp/deluge-parts-watch.ok /
+COPY --from=deluge-parts-request /tmp/deluge-parts-request.ok /
 COPY --from=deluge-watch /tmp/deluge-watch.ok /
 COPY --from=deluge-combined-request /tmp/deluge-combined-request.ok /
 COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
@@ -454,6 +468,8 @@ COPY --from=deluge-existing /tmp/deluge-existing.ok /
 
 FROM scratch AS deluge-import-b-checks
 COPY --from=deluge-linked-episode /tmp/deluge-linked-episode.ok /
+COPY --from=deluge-parts-direct /tmp/deluge-parts-direct.ok /
+COPY --from=deluge-parts-scan /tmp/deluge-parts-scan.ok /
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /

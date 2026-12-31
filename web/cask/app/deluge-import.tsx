@@ -72,7 +72,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
         <Button variant="secondary" disabled={busy} onClick={() => void save("check")}>Check queue now</Button>
       </> : <>
         <p>Every 15 minutes, automatically import {item.media.kind === "movie" ? "one matching completed movie, then stop" : "matching aired episodes as they arrive"} from this queue into your library. Cask leaves the originals in Deluge and never starts downloads from this watch.</p>
-        <p>Matches use filenames and measured resolution. Review multiple copies in Find in Deluge.</p>
+        <p>Matches use filenames and measured resolution. {item.media.kind === "movie" && "Split movies must list the total on every part. "}Review uncertain matches in Find in Deluge.</p>
         {!queues && !error && <p>Loading queues...</p>}
         {!!queues?.length && <><p>Deluge queue</p><SelectField aria-label="Deluge queue" value={binding} onValueChange={setBinding}>
           {queues.length > 1 && <SelectItem value="" disabled>Choose a queue</SelectItem>}
@@ -300,7 +300,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
         with library imports enabled and this Deluge client. Check the title, year or episode number,
         resolution, download mapping and release date. Files already in the library are ineligible.</p>)}
       {options && (options.length > 0 || groups.length > 0) && <>
-        <p>Choose up to 12 videos, one per movie or episode. A combined video covers every episode in its range. {direct ? "Each confirmed file creates a one-time Wanted entry." : "Selected episodes from approved requests will appear in Wanted."} Cask will verify library ownership, then
+        <p>Choose up to 12 matches. A movie set counts as one match. A combined video covers every episode in its range. {direct ? "Each match creates a one-time Wanted entry." : "Selected episodes from approved requests will appear in Wanted."} Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
         {!transfer && <div className="actions">
           <Button variant="secondary" size="sm" disabled={busy || reading}
@@ -322,7 +322,9 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
                 setConfirmed(false);
                 setChosen(checked ? chosen.filter((v) => v !== option) : [...chosen, option]);
               }}/>
-            <span><strong>{option.title}</strong>{option.requested_episode ? " (requested episode)" : option.approved_request && " (approved movie request)"}<br/>{option.name}<br/>
+            <span style={{minWidth:0,overflowWrap:"anywhere"}}><strong>{option.title}</strong>{option.requested_episode ? " (requested episode)" : option.approved_request && " (approved movie request)"}<br/>{option.name}<br/>
+              {option.parts?.map((name, i) => <span key={i} style={{display:"block"}}>Part {i+1} - <bdi>{name}</bdi></span>)}
+              {option.parts?.length && <small>Check the order and final disc before importing the entire set.<br/></small>}
               {"transfer_title" in option && <small>{option.client} / {option.transfer_title}<br/></small>}
               <small>{option.quality} / {videoSize(option.size)}</small></span>
           </label>;

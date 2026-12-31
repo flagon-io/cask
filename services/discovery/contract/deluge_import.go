@@ -24,6 +24,7 @@ type DelugeTarget struct {
 }
 
 type DelugeImportOption struct {
+	Parts []string `json:"parts,omitempty" maxItems:"12" doc:"Ordered movie filenames. Approving this choice imports every listed part together."`
 	DelugeTarget
 	RequestedEpisode   bool     `json:"requested_episode,omitempty" doc:"Creates one monitor for a reviewed video within an approved request."`
 	AdditionalEpisodes []string `json:"additional_episodes,omitempty" maxItems:"7" doc:"Other episode review IDs covered by this file. Do not also select separate copies of these episodes."`

@@ -306,6 +306,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 				}
 			}
 		}
+		if len(j.MovieSources) > 0 {
+			return fail("The reviewed movie set changed. Verify every part in the original Deluge transfer before retrying.")
+		}
 		if reviewed == nil && j.allowsVideoReview() {
 			j.Display.CanChooseVideo = true
 			return fail("Multiple videos in the completed torrent. Choose the file to import.")
@@ -803,7 +806,7 @@ func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLo
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
 	// Manual reviews bind to the original list of files. Do not narrow
 	// it to one edition before verifying the operator's video key.
-	if assigned, _ := j.assignedVideo(); r.Media.Kind == "movie" && j.ManualSource == nil && assigned == "" {
+	if assigned, _ := j.assignedVideo(); r.Media.Kind == "movie" && j.ManualSource == nil && len(j.MovieSources) == 0 && assigned == "" {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
 	if j.fromSeasonPack() {
