@@ -56,7 +56,7 @@ function VersionsDialog({
 }) {
   const [info, setInfo] = useState<Schema["FileVersions"]>();
   const [choice, select] = useState("");
-  const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
+  const [action, setAction] = useState<"switch" | "pin" | "unpin" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
   const [score, setScore] = useState("");
   const baselines = useScoreBaselines(() => setConsent(false));
@@ -149,7 +149,7 @@ function VersionsDialog({
     <Review
       title={monitor.can_adopt ? "Upgrade local file" : "Previous versions"}
       commit={monitor.can_adopt ? "Start upgrades" : choice === "retention" ? "Save retention" : choice === "stage" ? "Prepare copy" :
-        ({ recover: "Recover video", switch: "Switch version", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
+        ({ recover: "Recover video", switch: "Switch version", pin: "Pin backup", unpin: "Unpin backup", trash: "Move to Trash", restore: "Restore backup", purge: "Delete permanently" })[action]}
       disabled={!validScore || !consent || !choice || (choice === "retention" && Number(keep) === (info?.keep_backups ?? 0))}
       error={error}
       busy={busy}
@@ -274,7 +274,7 @@ function VersionsDialog({
                       }}
                     />
                     <span>
-                      {v.protected_original && "Protected from automatic cleanup / "}{v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
+                      {v.pinned && "Pinned / "}{v.protected_original && "Protected from automatic cleanup / "}{v.trashed && "Trash · "}{v.compatible_copy && "Compatible copy · "}{versionDetails(v)}
                       <small>
                         {info.missing && v.verified && !v.trashed && !v.can_recover ? "Check the destination and backup fingerprint" : v.purging ? "Removal interrupted" : v.verified
                           ? new Date(v.archived!).toLocaleString()
@@ -292,7 +292,8 @@ function VersionsDialog({
                 <SelectField aria-label="Backup action" value={action} disabled={busy}
                   onValueChange={value => { setAction(value as typeof action); setConsent(false); }}>
                   {!selected.trashed && <SelectItem value="switch">Switch version</SelectItem>}
-                  {!selected.trashed && <SelectItem value="trash">Move to Trash</SelectItem>}
+                  {!selected.trashed && <SelectItem value={selected.pinned ? "unpin" : "pin"}>{selected.pinned ? "Unpin backup" : "Pin backup"}</SelectItem>}
+                  {!selected.trashed && !selected.pinned && <SelectItem value="trash">Move to Trash</SelectItem>}
                   {selected.trashed && selected.verified && <SelectItem value="restore">Restore backup</SelectItem>}
                   {selected.can_purge && <SelectItem value="purge">Delete permanently</SelectItem>}
                 </SelectField>
@@ -315,6 +316,8 @@ function VersionsDialog({
                 : choice === "stage" ? "Prepare a separate copy and pause monitoring." : ({
                     recover: "Move this backup into the missing video’s place and pause monitoring.",
                     switch: "Switch to this version and pause monitoring.",
+                    pin: "Protect this backup from Trash and automatic cleanup. Other eligible versions may still be removed.",
+                    unpin: "Remove this pin. Existing retention settings and original protections still apply.",
                     trash: "Set aside this backup. Keep its file on disk.",
                     restore: "Return this backup to Versions. Keep the current video active.",
                     purge: "Permanently delete this backup. Keep the active video and other backups.",

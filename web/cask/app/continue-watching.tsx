@@ -11,6 +11,28 @@ import { episodeCode, playbackTime } from "./playback";
 
 type Entry = components["schemas"]["ContinueItem"];
 
+export function ViewingHistory({ entries }: { entries: Entry[] }) {
+  return (
+    <details className="viewing-history">
+      <summary>My viewing history ({entries.length})</summary>
+      <p>Last saved position per title, up to 50 titles on this account.</p>
+      <ol>
+        {entries.map(({ item, track }) => {
+          const progress = track.progress;
+          if (!progress) return null;
+          return (
+            <li key={item.id}>
+              <strong>{item.title} {episodeCode(track)}</strong>
+              <span>{progress.completed ? "Finished" : "Paused at " + playbackTime(progress.seconds)}</span>
+              <time dateTime={progress.updated_at}>{new Date(progress.updated_at).toLocaleString()}</time>
+            </li>
+          );
+        })}
+      </ol>
+    </details>
+  );
+}
+
 export function ContinueWatching({
   entries,
   onPlay,

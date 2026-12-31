@@ -47,6 +47,22 @@ try{
   await owner.reload();
   await button(owner,title).click();
   await owner.getByRole("combobox",{name:"Movie part to play"}).waitFor();
+  const writes=[];
+  owner.on("request", request=>{
+    if(request.method()==="PUT" && new URL(request.url()).pathname.endsWith("/progress"))writes.push(1);
+  });
+  await owner.getByLabel("Watch without saving progress").check();
+  await button(owner,"Watch in Cask").click();
+  await playing(1);
+  await player.getByText("Progress off").waitFor();
+  await end();
+  await playing(2);
+  await player.getByText("Progress off").waitFor();
+  await close();
+  assert.equal(writes.length,0);
+  assert.ok((await list(owner)).every(t=>!t.progress));
+  console.log("PASS: playback across two parts sent no progress writes with saving off");
+  await button(owner,title).click();
   await button(owner,"Watch in Cask").click();
   await playing(1);
   await end();
@@ -64,6 +80,11 @@ try{
   assert.ok((await list(member)).every(t=>!t.progress));
   app=await restart(app,null,null,2);
   await owner.reload();
+  const history=owner.locator(".viewing-history");
+  await history.locator("summary").click();
+  await history.getByText("Split Feature Part 2 of 3").waitFor();
+  await history.getByText(/Paused at/).waitFor();
+  assert.equal(await member.locator(".viewing-history").count(),0);
   await resume.click();
   await playing(2,3.8);
   await end();
@@ -73,6 +94,8 @@ try{
   await player.getByText("Finished",{exact:true}).waitFor();
   await close();
   assert.ok((await list(owner)).every(t=>t.progress?.completed));
+  await history.locator("li").filter({hasText:"Part 3 of 3"}).filter({hasText:"Finished"}).waitFor({state:"attached"});
+  assert.equal(await history.locator("li").count(),1);
   assert.equal(await resume.count(),0);
   console.log("PASS: three-part movie ordering, cancellation, continue watching, separate viewer progress, restart resume and automatic next disc");
   await rename(part(2),"/data/missing.webm");

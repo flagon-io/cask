@@ -9,6 +9,7 @@ import (
 )
 
 type installedRelease struct {
+	Pinned bool `json:"pinned,omitempty"`
 	// Transient evidence from Catalog, persisted only on a recovery watch.
 	MovieRecoveryProof string `json:"-"`
 	// Set only on upgrades imported by Cask after adoption. Existing state

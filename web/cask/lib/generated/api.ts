@@ -4365,6 +4365,8 @@ export interface components {
             loose_movie?: boolean;
             /** @description Title language from the metadata provider for score review. */
             original_language?: string;
+            /** @description Explicitly excluded from automatic removal and Trash until unpinned. */
+            pinned?: boolean;
             /** @description Adopted or legacy version excluded from automatic backup removal. */
             protected_original?: boolean;
             /** @description Removal interrupted. Review and confirm again to finish. */
@@ -4757,6 +4759,8 @@ export interface components {
              * @description Matching rows after the requested grouping and filters
              */
             total: number;
+            /** @description Latest saved track per local title, including completed playback. Up to 50 titles for this viewer. */
+            viewing_history?: components["schemas"]["ContinueItem"][] | null;
         };
         IssueDate: {
             /** Format: date */
@@ -8341,7 +8345,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention";
+            action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention" | "pin" | "unpin";
             /** @description Required only for score upgrades at the verified resolution. */
             baseline?: components["schemas"]["ScoreBaseline"];
             /** @description Required only for permanent removal of a previously trashed backup. */
@@ -12128,6 +12132,8 @@ export interface operations {
                 match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
+                /** @description Include your latest saved track per title, including completions. Requires playback access. */
+                viewing_history?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
                 continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */
@@ -12657,6 +12663,8 @@ export interface operations {
                 match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
+                /** @description Include your latest saved track per title, including completions. Requires playback access. */
+                viewing_history?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
                 continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */
