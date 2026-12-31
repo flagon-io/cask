@@ -174,6 +174,15 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 }
 
 func (st state) sourceAssigned(src processing.Receipt) bool {
+	for _, item := range st.LocalImports {
+		if item.active() && item.Plan.usesSource(src) {
+			return true
+		}
+	}
+	return st.transferSourceAssigned(src)
+}
+
+func (st state) transferSourceAssigned(src processing.Receipt) bool {
 	same := func(p processing.Receipt) bool {
 		return p.Inode != 0 && src.Inode == p.Inode && src.Device == p.Device || src.Path == p.Path
 	}
@@ -237,7 +246,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache d
 			if !released(m, now) || !assignableFile(m, file, relative) {
 				continue
 			}
-			if st.direct != nil && !st.canAddDelugeVideo(m, now) {
+			if st.direct != nil && !st.canAddDirectVideo(m, now) {
 				continue
 			}
 			if approval && st.direct == nil && (!st.untrackedEpisode(r, m) || !validMonitor(monitorRecord{Media: m})) {

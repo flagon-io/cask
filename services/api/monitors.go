@@ -94,6 +94,17 @@ type DelugeFollowInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.DelugeFollowWrite
 }
+type LocalImportsInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+}
+type LocalImportSelectionInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.LocalImportSelection
+}
+type LocalImportWriteInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.LocalImportWrite
+}
 type WantedDelugeScanInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.WantedDelugeScan
@@ -246,6 +257,18 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("list-local-import-files", "GET", "monitors/local-imports/files", "List videos in the imports folder for administrator review"), func(ctx context.Context, i *LocalImportsInput) (*connectionOutput[contract.LocalImportFiles], error) {
+		return discoveryCall[contract.LocalImportFiles](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "files"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("list-local-import-jobs", "GET", "monitors/local-imports/jobs", "List current and recent local import jobs"), func(ctx context.Context, i *LocalImportsInput) (*connectionOutput[contract.LocalImportJobs], error) {
+		return discoveryCall[contract.LocalImportJobs](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "jobs"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("review-local-imports", "POST", "monitors/local-imports/review", "Check local movie and episode files and preview library destinations"), func(ctx context.Context, i *LocalImportSelectionInput) (*connectionOutput[contract.LocalImportReview], error) {
+		return discoveryCall[contract.LocalImportReview](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "review"), "POST", i.Authorization, i.Body, true)
+	})
+	huma.Register(hapi, op("queue-local-imports", "PUT", "monitors/local-imports", "Queue a confirmed batch of reviewed local videos"), func(ctx context.Context, i *LocalImportWriteInput) (*connectionOutput[contract.MonitorResult], error) {
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("local-imports"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("follow-request-in-deluge", "PUT", "monitors/deluge-imports/follow", "Watch a Deluge queue for an approved request or stop watching"), func(ctx context.Context, i *DelugeFollowInput) (*connectionOutput[contract.DelugeFollow], error) {
 		return discoveryCall[contract.DelugeFollow](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "follow"), "PUT", i.Authorization, i.Body, true)

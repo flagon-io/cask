@@ -638,6 +638,10 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 	}
 	reserve := uint64(s.state.Reserve.GiB) << 30
 	if reserve > 0 {
+		if s.intakeWriting {
+			s.mu.Unlock()
+			return false, nil
+		}
 		for _, other := range s.state.Jobs {
 			if other.Display.Status == "importing" {
 				s.mu.Unlock()

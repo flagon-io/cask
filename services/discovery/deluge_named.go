@@ -116,7 +116,7 @@ func (st delugeScope) matchProviderEpisode(candidate delugeCandidate, n int, ep 
 	}
 	if candidate.newJob {
 		r.Media.SeasonNumber, r.Media.EpisodeNumber, r.Media.ReleaseDate = n, ep.Number, ep.AirDate
-		if st.direct == nil && !st.untrackedEpisode(r, r.Media) || st.direct != nil && !st.canAddDelugeVideo(r.Media, now) {
+		if st.direct == nil && !st.untrackedEpisode(r, r.Media) || st.direct != nil && !st.canAddDirectVideo(r.Media, now) {
 			return r, false
 		}
 	} else if r.Media.SeasonNumber != n || r.Media.EpisodeNumber != ep.Number || r.Media.ReleaseDate != ep.AirDate {

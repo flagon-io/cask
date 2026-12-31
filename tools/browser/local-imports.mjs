@@ -1,0 +1,103 @@
+// Disposable shared mount, generated videos and loopback TMDB only.
+import assert from "node:assert/strict";
+import {mkdir,stat,writeFile,symlink} from "node:fs/promises";
+import {chromium} from "playwright";
+import {run,startCask,session,button,restart,shutdown,video} from "./transfer-setup.mjs";
+
+const base="http://127.0.0.1:8080";
+const intake="/data/torrents/imports/";
+const api=base+"/api/v1/monitors/local-imports";
+let browser;
+try{
+  await mkdir(intake+"batch",{recursive:true});
+  for(const name of ["feature.webm","batch/S02E01.webm","batch/return.webm","batch/sample.webm"])await writeFile(intake+name,video,{flag:"wx"});
+  await symlink(intake+"feature.webm",intake+"alias.webm");
+  run("node",["arr-fixture.mjs"]);
+  const app=await startCask(2);
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
+  const owner=await session(browser,true);
+  const member=await session(browser,false);
+  const auth=async p=>({Authorization:"Bearer "+(await (await p.request.get(base+"/api/auth/token")).json()).token});
+  const headers=await auth(member);
+  for(const sub of ["files","jobs"])assert.equal((await member.request.get(api+"/"+sub,{headers})).status(),403);
+  await owner.bringToFront();
+  await owner.goto(base+"/#library");
+  await owner.reload();
+  await button(owner,"Import files").click();
+  const dialog=owner.getByRole("dialog",{name:"Import files"});
+  const [list]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===api+"/files"),
+    button(dialog,"Scan folder").click()
+  ]);
+  assert.equal(list.status(),200);
+  const files=await list.json();
+  assert.deepEqual(files.files.map(f=>f.name).sort(),["batch/S02E01.webm","batch/return.webm","feature.webm"]);
+  assert.ok(!JSON.stringify(files).includes("/data/"));
+  await dialog.getByRole("checkbox",{name:/feature.webm/}).check();
+  await button(dialog,"Match selected (1)").click();
+  await dialog.getByLabel("Find a title").fill("#1003");
+  await dialog.getByRole("button",{name:/Fixture Automatic Movie.*TMDB 1003/}).click();
+  await button(dialog,"Select visible").click();
+  await button(dialog,"Match selected (2)").click();
+  await dialog.getByLabel("Find a title").fill("#2000");
+  await dialog.getByRole("button",{name:/Fixture Discovery Series.*TMDB 2000/}).click();
+  assert.ok(await dialog.getByLabel("episode for batch/S02E01.webm").isDisabled());
+  await dialog.getByLabel("season for batch/return.webm").fill("2");
+  await dialog.getByLabel("episode for batch/return.webm").fill("2");
+  const [response]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===api+"/review"),
+    button(dialog,"Review destinations").click(),
+  ]);
+  assert.equal(response.status(),200);
+  const preview=await response.json();
+  assert.equal(preview.items.length,3);
+  assert.ok(preview.shared);
+  assert.equal((await member.request.post(response.url(),{headers,data:response.request().postDataJSON()})).status(),403);
+  const queue=button(dialog,"Queue imports (3)");
+  await queue.waitFor();
+  assert.ok(await queue.isDisabled());
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await dialog.getByLabel(/I verified the titles/).check();
+  const [saved]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===api&&r.request().method()==="PUT"),
+    queue.click(),
+  ]);
+  assert.equal(saved.status(),200);
+  const data=saved.request().postDataJSON();
+  assert.equal((await member.request.put(api,{headers,data})).status(),403);
+  assert.equal((await owner.request.put(api,{headers:await auth(owner),data})).status(),200);
+  await dialog.getByText("imported",{exact:true}).nth(2).waitFor({timeout:55000});
+  assert.equal(await dialog.getByRole("listitem").count(),3);
+  for(const item of preview.items){
+    const dst=await stat("/data/media/"+item.destination,{bigint:true});
+    const src=await stat(intake+item.name,{bigint:true});
+    assert.equal(dst.dev,src.dev);
+    assert.equal(dst.ino,src.ino);
+  }
+  console.log("PASS: admin-only mixed batch, automatic episode labels, manual episode assignment, replay and hardlinks");
+  await restart(app,null,null,2);
+  await owner.reload();
+  await button(owner,"Import files").click();
+  await button(dialog,"Recent jobs").click();
+  await dialog.getByText("imported",{exact:true}).nth(2).waitFor();
+  await button(dialog,"Files").click();
+  await button(dialog,"Scan folder").click();
+  await dialog.getByLabel(/Show queued and previously imported files/).check();
+  await dialog.getByRole("checkbox",{name:/feature.webm.*imported/}).waitFor();
+  await member.bringToFront();
+  await member.goto(base+"/#library");
+  await member.reload();
+  await button(member,"Fixture Automatic Movie").waitFor();
+  assert.equal(await button(member,"Import files").count(),0);
+  await button(member,"Fixture Discovery Series").click();
+  await button(member,"Watch in Cask").click();
+  const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+  await player.getByText("S02E01",{exact:true}).waitFor();
+  await button(player,"Next S02E02").click();
+  await player.getByText("S02E02",{exact:true}).waitFor();
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+  console.log("PASS: local import history and member playback of both episodes survived restart without a download client");
+}finally{
+  shutdown();
+  await browser?.close();
+}

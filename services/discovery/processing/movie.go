@@ -120,7 +120,7 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 		return ErrSource
 	}
 	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
-		// Only an explicitly assigned, fingerprinted Deluge source can lack
+		// Only an explicitly assigned, fingerprinted source can lack
 		// a cut label. The publication guard checks the same assignment again.
 		if !m.AssignedEdition || !medianame.UnlabelledEdition(filepath.ToSlash(videoPath), m.Title, m.Year) || m.Archive != nil || m.ReviewedSource == nil || m.ReviewedSource.Sample == "" || m.ReviewedSource.Path != videoPath || m.BeforePublish == nil || m.VerifiedQuality == "" || m.Previous != nil || m.ReacquireFolder != 0 {
 			return ErrSource
