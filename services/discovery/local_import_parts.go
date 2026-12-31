@@ -171,7 +171,7 @@ func (src intakeSource) preview(movie processing.Movie) (contract.LocalImportPre
 			out.Name, out.Destination = name, path.Join(dir, stem+ext)
 			return out, nil
 		}
-		dst := path.Join(dir, stem+processing.DiscSuffix(i+1, len(src.Parts))+ext)
+		dst := path.Join(dir, movie.DiscName(stem, processing.DiscSuffix(i+1, len(src.Parts)))+ext)
 		out.Parts = append(out.Parts, contract.LocalImportDisc{Name: name, Destination: dst, Size: part.Size})
 	}
 	base, _, _, _ := intakeDisc(src.Source)
@@ -185,7 +185,7 @@ func (src intakeSource) valid(c contract.LocalImportChoice) bool {
 	}
 	if len(src.Parts) > 0 {
 		ordered, ok := orderedDiscs(src.Parts)
-		if !ok || c.Kind != "movie" || c.MovieEdition != "" || src.Source != ordered[0] || !slices.Equal(ordered, src.Parts) {
+		if !ok || c.Kind != "movie" || src.Source != ordered[0] || !slices.Equal(ordered, src.Parts) {
 			return false
 		}
 	}

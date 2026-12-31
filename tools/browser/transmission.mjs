@@ -18,7 +18,8 @@ const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const qualityRequest=process.argv.includes("--household-quality");
 const stagedLabels=process.argv.includes("--stage-wanted")&&!process.argv.includes("--sonarr-wanted")?".JPN.ENG-FixtureTeam":"";
-const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?scoreUpgrade?"Fixture.Automatic.Movie.2024.1080p.HDTV":"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB"+stagedLabels;
+const splitEdition=process.argv.includes("--existing-parts")&&process.argv.includes("--direct-import");
+const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?scoreUpgrade?"Fixture.Automatic.Movie.2024.1080p.HDTV":"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB"+stagedLabels+(splitEdition?".Extended":"");
 const solidSeason=process.argv.includes("--solid-season");
 const archive=solidSeason||process.argv.includes("--archive");
 const lockedZIP=process.argv.includes("--zip-password");
@@ -1634,6 +1635,7 @@ async function checkPolicyDuringTransfer(app){
 
 const libraryUpgrade=process.argv.includes("--library-upgrade");
 const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
+const discName=n=>libraryName+" - Disc "+n+" of 2"+(splitEdition?" {edition-Extended}":"")+".webm";
 const libraryDir="/data/media/movies/"+libraryName;
 const libraryFile=libraryDir+"/"+libraryName+".webm";
 const taggedMovie=libraryDir+"/"+libraryName+(sourceUpgrade||scoreUpgrade?" [HDTV-1080p]":" [WEBDL-720p]")+"[VP9]-Archive.webm";
@@ -1747,18 +1749,19 @@ async function repairMovieDiscs(app,member,container){
   };
   const before=await tracks(member);
   assert.equal(before[0].next_part_id,before[1].id);
+  if(splitEdition)assert.deepEqual(before.map(t=>t.edition),["Extended","Extended"]);
   const pos=await member.request.put(base+"/v1/playback/files/"+before[1].id+"/progress",{
     headers:await auth(member),data:{revision:0,seconds:5,duration:12,completed:false},
   });
   assert.equal(pos.status(),200);
-  const disc=n=>libraryDir+"/"+libraryName+" - Disc "+n+" of 2.webm";
+  const disc=n=>libraryDir+"/"+discName(n);
   const identity=async n=>{
     const {dev,ino,mtimeNs,size}=await stat(disc(n),{bigint:true});
     return {dev,ino,mtimeNs,size};
   };
   const complete=async()=>{
     const files=await readdir(libraryDir);
-    return [1,2].every(n=>files.includes(libraryName+" - Disc "+n+" of 2.webm"));
+    return [1,2].every(n=>files.includes(discName(n)));
   };
   const originals=await Promise.all([1,2].map(identity));
   const streamURL=base+"/v1/monitors/check-streams";
@@ -1914,11 +1917,11 @@ async function repairMovieDiscs(app,member,container){
 
 async function checkExistingParts(){
   const folder=preMovieDir+"/"+movie.title;
-  assert.deepEqual((await readdir(libraryDir)).sort(),[1,2].map(n=>libraryName+" - Disc "+n+" of 2.webm"));
+  assert.deepEqual((await readdir(libraryDir)).sort(),[1,2].map(n=>discName(n)));
   for(const n of [1,2]){
     const file=movieFiles.find(v=>v.name===movie.title+partSuffix(n)+".webm");
     const src=await stat(folder+"/"+file.name,{bigint:true});
-    const dest=libraryDir+"/"+libraryName+" - Disc "+n+" of 2.webm";
+    const dest=libraryDir+"/"+discName(n);
     const saved=await stat(dest,{bigint:true});
     assert.equal(saved.ino,src.ino);
     assert.equal(saved.dev,src.dev);
@@ -2315,7 +2318,7 @@ async function checkExistingDeluge(app,member){
         assert.equal((await result.json()).options.length,0);
         await button(dialog,"Import a new title").click();
         if(release===pack)await button(dialog,"Series").click();
-        else if(assignFiles)await choose(dialog.getByLabel("Movie edition",{exact:true}),"extended");
+        else if(assignFiles||splitEdition)await choose(dialog.getByLabel("Movie edition",{exact:true}),"extended");
         await dialog.getByLabel("Find a title").fill(release===movie?"Fixture Automatic Movie":"#2000");
         const again=owner.waitForResponse(r=>r.url().endsWith("/deluge-imports/review"));
         await dialog.getByRole("button",{name:release===movie?/Fixture Automatic Movie.*TMDB 1003/:/Fixture Discovery Series.*TMDB 2000/}).click();
@@ -2325,6 +2328,7 @@ async function checkExistingDeluge(app,member){
       }
       const body=await result.json(),options=body.options;
       assert.equal(options.length,assignFiles?0:release===movie?1:3);
+      if(splitEdition&&release===movie)assert.match(options[0].title,/Extended/);
       if(matchDates&&release===pack){
         assert.equal(options.find(v=>v.title.includes("S02E02")).air_date,"2025-01-08");
         assert.equal(body.assignments?.length||0,0);
@@ -2434,8 +2438,9 @@ async function checkExistingDeluge(app,member){
       await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
       if(existingParts&&title==="Fixture Automatic Movie"){
         const player=member.getByRole("dialog",{name:/Playing Fixture Automatic Movie/});
-        await button(player,"Next Part 2 of 2").click();
-        await player.getByText("Part 2 of 2",{exact:true}).waitFor();
+        const second=splitEdition?"Extended / Part 2 of 2":"Part 2 of 2";
+        await button(player,"Next "+second).click();
+        await player.getByText(second,{exact:true}).waitFor();
         await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
       }
       if(title==="Fixture Discovery Series"){

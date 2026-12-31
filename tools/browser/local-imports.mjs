@@ -14,7 +14,7 @@ try{
   await mkdir(intake+show,{recursive:true});
   const movie="Fixture.Second.Movie.2026.720p.webm";
   const combined="Fixture.Discovery.Series.S03E01E02.webm";
-  const set="Fixture.Discovery.Movie.2025";
+  const set="Fixture.Discovery.Movie.2025.Directors.Cut";
   const discs=[set+".Disc.1.of.2.webm",set+".Disc.2.of.2.webm"];
   const sources=[combined,"feature.webm","batch/S02E01.webm","batch/return.webm",movie,show+"/S02E03.webm"];
   const missing="Unfinished.Movie.2021.CD1.of.2.webm";
@@ -57,6 +57,7 @@ try{
   assert.deepEqual(matches.flatMap(i=>i.choice?[i.choice.tmdb_id]:[]).sort(),[1000,1001,2000,2000]);
   const movieSet=matches.find(i=>i.choice?.tmdb_id===1000).choice;
   assert.equal(movieSet.part_count,2);
+  assert.equal(movieSet.movie_edition,"directors_cut");
   const span=matches.find(i=>i.choice?.season===3).choice;
   assert.equal(span.episode,1);
   assert.equal(span.episode_end,2);
@@ -89,9 +90,11 @@ try{
   const parts=preview.items.find(i=>i.name===set).parts;
   assert.deepEqual(parts.map(p=>p.name),discs);
   for(const [i,part] of parts.entries()){
-    assert.ok(part.destination.endsWith(" - Disc "+(i+1)+" of 2.webm"));
+    assert.ok(part.destination.endsWith(" - Disc "+(i+1)+" of 2 {edition-Director's Cut}.webm"));
     await dialog.getByText(part.destination,{exact:true}).waitFor();
   }
+  const wrongCut={choices:[{...movieSet,movie_edition:"theatrical"}]};
+  assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:wrongCut})).status(),409);
   const unconfirmed={choices:[{...movieSet,part_count:undefined}]};
   assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:unconfirmed})).status(),409);
   const double=preview.items.find(v=>v.name===combined);
@@ -141,8 +144,8 @@ try{
   await button(member,"Fixture Discovery Movie").click();
   await button(member,"Watch in Cask").click();
   const moviePlayer=member.getByRole("dialog",{name:/Playing Fixture Discovery Movie/});
-  await button(moviePlayer,"Next Part 2 of 2").click();
-  await moviePlayer.getByText("Part 2 of 2",{exact:true}).waitFor();
+  await button(moviePlayer,"Next Director's Cut / Part 2 of 2").click();
+  await moviePlayer.getByText("Director's Cut / Part 2 of 2",{exact:true}).waitFor();
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
   console.log("PASS: split movie reviewed as one job, both hardlinks verified and the second disc played after restart");
   await member.goto(base+"/#library");

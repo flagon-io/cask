@@ -174,7 +174,7 @@ function ImportPanel({close}: {close: () => void}) {
       <ul>{marked.map(f => <li key={f.source_key}>{f.name}{f.parts && " ("+f.parts.length+" discs)"}</li>)}</ul>
       <Button variant="ghost" onClick={() => {setFinding(false); setError("");}}>Back to files</Button>
       <TitlePicker local series={marked.length > 1 || !!marked[0]?.episode} select={({label,title}) => {
-        if (marked.some(f=>f.parts?.length) && (title.kind !== "movie" || title.movie_edition)) return setError("Match a split movie to one movie without an edition.");
+        if (marked.some(f=>f.parts?.length) && title.kind !== "movie") return setError("Match all discs to one movie. The edition must match the filenames.");
         if (title.kind === "movie" && (marked.length !== 1 || marked[0].episode)) return setError("Choose one movie file without an episode label.");
         setPicks([...picks, ...marked.map(file => ({file, label:title.movie_edition ? label + " / " + editions[title.movie_edition as keyof typeof editions] : label, choice:{
           source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode, episode_end:file.episode_end, part_count:file.parts?.length,

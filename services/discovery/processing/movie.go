@@ -119,7 +119,11 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 	if m.Size <= 0 || m.TMDBID <= 0 || len(m.Year) != 4 || strings.Trim(m.Year, "0123456789") != "" || !filepath.IsLocal(m.Path) {
 		return ErrSource
 	}
-	if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
+	if m.MovieEdition != "" && suffix != "" {
+		if !medianame.MoviePartEdition(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
+			return ErrSource
+		}
+	} else if m.MovieEdition != "" && m.StageID == "" && !medianame.EditionPath(filepath.ToSlash(videoPath), m.Title, m.Year, m.MovieEdition) {
 		// Only an explicitly assigned, fingerprinted source can lack
 		// a cut label. The publication guard checks the same assignment again.
 		if !m.AssignedEdition || !medianame.UnlabelledEdition(filepath.ToSlash(videoPath), m.Title, m.Year) || m.Archive != nil || m.ReviewedSource == nil || m.ReviewedSource.Sample == "" || m.ReviewedSource.Path != videoPath || m.BeforePublish == nil || m.VerifiedQuality == "" || m.Previous != nil || m.ReacquireFolder != 0 {
@@ -198,7 +202,7 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 	}
 	if stage != "" {
 		dir = stage
-		name += suffix
+		name = m.DiscName(name, suffix)
 	}
 	originalName := name + ext
 	if m.ReacquireFolder != 0 {

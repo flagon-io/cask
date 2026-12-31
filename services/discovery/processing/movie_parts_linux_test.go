@@ -17,8 +17,8 @@ func TestImportMovieParts(t *testing.T) {
 	}
 	ctx := t.Context()
 	src := t.TempDir()
-	a := filepath.Join(src, "film.CD1.mp4")
-	b := filepath.Join(src, "film.CD2.mp4")
+	a := filepath.Join(src, "Film.2024.Extended.CD1.mp4")
+	b := filepath.Join(src, "Film.2024.Extended.CD2.mp4")
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "1", "-c:v", "mpeg4", "-threads", "1", "-c:a", "aac", a)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -27,7 +27,7 @@ func TestImportMovieParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, test := range []string{"copy", "hardlink", "duplicate", "conflict", "ownership", "changed", "bad second part", "cancel"} {
+	for _, test := range []string{"copy", "hardlink", "edition", "wrong edition", "duplicate", "conflict", "ownership", "changed", "bad second part", "cancel"} {
 		t.Run(test, func(t *testing.T) {
 			dst := t.TempDir()
 			ctx, cancel := context.WithCancel(t.Context())
@@ -52,6 +52,12 @@ func TestImportMovieParts(t *testing.T) {
 			}
 			var set MovieSet
 			m := Movie{Set: &set, Title: "Film", Year: "2024", TMDBID: 2, VerifiedQuality: "720p", Shared: test == "hardlink"}
+			if test == "edition" {
+				m.MovieEdition = "extended"
+			}
+			if test == "wrong edition" {
+				m.MovieEdition = "theatrical"
+			}
 			dir, name, err := m.destination()
 			if err != nil {
 				t.Fatal(err)
@@ -80,7 +86,7 @@ func TestImportMovieParts(t *testing.T) {
 			}
 			parts := []Receipt{first, last}
 			err = ImportMovieParts(ctx, src, dst, m, parts)
-			success := test == "copy" || test == "hardlink"
+			success := test == "copy" || test == "hardlink" || test == "edition"
 			if (err == nil) != success {
 				t.Fatalf("publish: %v", err)
 			}
@@ -110,6 +116,9 @@ func TestImportMovieParts(t *testing.T) {
 					continue
 				}
 				installed := filepath.Join(final, name+" - Disc "+[]string{"1", "2"}[i]+" of 2.mp4")
+				if test == "edition" {
+					installed = filepath.Join(final, filepath.Base(dir)+DiscSuffix(i+1, 2)+" {edition-Extended}.mp4")
+				}
 				got, err := os.ReadFile(installed)
 				if err != nil || !bytes.Equal(got, expected) {
 					t.Fatal("wrong output", err)
@@ -136,6 +145,13 @@ func TestImportMovieParts(t *testing.T) {
 			}
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
+			}
+			if test == "edition" {
+				other := m
+				other.MovieEdition = "theatrical"
+				if _, err := set.Restore(ctx, src, dst, other, parts, 2); err == nil {
+					t.Fatal("restored a different cut")
+				}
 			}
 			for _, scenario := range []string{"wrong source", "other video", "ownership", "race", "moved folder", "restore"} {
 				t.Run(scenario, func(t *testing.T) {

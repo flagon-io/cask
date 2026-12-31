@@ -48,6 +48,29 @@ func TestTorrentMainVideo(t *testing.T) {
 	}
 }
 
+func TestEditionDiscsRequireWholeTransfer(t *testing.T) {
+	const a, b = "Film.2024.Extended.CD1.webm", "Film.2024.Extended.CD2.webm"
+	for _, tc := range []struct {
+		files []string
+		want  int
+	}{
+		{[]string{a, b}, 2}, {[]string{b, "Samples/trailer.mp4", a}, 2},
+		{[]string{a}, 0}, {[]string{"Film.2024.Extended.Disc1.webm"}, 0},
+		{[]string{a, b, "Film.2024.Theatrical.CD3.webm"}, 0},
+		{[]string{"extra.webm", a, b}, 0},
+	} {
+		v := torrentVideo{target: medianame.VideoTarget{MovieTitle: "Film", MovieYear: "2024", MovieEdition: "extended"}}
+		for _, name := range tc.files {
+			if !v.consider(name, 4096, true) {
+				t.Fatal(name)
+			}
+		}
+		if got := v.result("/data"); got.Status != "ambiguous" || got.Path != "" || len(got.Videos) != tc.want {
+			t.Fatal(tc.files, got)
+		}
+	}
+}
+
 func TestTorrentReviewCandidates(t *testing.T) {
 	var v torrentVideo
 	for i, name := range []string{"sample.mp4", "Feature.mkv", "Trailers/preview.mkv", "Feature.Extended.mkv"} {
