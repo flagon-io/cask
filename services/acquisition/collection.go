@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -85,6 +86,9 @@ func (s *Service) searchShelf(parent context.Context, token string, in contract.
 	if err != nil {
 		return out, err
 	}
+	if in.Completed {
+		return s.reviewCompleted(ctx, token, in, target, client)
+	}
 	words := shelfWords(target.Title)
 	if words == "" {
 		return out, changed
@@ -154,14 +158,20 @@ func (s *Service) searchShelf(parent context.Context, token string, in contract.
 	if err != nil {
 		return out, err
 	}
-	result := s.submitTorrentOnce(dispatch, client, selected.InfoHash, func() contract.MovieResult {
+	destination := ""
+	record := dispatchReceipt{}
+	if client.RemoteDownloadRoot != "" {
+		destination = path.Join(client.RemoteDownloadRoot, "cask-collections", dispatch.DispatchID)
+		record.ShelfLayout = adapter.ShelfFingerprint(file.ShelfLayout())
+	}
+	result := s.submitReceipt(dispatch, client, record, func() contract.MovieResult {
 		addCtx, end := context.WithTimeout(ctx, sourceTimeout)
 		defer end()
 		conn := client.driverConnection()
 		if s.protectTracker(source.PrivateTrackerOrigin) {
 			conn.ProtectSeeding = true
 		}
-		return downloader.SubmitTorrent(addCtx, conn, file, "")
+		return downloader.SubmitTorrent(addCtx, conn, file, destination)
 	})
 	out.Status = result.Status
 	return out, nil

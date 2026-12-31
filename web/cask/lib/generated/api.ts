@@ -7730,6 +7730,8 @@ export interface components {
             readonly $schema?: string;
             /** Format: uuid */
             client_id: string;
+            /** @description Review or copy a previously submitted and fully completed Deluge package. Does not search or send another download. */
+            completed?: boolean;
             /** Format: int64 */
             issue?: number;
             /** @enum {string} */
@@ -7752,7 +7754,7 @@ export interface components {
             readonly $schema?: string;
             items: components["schemas"]["ShelfCandidate"][];
             /** @enum {string} */
-            status: "preview" | "submitted" | "needs_review" | "blocked";
+            status: "preview" | "submitted" | "needs_review" | "blocked" | "ready" | "imported";
         };
         SkipGroup: {
             can_allow: boolean;

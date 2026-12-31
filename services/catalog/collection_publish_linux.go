@@ -61,7 +61,11 @@ func sameChild(parent *os.Root, name string, child *os.Root) bool {
 // Keep incomplete copies hidden. Publish the entire package at once on the
 // same filesystem, with no fallback that could replace an existing folder.
 func publishPackage(ctx context.Context, shelf, inbox *os.Root, p collectionPackage, recheck func() error) error {
-	source, err := pinnedChild(inbox, p.Folder)
+	sourceName := p.sourceName
+	if sourceName == "" {
+		sourceName = p.Folder
+	}
+	source, err := pinnedChild(inbox, sourceName)
 	if err != nil {
 		return errStaleOffer
 	}
@@ -99,7 +103,7 @@ func publishPackage(ctx context.Context, shelf, inbox *os.Root, p collectionPack
 		return err
 	}
 	files, err := packageEntries(source, len(p.files))
-	if err != nil || len(files) != len(p.files) || !sameChild(shelf, ".incoming", inbox) || !sameChild(inbox, p.Folder, source) || !sameChild(shelf, temp, stage) {
+	if err != nil || len(files) != len(p.files) || p.sourceName == "" && !sameChild(shelf, ".incoming", inbox) || !sameChild(inbox, sourceName, source) || !sameChild(shelf, temp, stage) {
 		return errStaleOffer
 	}
 	for _, f := range p.files {

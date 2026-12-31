@@ -13592,6 +13592,10 @@
             "format": "uuid",
             "type": "string"
           },
+          "completed": {
+            "description": "Review or copy a previously submitted and fully completed Deluge package. Does not search or send another download.",
+            "type": "boolean"
+          },
           "issue": {
             "format": "int64",
             "maximum": 99999,
@@ -13662,7 +13666,9 @@
               "preview",
               "submitted",
               "needs_review",
-              "blocked"
+              "blocked",
+              "ready",
+              "imported"
             ],
             "type": "string"
           }

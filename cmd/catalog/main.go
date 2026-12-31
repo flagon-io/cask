@@ -21,6 +21,7 @@ func main() {
 		log.Fatal(err)
 	}
 	library.WithLibrary(config.MediaStorage().Library)
+	library.WithCollectionDownloads(config.MediaStorage().Downloads)
 	if err := library.ConfigureRestricted(config.Env("CASK_RESTRICTED_DIR", ""), config.Env("CASK_RESTRICTED_ADMIN", "")); err != nil {
 		log.Fatal(err)
 	}
