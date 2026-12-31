@@ -771,8 +771,9 @@ try{
     }
     console.log("PASS: new release held after approval until the configured minimum age");
   }
-  // Allow a one-minute hold, worker jitter and one request-list refresh.
-  await automatic.getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:household?240000:30000});
+  // The fast approval watch lasts 30s. Allow a subsequent 60s refresh and
+  // worker jitter, plus the intentional hold in the household scenario.
+  await automatic.getByText(process.env.CASK_SMOKE_IMPORT==="true"?"Imported":"Submitted",{exact:true}).waitFor({timeout:household?240000:105000});
   if(household){
     await viewer.bringToFront();
     await movieRow(viewer).getByText("Imported",{exact:true}).waitFor({timeout:70000});

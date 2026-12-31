@@ -544,6 +544,16 @@ export default function Acquisition({embedded=false,mode="settings",onSettings,t
   useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
   async function remove(cn:Connection){if(!window.confirm(`Remove Cask's connection to ${cn.name}? The upstream client and its data will not change.`))return;setError("");try{const c=await authenticatedApiClient();const {error,response}=await c.DELETE("/api/v1/acquisition/connections/{id}",{params:{path:{id:cn.id},header:{"If-Match":`"rev-${cn.revision}"`}}});if(response.ok)setRevision(v=>v+1);else setError(error?.detail??"Could not remove connection.");}catch{setError("Could not reach acquisition.");}}
   const [caps,setCaps]=useState<S["AcquisitionCapabilities"]>();
+  function connectionSaved(saved: Connection) {
+    // The PUT returns the committed, redacted connection. Show it immediately
+    // while refreshing the list for changes from other administrators.
+    setConnections(current => current?.some(c => c.id === saved.id)
+      ? current.map(c => c.id === saved.id ? saved : c)
+      : [...(current ?? []), saved]);
+    setEditing(undefined);
+    setError("");
+    setRevision(v => v + 1);
+  }
   const Root=embedded?"section":"main";
   const availableAdapters=editing==="new-client"?adapters.filter(a=>a.capabilities.includes("observe_transfers")):editing==="new-source"?adapters.filter(a=>a.capabilities.includes("search")):adapters;
   return <Root className={embedded?"setup-module":"library"}>
@@ -551,7 +561,7 @@ export default function Acquisition({embedded=false,mode="settings",onSettings,t
       {mode==="settings"&&<div className="actions heading-actions"><Button variant="secondary" disabled={!adapters.some(a=>a.capabilities.includes("search"))} onClick={()=>setEditing("new-source")}>Add search source</Button><Button disabled={!adapters.some(a=>a.capabilities.includes("observe_transfers"))} onClick={()=>setEditing("new-client")}>Add download client</Button></div>}{mode==="activity"&&onSettings&&<Button variant="secondary" onClick={onSettings}>Manage sources & clients</Button>}
     </div>
     {error&&<p role="alert" className="notice error">{error} <Button variant="secondary" onClick={()=>{setError("");setRevision(v=>v+1);}}>Reload</Button></p>}
-    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor caps={caps} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={()=>{setEditing(undefined);setRevision(v=>v+1);}}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCaps(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
+    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor caps={caps} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={connectionSaved}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCaps(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
     {mode==="activity"&&<Tabs defaultValue="transfers">
       <TabsList className="tabs acquisition-tabs" aria-label="Activity">
         <TabsTrigger value="transfers">Transfers</TabsTrigger>

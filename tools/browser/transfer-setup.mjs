@@ -188,8 +188,17 @@ async function configure(page,client,mapping){
       }
       assert.ok(await preview.evaluate(node=>node.scrollWidth<=node.clientWidth));
     }
-    await button(page,"Save connection").click();
+    // A failed list refresh must not hide the connection the server just saved.
+    const failRefresh=readOnlyImports&&process.argv.includes("--existing-parts")&&process.argv.includes("--direct-import");
+    if(failRefresh)await page.route("**/api/v1/acquisition/connections",route=>route.abort(),{times:1});
+    const [saved]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname.startsWith("/api/v1/acquisition/connections/")),
+      button(page,"Save connection").click(),
+    ]);
+    assert.ok(saved.ok(),"Connection save returned "+saved.status());
+    if(failRefresh)await page.getByRole("alert").filter({hasText:"Could not reach acquisition"}).waitFor();
     await page.getByRole("heading",{name,exact:true}).waitFor();
+    if(failRefresh)console.log("PASS: saved Deluge connection visible despite failed list refresh");
     if(indexer&&cookie){
       const card=page.locator(".acquisition-card").filter({hasText:name});
       await card.getByText(/Session cookie stored/).waitFor();
