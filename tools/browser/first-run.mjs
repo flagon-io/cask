@@ -149,7 +149,25 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Add search source",exact:true}).click();
   await choose(page.getByLabel("Type",{exact:true}),"torznab");
-  await page.getByLabel("Name",{exact:true}).fill("Movie source");
+  const definition={version:1,kind:"torznab",name:"Movie source",url:"https://provider.example/api",tags:["cinema"]};
+  await page.getByLabel("API key",{exact:true}).fill("discarded-draft-key");
+  await page.getByText("Use a provider definition",{exact:true}).click();
+  const input=page.getByLabel("Provider JSON");
+  const applyDefinition=page.getByRole("button",{name:"Apply to draft"});
+  for(const invalid of [{version:2},{secret:"reject"},{url:"https://provider.example/api?token=reject"},{kind:"deluge"},{movies:[2000,2000]},{kind:"torrent_rss",series:[5000]}]){
+    await input.fill(JSON.stringify({...definition,...invalid}));
+    await applyDefinition.click();
+    await page.getByText(/Check the definition version/).waitFor();
+    assert.equal(await page.getByLabel("Endpoint URL").inputValue(),"");
+  }
+  await input.fill(JSON.stringify(definition));
+  await applyDefinition.click();
+  assert.equal(await page.getByLabel("Endpoint URL").inputValue(),definition.url);
+  assert.equal(await page.getByLabel("Name",{exact:true}).inputValue(),definition.name);
+  assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
+  assert.equal(await page.getByLabel("Indexer tags",{exact:true}).inputValue(),"cinema");
+  await page.getByLabel("Indexer tags",{exact:true}).fill("");
+  console.log("PASS: local provider definition populated a reviewable source without carrying over credentials");
   await page.getByLabel("Endpoint URL").fill((process.env.CASK_FIXTURE_BASE??"http://arr-fixture:7878")+"/torznab/api");
   await page.getByLabel("API key",{exact:true}).fill("fixture-indexer-key");
   const proxied=!!process.env.CASK_TMDB_READ_TOKEN;
