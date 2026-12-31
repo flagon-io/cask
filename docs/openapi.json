@@ -14334,6 +14334,15 @@
           "total": {
             "format": "int64",
             "type": "integer"
+          },
+          "watch_status": {
+            "description": "Fallback means directory notifications are unavailable and a periodic scan will retry.",
+            "enum": [
+              "starting",
+              "active",
+              "fallback"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -14360,10 +14369,12 @@
             "type": "string"
           },
           "interval": {
+            "description": "Watch batches filesystem notifications with a 15 minute reconciliation scan.",
             "enum": [
               "manual",
               "hourly",
-              "daily"
+              "daily",
+              "watch"
             ],
             "type": "string"
           },

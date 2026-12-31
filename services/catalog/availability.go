@@ -194,14 +194,18 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	}
 	return out
 }
+func (s *Service) invalidateInventory() {
+	// Discard scans started before publication without signalling a
+	// manager configuration change to unrelated in-flight checks.
+	s.mu.Lock()
+	s.publications++
+	s.cache = snapshot{}
+	s.mu.Unlock()
+}
+
 func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 	mux.Handle("POST /v1/availability/invalidate", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Discard scans started before publication without signalling a
-		// manager configuration change to unrelated in-flight checks.
-		s.mu.Lock()
-		s.publications++
-		s.cache = snapshot{}
-		s.mu.Unlock()
+		s.invalidateInventory()
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, "{}")
 	})))

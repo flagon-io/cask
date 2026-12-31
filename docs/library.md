@@ -22,7 +22,13 @@ Use a folder per title. Movie files directly under `Movies` are also recognized.
 
 Open **Library > File history** as an administrator. Choose **Scan files** to record a starting inventory. The first scan lists the videos already on disk without counting them as new additions. This covers your existing movie and TV folders, including files added outside Cask.
 
-Run another scan after an import or choose **Hourly** or **Daily** under **Scan schedule**. Catalog checks for due scans at startup and about every 15 minutes. Choose **Manual** to stop scheduled scans and keep the history.
+Under **Scan schedule**, choose how Catalog should notice new files.
+
+- **Manual** keeps your history and runs only when you choose **Scan files**. This is the default.
+- **Hourly** and **Daily** check for a due scan at startup and about every 15 minutes.
+- **Watch folders** scans at startup and when enabled. On Linux, Catalog listens for changes under the media root and in each scanned movie and TV directory. It groups events over five seconds and runs one complete scan per batch. File history refreshes while open. This setting only updates inventory and history. Recovery permissions are separate.
+
+Watch mode also scans every 15 minutes to catch missed events. Some network mounts never report changes made on another host. If folder notifications are unavailable or the system watch limit is reached, the dialog shows a warning and Catalog retries on the next periodic scan. Choose an hourly or daily schedule if frequent full scans put too much load on storage.
 
 - **Changes** lists the latest 10,000 additions, changes, disappearances and returns. A file move can produce two entries. Cask compares paths, sizes, modification times and, on Linux, filesystem and inode numbers. Changes to episode overlap warnings also appear here.
 - **Missing** lists up to 250,000 paths absent from the latest successful scan. Check the mount before replacing anything. For Cask imports, use the recovery controls in Wanted or Requests.

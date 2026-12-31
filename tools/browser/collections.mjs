@@ -222,6 +222,15 @@ try{
   await files.getByText("Returned",{exact:true}).waitFor();
   assert.equal(restored.entries.length,3);
   assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await choose(schedule,"watch");
+  await files.getByText(/Watching movie and TV folders/).waitFor();
+  await add("TV/Live/Season 01","Live.S01E01.webm");
+  await files.getByText("TV/Live/Season 01/Live.S01E01.webm",{exact:true}).waitFor({timeout:30000});
+  await files.getByText("3 present / 0 missing").waitFor();
+  assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await choose(schedule,"manual");
+  await schedule.getByText("Manual").waitFor();
+  console.log("PASS: watched new TV folders and refreshed file history without a manual scan, then disabled notifications");
   console.log("PASS: admin-only file history captured additions, missing and returned videos after restart, including unlabelled TV files at 360px");
 } finally {
   shutdown();

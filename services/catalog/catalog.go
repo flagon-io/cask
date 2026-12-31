@@ -34,6 +34,8 @@ type snapshot struct {
 type Service struct {
 	restricted         *restrictedCatalog
 	videoIndexMu       sync.Mutex
+	videoReschedule    chan struct{}
+	videoWatchStatus   string
 	collectionMu       sync.Mutex
 	matches            map[string]savedMatch
 	matchMu            sync.Mutex
@@ -57,7 +59,7 @@ func New(cfg Config) (*Service, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &Service{config: cfg, client: newSourceClient()}, nil
+	return &Service{config: cfg, client: newSourceClient(), videoReschedule: make(chan struct{}, 1)}, nil
 }
 
 // snapshot waits on a single bounded refresh, and allows callers to cancel
