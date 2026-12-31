@@ -1016,7 +1016,7 @@ export interface paths {
         };
         /** Check library and original torrent files for a split movie */
         get: operations["review-movie-parts"];
-        /** Restore one missing disc from the original torrent */
+        /** Restore selected missing discs from the original torrent */
         put: operations["restore-movie-part"];
         post?: never;
         delete?: never;
@@ -3041,6 +3041,8 @@ export interface components {
              * @description Maximum Deluge searches per scheduled check for missing videos explicitly enrolled for recovery in Library. Zero disables these searches.
              */
             library_replacements?: number;
+            /** @description Allow scheduled torrent restoration when more than one disc is missing in the original movie folder. Requires restore_torrents. */
+            restore_movie_sets?: boolean;
             /** @description On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests. */
             restore_torrents?: boolean;
             /** @description Inspect streams on verified imports during scheduled checks. */
@@ -5632,6 +5634,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/MoviePartChoice.json
              */
             readonly $schema?: string;
+            /** @description Additional missing disc numbers to restore with number. Each selected disc must be unique. Restores run in disc order. */
+            additional_numbers?: number[] | null;
             /** Format: int64 */
             number: number;
         };

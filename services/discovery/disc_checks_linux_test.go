@@ -1,10 +1,12 @@
 package discovery
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,7 +18,7 @@ import (
 )
 
 func TestDiscChecks(t *testing.T) {
-	for _, scenario := range []string{"manual", "off", "scheduled", "requested", "withdrawn", "both missing", "changed", "missing source", "other file", "replaced folder", "manager", "stale", "schedule changed"} {
+	for _, scenario := range []string{"manual", "off", "scheduled", "requested", "withdrawn", "both missing", "multiple", "changed", "missing source", "other file", "replaced folder", "manager", "stale", "schedule changed"} {
 		t.Run(scenario, func(t *testing.T) {
 			must := func(err error) {
 				t.Helper()
@@ -55,8 +57,8 @@ func TestDiscChecks(t *testing.T) {
 			updateJob(&j, "imported", "Imported")
 			must(os.Remove(filepath.Join(folder, "b.mp4")))
 			switch scenario {
-			case "both missing":
-				must(os.Remove(filepath.Join(folder, "a.mp4")))
+			case "both missing", "multiple":
+				must(os.Rename(filepath.Join(folder, "a.mp4"), filepath.Join(dst, "saved.mp4")))
 			case "changed":
 				must(os.WriteFile(filepath.Join(folder, "a.mp4"), []byte("replacement"), 0600))
 			case "missing source":
@@ -81,8 +83,8 @@ func TestDiscChecks(t *testing.T) {
 			}
 			if scenario == "stale" || scenario == "schedule changed" || scenario == "withdrawn" {
 				check := discCheck{job: j, requestID: id}
-				check.inspect(roots, true)
-				if check.number != 2 {
+				check.inspect(roots, true, false)
+				if !slices.Equal(check.numbers, []int{2}) {
 					t.Fatal(check.health)
 				}
 				var report contract.FileReport
@@ -101,12 +103,45 @@ func TestDiscChecks(t *testing.T) {
 				return
 			}
 			now := time.Now().UTC()
-			s.state.Checks = contract.FileChecks{Revision: 1, Next: now.Add(-time.Hour).Format(time.RFC3339), Schedule: contract.CheckSchedule{Frequency: "daily", RestoreTorrents: scenario != "off", Streams: true}}
+			s.state.Checks = contract.FileChecks{Revision: 1, Next: now.Add(-time.Hour).Format(time.RFC3339), Schedule: contract.CheckSchedule{Frequency: "daily", RestoreTorrents: scenario != "off", RestoreMovieSets: scenario == "multiple", Streams: true}}
 			report, err := s.scanFiles(t.Context(), now, scenario != "manual")
 			must(err)
 			job := s.state.Jobs[id]
 			if report.Untracked != 0 || report.Verified+report.Changed+report.Missing+report.Unavailable != 2 || report.ReplacementSearches != 0 {
 				t.Fatal(report)
+			}
+			if scenario == "multiple" {
+				if report.RestoresQueued != 2 || report.Missing != 2 || job.Display.Status != "waiting" || !job.ScheduledDisc {
+					t.Fatal(report, job.Display)
+				}
+				data, err := json.Marshal(job)
+				must(err)
+				var loaded fulfillmentJob
+				must(json.Unmarshal(data, &loaded))
+				if !loaded.validRepairQueue() || loaded.RepairPart != 1 || !slices.Equal(loaded.RepairQueue, []int{2}) {
+					t.Fatal("lost selection on reload")
+				}
+				for _, bad := range [][]int{{0}, {1}, {2, 2}, {3}} {
+					loaded.RepairQueue = bad
+					if loaded.validRepairQueue() {
+						t.Fatal("accepted invalid queue", bad)
+					}
+				}
+				// The exact first file can come back between review and execution.
+				// Reject the stale manual selection before contacting the client.
+				must(os.Rename(filepath.Join(dst, "saved.mp4"), filepath.Join(folder, "a.mp4")))
+				job.ScheduledDisc = false
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					t.Error("unexpected lookup for stale disc selection")
+					w.WriteHeader(http.StatusConflict)
+				}))
+				defer server.Close()
+				must(s.ConnectCatalog(server.URL, "internal"))
+				must(s.ConnectAcquisition(server.URL))
+				if msg, retry := s.checkPartRepair(t.Context(), contract.Request{ID: id, Media: m}, job); retry || !strings.Contains(msg, "already present") {
+					t.Fatal(msg, retry)
+				}
+				return
 			}
 			if scenario == "scheduled" || scenario == "requested" {
 				if report.RestoresQueued != 1 || report.Missing != 1 || report.Verified != 1 || (report.RequestMovies == 1) == j.Independent || job.Display.Status != "waiting" || !job.ScheduledDisc || job.RepairPart != 2 {

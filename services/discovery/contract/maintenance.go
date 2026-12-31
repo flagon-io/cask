@@ -5,6 +5,7 @@ import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 type CheckSchedule struct {
 	LibraryReplacements int    `json:"library_replacements,omitempty" minimum:"0" maximum:"20" doc:"Maximum Deluge searches per scheduled check for missing videos explicitly enrolled for recovery in Library. Zero disables these searches."`
 	DelugeReplacements  int    `json:"deluge_replacements,omitempty" minimum:"0" maximum:"20" doc:"Maximum new searches per scheduled check when the library video, original download and original Deluge torrent are all missing. Requires restore_torrents. Zero disables new searches."`
+	RestoreMovieSets    bool   `json:"restore_movie_sets,omitempty" doc:"Allow scheduled torrent restoration when more than one disc is missing in the original movie folder. Requires restore_torrents."`
 	RestoreTorrents     bool   `json:"restore_torrents,omitempty" doc:"On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests."`
 	Streams             bool   `json:"streams,omitempty" doc:"Inspect streams on verified imports during scheduled checks."`
 	Frequency           string `json:"frequency" enum:"manual,daily,weekly"`
