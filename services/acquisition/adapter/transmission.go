@@ -10,6 +10,7 @@ import (
 )
 
 type transmissionRecord struct {
+	Labels          []string           `json:"labels"`
 	Upload          *int64             `json:"rateUpload"`
 	ModernUpload    *int64             `json:"rate_upload"`
 	Uploaded        *int64             `json:"uploadedEver"`
@@ -174,8 +175,8 @@ func (rpc *transmissionRPC) get(ctx context.Context, hash string, modern, legacy
 func (s *transmissionAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
 	rpc := transmissionRPC{driver: s, connection: c}
 	records, err := rpc.get(ctx, "",
-		[]string{"hash_string", "name", "status", "error", "percent_done", "total_size", "rate_download", "eta", "rate_upload", "uploaded_ever", "upload_ratio"},
-		[]string{"hashString", "name", "status", "error", "percentDone", "totalSize", "rateDownload", "eta", "rateUpload", "uploadedEver", "uploadRatio"})
+		[]string{"hash_string", "name", "labels", "status", "error", "percent_done", "total_size", "rate_download", "eta", "rate_upload", "uploaded_ever", "upload_ratio"},
+		[]string{"hashString", "name", "labels", "status", "error", "percentDone", "totalSize", "rateDownload", "eta", "rateUpload", "uploadedEver", "uploadRatio"})
 	if err != nil {
 		return nil, false, err
 	}
@@ -186,7 +187,9 @@ func (s *transmissionAdapter) Observe(ctx context.Context, c Connection) ([]Tran
 			continue
 		}
 		seen[r.Hash] = true
-		items = append(items, observedTorrent(r.Hash, r.Name, transmissionState(r.Status, r.Error), r.Progress, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio))
+		item := observedTorrent(r.Hash, r.Name, transmissionState(r.Status, r.Error), r.Progress, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio)
+		item.Label = strings.Join(r.Labels, ", ")
+		items = append(items, item)
 		if len(items) == maxTransfers {
 			break
 		}

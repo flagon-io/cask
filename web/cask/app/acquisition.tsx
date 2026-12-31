@@ -465,7 +465,7 @@ function Transfers({transfer}:{transfer:string}) {
     {error&&<p role="alert" className="notice error">{error}</p>}
     <form className="actions transfer-search" onSubmit={e=>{e.preventDefault();start(term);}}>
       <Input type="search" aria-label="Filter transfers" maxLength={200} value={term}
-        placeholder="Title, client, label, status or ID" onChange={e=>setTerm(e.target.value)}/>
+        placeholder="Title, client, label, category, status or ID" onChange={e=>setTerm(e.target.value)}/>
       <Button type="submit" disabled={busy}>Filter</Button>
       <Button type="button" variant="secondary" disabled={busy}
         onClick={()=>{setTerm("ratio:remove");start("ratio:remove");}}>Show ratio removals</Button>
@@ -484,6 +484,8 @@ function Transfers({transfer}:{transfer:string}) {
         {result.history.map(h=><article key={h.id+h.observed_at} style={{paddingBlock:".5rem"}}>
           <Badge className={h.status==="failed"?"warn":""}>{h.status}</Badge>{" "}
           <strong>{h.title}</strong>
+          {h.category&&<span> / Category {h.category}</span>}
+          {h.label&&<span> / Label {h.label}</span>}
           {h.share_ratio!=null&&<span> / Share ratio {h.share_ratio.toFixed(2)}</span>}
           {h.ratio_action&&<span> / {ratioRule(h)}</span>}
           <GoalStatus item={h}/>
@@ -506,6 +508,7 @@ function Transfers({transfer}:{transfer:string}) {
           <TableBody>{result.items.map(r=><TableRow key={r.id}>
             <TableCell>
               {r.title}<br/><small className="muted">{r.source_name} · {size(r.size_bytes)}</small>
+              {r.category&&<><br/><small>Category {r.category}</small></>}
               {r.label&&<><br/><small>Label {r.label}</small></>}
               {r.added_at&&<><br/><small>Added <time dateTime={r.added_at}>{new Date(r.added_at).toLocaleString()}</time></small></>}
               <br/><small className="muted">ID {r.id.slice(0,12)}</small>

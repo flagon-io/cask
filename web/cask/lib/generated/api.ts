@@ -2910,6 +2910,8 @@ export interface components {
             can_cross_seed?: boolean;
             /** @description Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests. */
             can_import_deluge?: boolean;
+            /** @description Transfer category reported by the client. */
+            category?: string;
             /** Format: uuid */
             connection_id: string;
             /** Format: int64 */
@@ -8106,6 +8108,8 @@ export interface components {
             video_id: string;
         };
         TransferChange: {
+            /** @description Transfer category reported by the client. */
+            category?: string;
             /** Format: uuid */
             connection_id: string;
             /** @description Opaque transfer ID shared with the queue. */

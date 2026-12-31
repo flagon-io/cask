@@ -102,6 +102,8 @@ type qbRecord struct {
 	AmountLeft *int64   `json:"amount_left"`
 	Hash       string   `json:"hash"`
 	Name       string   `json:"name"`
+	Category   string   `json:"category"`
+	Tags       string   `json:"tags"`
 	State      string   `json:"state"`
 	Progress   *float64 `json:"progress"`
 	Size       *int64   `json:"size"`
@@ -174,7 +176,9 @@ func (s *qbitAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bo
 			continue
 		}
 		seen[r.Hash] = true
-		items = append(items, observedTorrent(r.Hash, r.Name, qbState(r.State), r.Progress, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio))
+		item := observedTorrent(r.Hash, r.Name, qbState(r.State), r.Progress, r.Size, r.Rate, r.ETA, r.Upload, r.Uploaded, r.Ratio)
+		item.Label, item.Category = r.Tags, r.Category
+		items = append(items, item)
 		if len(items) == maxTransfers {
 			break
 		}

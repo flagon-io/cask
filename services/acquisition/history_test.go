@@ -13,6 +13,63 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+func TestTransferObservationBoundaries(t *testing.T) {
+	var stage atomic.Int32
+	var polls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/v2/torrents/info" {
+			t.Error("unexpected request")
+			w.WriteHeader(404)
+			return
+		}
+		polls.Add(1)
+		i := stage.Load()
+		json.NewEncoder(w).Encode([]map[string]any{{"hash": "test", "name": "Movie", "category": []string{"review", "transient", "ready", "ready"}[i], "tags": "indie", "state": []string{"downloading", "error", "downloading", "downloading"}[i]}})
+	}))
+	defer server.Close()
+	path := filepath.Join(t.TempDir(), "state.json")
+	open := func() *Service {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	put(t, s, "qbittorrent", server.URL, "", "qbt_1234567890123456789012345678")
+	read := func(query string) contract.AcquisitionTransferOverview {
+		p, err := s.queuePage(t.Context(), 50, 0, query, "")
+		if err != nil || p.HistoryUnsaved {
+			t.Fatal("queue", err)
+		}
+		return p
+	}
+	first := read("review")
+	if len(first.Items) != 1 || len(first.History) != 1 {
+		t.Fatal(first)
+	}
+	stage.Store(1)
+	if p := read("transient"); len(p.Items) != 0 || len(p.History) != 0 || polls.Load() != 1 {
+		t.Fatal("cache fabricated a transition", p)
+	}
+	stage.Store(2)
+	s = open()
+	if p := read("indie"); len(p.History) != 2 || p.History[0].Category != "ready" || p.History[1].Category != "review" || p.History[0].ID != first.Items[0].ID {
+		t.Fatal("category change absent", p)
+	}
+	stage.Store(3)
+	s = open()
+	if p := read("indie"); len(p.History) != 2 || polls.Load() != 3 {
+		t.Fatal("restart duplicated observation", p)
+	}
+	if p := read("review"); len(p.Items) != 0 || len(p.History) != 1 {
+		t.Fatal("lost historical category", p)
+	}
+	if p := read("failed"); len(p.History) != 0 {
+		t.Fatal("invented unseen failure", p)
+	}
+}
+
 func TestDelugeTransferHistory(t *testing.T) {
 	var stage atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -279,7 +279,7 @@ func TestTransfers(t *testing.T) {
 			if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer qbt_1234567890123456789012345678" {
 				t.Error("invalid qbit auth")
 			}
-			fmt.Fprint(w, `[{"hash":"private-hash","name":"ISO torrent","state":"downloading","progress":0.5,"size":1000,"dlspeed":20,"eta":50,"upspeed":5,"uploaded":125,"ratio":0.25}]`)
+			fmt.Fprint(w, `[{"hash":"private-hash","name":"ISO torrent","category":"Family Movies","tags":"kids, weekend","state":"downloading","progress":0.5,"size":1000,"dlspeed":20,"eta":50,"upspeed":5,"uploaded":125,"ratio":0.25}]`)
 		case "/legacy/api/v2/auth/login":
 			logins.Add(1)
 			if r.Method != "POST" || r.ParseForm() != nil || r.Form.Get("password") != "private-token" {
@@ -292,7 +292,7 @@ func TestTransfers(t *testing.T) {
 				w.WriteHeader(403)
 				return
 			}
-			fmt.Fprint(w, `[{"hash":"legacy","name":"Legacy torrent","state":"uploading","progress":1,"upspeed":-1,"uploaded":-1,"ratio":-1}]`)
+			fmt.Fprint(w, `[{"hash":"legacy","name":"Legacy torrent","category":"private-token","state":"uploading","progress":1,"upspeed":-1,"uploaded":-1,"ratio":-1}]`)
 		case "/transmission/rpc", "/legacy-transmission/rpc":
 			if r.Header.Get("X-Transmission-Session-Id") != "fixture-session" {
 				w.Header().Set("X-Transmission-Session-Id", "fixture-session")
@@ -313,18 +313,18 @@ func TestTransfers(t *testing.T) {
 				if payload.Method != "torrent-get" {
 					t.Error("mutation")
 				}
-				fmt.Fprint(w, `{"result":"success","arguments":{"torrents":[{"hashString":"hash","name":"Legacy Transmission","status":6,"percentDone":1,"rateUpload":0,"uploadedEver":2048,"uploadRatio":2.0}]}}`)
+				fmt.Fprint(w, `{"result":"success","arguments":{"torrents":[{"hashString":"hash","name":"Legacy Transmission","labels":["Classics"],"status":6,"percentDone":1,"rateUpload":0,"uploadedEver":2048,"uploadRatio":2.0}]}}`)
 				return
 			}
 			if payload.Method != "torrent_get" {
 				t.Error("mutation")
 			}
-			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[{"hash_string":"hash","name":"Transmission ISO","status":4,"percent_done":0.2,"total_size":1000,"rate_download":10,"eta":90,"rate_upload":7,"uploaded_ever":150,"upload_ratio":0.75}]}}`)
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"torrents":[{"hash_string":"hash","name":"Transmission ISO","labels":["Archive","Arts"],"status":4,"percent_done":0.2,"total_size":1000,"rate_download":10,"eta":90,"rate_upload":7,"uploaded_ever":150,"upload_ratio":0.75}]}}`)
 		case "/sab/api":
 			if r.Method != "GET" || r.URL.Query().Get("mode") != "queue" || r.URL.Query().Get("apikey") != "private-token" {
 				t.Error("invalid SAB request")
 			}
-			fmt.Fprint(w, `{"queue":{"paused":false,"slots":[{"nzo_id":"private-id","filename":"SAB ISO","status":"Downloading","percentage":"25","mb":"100","timeleft":"0:01:20"}]}}`)
+			fmt.Fprint(w, `{"queue":{"paused":false,"slots":[{"nzo_id":"private-id","filename":"SAB ISO","cat":"Series\nHD private-token","status":"Downloading","percentage":"25","mb":"100","timeleft":"0:01:20"}]}}`)
 		default:
 			w.WriteHeader(404)
 		}
@@ -342,6 +342,22 @@ func TestTransfers(t *testing.T) {
 	}
 	if *q.Items[0].Progress != 0.5 || q.Items[1].Status != "seeding" || *q.Items[2].Progress != 0.2 || q.Items[3].Status != "seeding" || *q.Items[4].Progress != 0.25 || q.Items[4].DownloadBytesPerSecond != nil {
 		t.Fatal("invalid transfer normalization")
+	}
+	if q.Items[0].Category != "Family Movies" || q.Items[0].Label != "kids, weekend" || q.Items[1].Category != "[redacted]" || q.Items[2].Label != "Archive, Arts" || q.Items[3].Label != "Classics" || q.Items[4].Category != "SeriesHD [redacted]" {
+		t.Fatal("queue labels or categories missing or unredacted")
+	}
+	for i, query := range []string{"weekend FAMILY", "legacy torrent", "arts archive", "classics", "SeriesHD"} {
+		page, err := s.queuePage(t.Context(), 50, 0, query, "")
+		if err != nil || len(page.Items) != 1 || page.Items[0].ID != q.Items[i].ID {
+			t.Fatalf("filter %q failed: %v", query, err)
+		}
+		if i == 4 {
+			if len(page.History) != 0 {
+				t.Fatal("usenet leaked into torrent history")
+			}
+		} else if len(page.History) != 1 || page.History[0].ID != q.Items[i].ID {
+			t.Fatalf("history filter %q failed", query)
+		}
 	}
 	for _, tc := range []struct {
 		index       int

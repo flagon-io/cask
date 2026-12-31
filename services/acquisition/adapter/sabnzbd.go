@@ -11,6 +11,7 @@ import (
 )
 
 type sabRecord struct {
+	Category   string          `json:"cat"`
 	ID         string          `json:"nzo_id"`
 	Name       string          `json:"filename"`
 	Status     string          `json:"status"`
@@ -110,7 +111,9 @@ func (s *sabAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, boo
 			state = "paused"
 		}
 		// SAB exposes queue aggregate speed, not a trustworthy per-job rate.
-		items = append(items, observed("usenet", r.ID, r.Name, state, p, scaled(r.MB, 1024*1024), nil, timeLeft(r.TimeLeft)))
+		item := observed("usenet", r.ID, r.Name, state, p, scaled(r.MB, 1024*1024), nil, timeLeft(r.TimeLeft))
+		item.Category = r.Category
+		items = append(items, item)
 		if len(items) == maxTransfers {
 			break
 		}
