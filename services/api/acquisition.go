@@ -12,6 +12,11 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+type ShelfSearchInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.ShelfSearch
+}
+
 type AcquisitionIDInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"`
@@ -98,6 +103,9 @@ func registerAcquisition(hapi huma.API, cfg Config, base *url.URL, verifier *aut
 		}
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Acquisition"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
 	}
+	huma.Register(hapi, op("search-collection-releases", "POST", "/api/v1/acquisition/collections/search", "Review a missing collection release or confirm a verified torrent"), func(ctx context.Context, i *ShelfSearchInput) (*connectionOutput[contract.ShelfSearchResult], error) {
+		return acquisitionCall[contract.ShelfSearchResult](ctx, cfg, verifier, sourceReadClient(client), base.JoinPath("v1", "collections", "search"), "POST", i.Authorization, i.Body)
+	})
 	huma.Register(hapi, op("detect-source-categories", "POST", "/api/v1/acquisition/categories/detect", "Detect movie and TV categories on an unsaved indexer"), func(ctx context.Context, i *CategoryProbeInput) (*connectionOutput[contract.CategoryMapping], error) {
 		return acquisitionCall[contract.CategoryMapping](ctx, cfg, verifier, sourceReadClient(client), base.JoinPath("v1", "categories", "detect"), "POST", i.Authorization, i.Body)
 	})
