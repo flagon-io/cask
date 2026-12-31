@@ -204,6 +204,7 @@ function LocalTitle({
   }>();
   const [error, setError] = useState("");
   const [restart, setRestart] = useState(false);
+  const [privateSession, setPrivateSession] = useState(false);
   const t = tracks?.[index];
   const next = tracks ? nextIndex(tracks, index) : -1;
   const resume = t?.progress && !t.progress.completed ? t.progress.seconds : 0;
@@ -372,6 +373,12 @@ function LocalTitle({
           aria-label="Checking video format"
         />
       ) : ready ? (
+        <>
+        <label className="monitor-check">
+          <input type="checkbox" checked={privateSession} disabled={playing}
+            onChange={event => setPrivateSession(event.target.checked)} />
+          Watch without saving progress
+        </label>
         <div className="watch-buttons">
           <Button type="button" onClick={() => play(false)}>
             <Play size={15} fill="currentColor" />
@@ -393,6 +400,7 @@ function LocalTitle({
           )}
           {manage}
         </div>
+        </>
       ) : (
         <><small role="status">{format.message}</small>{manage}</>
       )}
@@ -402,6 +410,7 @@ function LocalTitle({
           key={t.id}
           track={t}
           start={restart ? 0 : resume}
+          privateSession={privateSession}
           ready={!!ready}
           subtitles={ready ? format?.subtitles : undefined}
           problem={format?.id === t.id ? format?.message : undefined}
@@ -422,6 +431,7 @@ type Props = {
   title: string;
   track: Track;
   start: number;
+  privateSession: boolean;
   ready: boolean;
   subtitles?: Format["subtitles"];
   problem?: string;
@@ -435,6 +445,7 @@ function Player({
   title,
   track,
   start,
+  privateSession,
   ready,
   subtitles,
   problem,
@@ -464,6 +475,7 @@ function Player({
   function save(node: HTMLVideoElement, done = node.ended) {
     const duration = node.duration;
     if (
+      privateSession ||
       stopped.current ||
       !started.current ||
       !Number.isFinite(duration) ||
@@ -571,6 +583,7 @@ function Player({
       <header>
         <div>
           <small>{code(track)}</small>
+          {privateSession && <small>Progress off</small>}
           <h2>{title}</h2>
         </div>
         {!!subtitles?.length && !failure && (

@@ -47,6 +47,22 @@ try{
   await owner.reload();
   await button(owner,title).click();
   await owner.getByRole("combobox",{name:"Movie part to play"}).waitFor();
+  const writes=[];
+  owner.on("request", request=>{
+    if(request.method()==="PUT" && new URL(request.url()).pathname.endsWith("/progress"))writes.push(1);
+  });
+  await owner.getByLabel("Watch without saving progress").check();
+  await button(owner,"Watch in Cask").click();
+  await playing(1);
+  await player.getByText("Progress off").waitFor();
+  await end();
+  await playing(2);
+  await player.getByText("Progress off").waitFor();
+  await close();
+  assert.equal(writes.length,0);
+  assert.ok((await list(owner)).every(t=>!t.progress));
+  console.log("PASS: playback across two parts sent no progress writes with saving off");
+  await button(owner,title).click();
   await button(owner,"Watch in Cask").click();
   await playing(1);
   await end();
