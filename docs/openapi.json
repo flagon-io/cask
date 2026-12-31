@@ -1796,6 +1796,17 @@
           "provider_id": {
             "type": "string"
           },
+          "reading_order": {
+            "description": "First 32 comic files in numeric reading order, including collected and fractional issues.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "state": {
             "enum": [
               "complete",

@@ -18,7 +18,7 @@ func TestInboxReview(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000003"
 	for _, tc := range []struct{ kind, folder, file, identifier string }{
 		{"books", "Author", "Sunrise {isbn-9780306406157}.pdf", "9780306406157"},
-		{"comics", "Sunrise {comicvine-1200} [issues-2]", "Sunrise #1-2.cbz", "1200"},
+		{"comics", "Sunrise {comicvine-1200} [issues-2]", "Sunrise #1-2.pdf", "1200"},
 		{"magazines", "Orbit May {issn-0317-8471}", "Orbit #12.pdf", "0317-8471"},
 		{"music", "Sunrise {mbid-" + id + "} [tracks-1]", "01.flac", id},
 		{"audiobooks", "Sunrise {isbn-9780306406157} [chapters-1]", "01.flac", "9780306406157"},

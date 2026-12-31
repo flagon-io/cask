@@ -3245,6 +3245,8 @@ export interface components {
             /** Format: int64 */
             missing?: number;
             provider_id?: string;
+            /** @description First 32 comic files in numeric reading order, including collected and fractional issues. */
+            reading_order?: string[] | null;
             /** @enum {string} */
             state: "complete" | "incomplete" | "unverified" | "conflict";
             title: string;

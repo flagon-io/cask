@@ -71,6 +71,8 @@ try{
   await item.getByText("Complete",{exact:true}).waitFor();
   await panel.getByText("Scan history (2)").click();
   await button(panel,"Comics").click();
+  await item.getByText("Reading order").click();
+  assert.deepEqual(await item.locator("ol li").allTextContents(),["Sunrise #1-3.cbz","Sunrise #3.5.cbz","Sunrise #4.pdf"]);
   await panel.getByText("Series and volumes (0)").click();
   await panel.getByLabel("Series folder").fill("Volume 2");
   await panel.getByLabel("Specific volume").check();
