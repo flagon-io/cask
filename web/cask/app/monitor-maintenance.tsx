@@ -1,4 +1,5 @@
 "use client";
+import { useScoreBaselines } from "./score-baseline";
 
 import { sonarrScope } from "./sonarr-scope";
 import { InstalledSource, sourceOptions } from "./installed-source";
@@ -1246,6 +1247,7 @@ function BatchUpgrades({
   const [report, setReport] = useState<Schema["UpgradeReport"]>();
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [scores, setScores] = useState<Record<string, string>>({});
+  const baselines = useScoreBaselines(() => setConsent(false));
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -1304,13 +1306,15 @@ function BatchUpgrades({
     if (rule?.quality_tiers?.length) {
       const origin = sourceOptions(file, rule).find(o => o.origin === target)?.origin;
       if (origin) choices.push({ ...base, target: "source_order", installed_source: origin });
+    } else if (target === "score") {
+      choices.push({ ...base, target, baseline: baselines.baseline(file, rule, base.upgrade_score) });
     } else if (file.quality !== "2160p" && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
       choices.push({ ...base, target });
     }
   }
   const needsRule = choices.some(c => oneTime.some(row => row.id === c.id));
   const validScores = (!needsRule || imports.ready) && choices.every(c =>
-    validUpgradeScore(limits(rows.find(row => row.id === c.id)), c.upgrade_score ?? 0));
+    (c.target !== "score" || !!c.baseline) && validUpgradeScore(limits(rows.find(row => row.id === c.id)), c.upgrade_score ?? 0));
   const ready = report?.items.filter((v) => v.file && !v.problem) ?? [];
   const resolutions = ready.filter(v => v.file?.quality !== "2160p" &&
     !limits(rows.find(row => row.id === v.id))?.quality_tiers?.length);
@@ -1378,7 +1382,7 @@ function BatchUpgrades({
       {report && (
         <>
           <p>
-            Choose a higher resolution or confirm the current source for files with a preferred source order. Cask keeps existing search rules.
+            Choose a higher resolution, improve the score at the same resolution or confirm the current source for files with a preferred source order. Cask keeps existing search rules.
             One-time imports need a source and download client. Extension changes need separate approval.
             Upgrades must include audio if the original has it. Languages may change.
           </p>
@@ -1425,7 +1429,7 @@ function BatchUpgrades({
                 {file && !problem && (limits(rows[i])?.quality_tiers?.length ? (
                   <InstalledSource name={describe(rows[i])} file={file} limits={limits(rows[i])!}
                     busy={busy} value={targets[id]} change={v => select(id, v ?? "")} />
-                ) : file.quality === "2160p" ? <small>Choose a source order to upgrade a 2160p video.</small> :
+                ) :
                   <SelectField
                     aria-label={"Upgrade " + describe(rows[i]) + " to"}
                     value={targets[id] || ""}
@@ -1436,14 +1440,17 @@ function BatchUpgrades({
                     {file.quality === "720p" && (
                       <SelectItem value="1080p">1080p</SelectItem>
                     )}
-                    <SelectItem value="2160p">2160p</SelectItem>
+                    {file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                    <SelectItem value="score">Better score at {file.quality}</SelectItem>
                     {file.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
                   </SelectField>
                 )}
+                {file && choices.some(c => c.id === id && c.target === "score") &&
+                  baselines.fields(file, limits(rows[i]), Number(scores[id] ?? ""), busy)}
                 {choices.some(c => c.id === id) && (
-                  <UpgradeScore limits={limits(rows[i])} value={scores[id] ?? ""} disabled={busy}
+                  <UpgradeScore required={targets[id] === "score"} limits={limits(rows[i])} value={scores[id] ?? ""} disabled={busy}
                     change={(value) => { setConsent(false); setScores({ ...scores, [id]: value }); }} />
                 )}
               </li>

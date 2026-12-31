@@ -13,13 +13,15 @@ type installedRelease struct {
 	MovieRecoveryProof string `json:"-"`
 	// Set only on upgrades imported by Cask after adoption. Existing state
 	// cannot reliably distinguish the original from earlier replacements.
-	ImportedUpgrade bool               `json:"imported_upgrade,omitempty"`
-	Extension       string             `json:"extension,omitempty"`
-	CompatibleCopy  bool               `json:"compatible_copy,omitempty"`
-	File            processing.Receipt `json:"file"`
-	Quality         string             `json:"quality"`
-	Tier            int                `json:"quality_tier,omitempty"`
-	Score           int                `json:"score"`
+	ImportedUpgrade bool `json:"imported_upgrade,omitempty"`
+	// Separate from ImportedUpgrade so the original remains protected from retention.
+	ReviewedScore  bool               `json:"reviewed_score,omitempty"`
+	Extension      string             `json:"extension,omitempty"`
+	CompatibleCopy bool               `json:"compatible_copy,omitempty"`
+	File           processing.Receipt `json:"file"`
+	Quality        string             `json:"quality"`
+	Tier           int                `json:"quality_tier,omitempty"`
+	Score          int                `json:"score"`
 }
 
 func validUpgrade(rule *acquisition.MovieRule, score int) bool {
@@ -73,9 +75,8 @@ func (j fulfillmentJob) improvesRelease(quality string, tier, score int) bool {
 	if now != previous {
 		return now < previous
 	}
-	// Adopted releases have no reliable score. Start scoring at the
-	// selected resolution after importing a known release.
-	if j.Adopted && (now >= max(1, j.Rule.QualityCutoff) || !j.Installed.ImportedUpgrade || j.Installed.Score >= j.UpgradeScore) {
+	// A score is known only for a reviewed original or an imported upgrade.
+	if j.Adopted && (now >= max(1, j.Rule.QualityCutoff) || !j.Installed.ImportedUpgrade && !j.Installed.ReviewedScore || j.Installed.Score >= j.UpgradeScore) {
 		return false
 	}
 	return j.UpgradeScore > 0 && score-j.Installed.Score >= max(1, j.Rule.UpgradeDelta)

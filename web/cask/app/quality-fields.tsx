@@ -61,26 +61,27 @@ export function validUpgradeScore(limits: Limits | undefined, score: number) {
   return Number.isInteger(score) && score >= min && score <= max;
 }
 
-export function UpgradeScore({ limits, value, change, disabled }: {
+export function UpgradeScore({ limits, value, change, disabled, required }: {
+  required?: boolean;
   limits?: Limits;
   value: string;
   change: (value: string) => void;
   disabled: boolean;
 }) {
   const { min, max } = scoreRange(limits);
-  if (!value && max < min) return null;
-  const valid = validUpgradeScore(limits, Number(value));
+  if (!value && max < min) return required ? <small>Add positive points under Release scoring to set a target.</small> : null;
+  const valid = (!required || Number(value) > 0) && validUpgradeScore(limits, Number(value));
   return (
     <div>
       <Label>
         Target score
         <Input type="number" min={0} max={max} step={1} value={value}
-          placeholder="Quality only" disabled={disabled} aria-invalid={!valid}
+          placeholder={required ? "Required" : "Quality only"} disabled={disabled} aria-invalid={!valid}
           onChange={(e) => change(e.target.value)} />
       </Label>
       {max >= min ? (
         <small role={valid ? undefined : "alert"}>
-          Leave blank to stop at the quality target. Enter {min} to {max} points
+          {!required && "Leave blank to stop at the quality target. "}Enter {min} to {max} points
           to keep searching there for better releases. Minimum gain per upgrade is {limits?.upgrade_delta || 1} points.
         </small>
       ) : <small role="alert">Clear this target or add points under Release scoring.</small>}

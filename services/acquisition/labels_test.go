@@ -333,3 +333,22 @@ func TestGroupedReleaseConditions(t *testing.T) {
 		}
 	}
 }
+
+func TestScorePreviewLabels(t *testing.T) {
+	limits := contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 8, ScoreWeb: 50, ScoreMinimum: 30}
+	for _, tc := range []struct {
+		suffix, quality, source, rejection string
+		points                             int
+	}{
+		{"1080p.HDTV", "1080p", "HDTV", "score", 0},
+		{"1080p.WEB-DL", "1080p", "WEBDL", "", 50},
+		{"1080p.WEB-DL.HDTV", "1080p", "ambiguous", "", 50},
+		{"720p.WEB-DL", "720p", "WEBDL", "resolution", 50},
+		{"1080p.WEB-DL.720p", "", "WEBDL", "resolution", 50},
+	} {
+		result, err := testFormat(contract.FormatSample{Limits: limits, Suffix: tc.suffix})
+		if err != nil || result.Source != tc.source || result.Resolution != tc.quality || result.Score != tc.points || result.Rejection != tc.rejection {
+			t.Errorf("%s: %+v %v", tc.suffix, result, err)
+		}
+	}
+}

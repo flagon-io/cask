@@ -1,4 +1,5 @@
 "use client";
+import { useScoreBaselines } from "./score-baseline";
 import { InstalledSource, sourceOptions } from "./installed-source";
 import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
 import { useEffect, useState } from "react";
@@ -58,13 +59,15 @@ function VersionsDialog({
   const [action, setAction] = useState<"switch" | "trash" | "restore" | "purge" | "recover">("switch");
   const selected = info?.backups.find(v => v.id === choice);
   const [score, setScore] = useState("");
+  const baselines = useScoreBaselines(() => setConsent(false));
   const oneTime = !!monitor.import_only && !!info?.adoption;
   const imports = useImportUpgrades(oneTime, monitor.media.kind === "series");
   const limits = oneTime ? imports.limits : monitor.rule;
   const ordered = !!info?.adoption && !!limits?.quality_tiers?.length;
   const origin = ordered && info && limits ? sourceOptions(info.active, limits).find(v => v.origin === choice)?.origin : undefined;
+  const baseline = info?.adoption && !ordered && choice === "score" ? baselines.baseline(info.active, limits, Number(score)) : undefined;
   const validScore = imports.ready && validUpgradeScore(limits, Number(score)) &&
-    (!info?.adoption || (ordered ? !!origin :
+    (!info?.adoption || (ordered ? !!origin : choice === "score" ? !!baseline :
       info.active.quality !== "2160p" && ["1080p", "2160p", "2160p_via_1080p"].includes(choice)));
   const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
@@ -108,6 +111,7 @@ function VersionsDialog({
           import_rule: imports.rule,
           upgrade_score: Number(score) || undefined,
           target: ordered ? "source_order" : choice as Schema["VersionAction"]["target"],
+          baseline,
           installed_source: origin,
           version_id: info.active.id,
           replacement_stem: info.active.replacement_stem,
@@ -139,7 +143,7 @@ function VersionsDialog({
   const available =
     info &&
     (info.adoption
-      ? oneTime || ordered || info.active.quality !== "2160p"
+      ? oneTime || ordered || !!limits
       : info.can_stage || info.backups.some((v) => v.verified || v.can_purge));
   return (
     <Review
@@ -179,7 +183,7 @@ function VersionsDialog({
                 </p>
                 {ordered && limits ? <InstalledSource file={info.active} limits={limits} name={monitor.media.title}
                   value={choice} busy={busy} change={v => { select(v ?? ""); setConsent(false); }} />
-                  : info.active.quality === "2160p" ? <p>Choose a preferred source order to upgrade a 2160p video.</p> : <SelectField
+                  : <SelectField
                   aria-label="Upgrade to"
                   value={choice}
                   disabled={busy}
@@ -188,11 +192,12 @@ function VersionsDialog({
                     setConsent(false);
                   }}
                 >
-                  <SelectItem value="">Choose a resolution</SelectItem>
+                  <SelectItem value="">Choose an upgrade</SelectItem>
                   {info.active.quality === "720p" && (
                     <SelectItem value="1080p">1080p</SelectItem>
                   )}
-                  <SelectItem value="2160p">2160p</SelectItem>
+                  {info.active.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                  <SelectItem value="score">Better score at {info.active.quality}</SelectItem>
                     {info.active.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
@@ -201,7 +206,8 @@ function VersionsDialog({
                   setConsent(false);
                   if (orderChanged) select("");
                 }} />}
-                <UpgradeScore limits={limits} value={score} disabled={busy}
+                {!ordered && choice === "score" && baselines.fields(info.active, limits, Number(score), busy)}
+                <UpgradeScore required={!ordered && choice === "score"} limits={limits} value={score} disabled={busy}
                   change={(value) => { setConsent(false); setScore(value); }} />
               </>
             ) : (

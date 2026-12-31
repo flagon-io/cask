@@ -1257,7 +1257,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Start monitoring reviewed library movies and episodes for higher resolutions */
+        /** Start upgrades or recovery for reviewed library movies and episodes */
         put: operations["enable-library-upgrades"];
         post?: never;
         delete?: never;
@@ -1376,7 +1376,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Authorize strictly higher resolutions for up to twelve verified local videos */
+        /** Authorize resolution, source or score upgrades for up to twelve verified local videos */
         put: operations["enable-local-upgrades"];
         post?: never;
         delete?: never;
@@ -4236,8 +4236,12 @@ export interface components {
             normalized: string;
             /** @enum {string} */
             rejection?: "format" | "resolution" | "quality_source" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
+            /** @description Single resolution found in the sample release labels. */
+            resolution?: string;
             /** Format: int64 */
             score: number;
+            /** @description Recognized source, or ambiguous for conflicting release labels. */
+            source?: string;
         };
         FormatRule: {
             /** @description Require every phrase instead of any phrase */
@@ -4628,6 +4632,8 @@ export interface components {
             year: string;
         };
         LibraryUpgradeChoice: {
+            /** @description Required only for score upgrades at the verified resolution. */
+            baseline?: components["schemas"]["ScoreBaseline"];
             /** Format: int64 */
             episode?: number;
             /**
@@ -4647,17 +4653,17 @@ export interface components {
             /** Format: int64 */
             season?: number;
             /**
-             * @description Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
+             * @description Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order" | "recover";
+            target: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order" | "recover";
             /** Format: int64 */
             tmdb_id: number;
             /** @description Required for episodes. Select an exact local video from the title's playback list. */
             track_id?: string;
             /**
              * Format: int64
-             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             * @description Keep searching until the cutoff and this score are reached. A positive target is required with score.
              */
             upgrade_score?: number;
             version_id: string;
@@ -6968,6 +6974,15 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        ScoreBaseline: {
+            /**
+             * Format: int64
+             * @description Score previewed with the selected rule. Recalculated before adoption.
+             */
+            score: number;
+            /** @description Administrator-confirmed labels of the current release, including its measured resolution. */
+            suffix: string;
+        };
         ScoreContribution: {
             label: string;
             /** Format: int64 */
@@ -7791,6 +7806,8 @@ export interface components {
             tag_revision?: number;
         };
         UpgradeChoice: {
+            /** @description Required only for score upgrades at the verified resolution. */
+            baseline?: components["schemas"]["ScoreBaseline"];
             /** Format: uuid */
             id: string;
             /**
@@ -7808,13 +7825,13 @@ export interface components {
              */
             tag_revision?: number;
             /**
-             * @description Choose a higher resolution or a preferred group using a confirmed installed source.
+             * @description Choose a higher resolution, a preferred source group or a better score at the current resolution.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
+            target: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
             /**
              * Format: int64
-             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             * @description Keep searching until the cutoff and this score are reached. A positive target is required with score.
              */
             upgrade_score?: number;
             /** @description Verified file ID from the upgrade review. */
@@ -7848,6 +7865,8 @@ export interface components {
             readonly $schema?: string;
             /** @enum {string} */
             action: "adopt" | "switch" | "stage" | "trash" | "restore" | "purge" | "recover" | "retention";
+            /** @description Required only for score upgrades at the verified resolution. */
+            baseline?: components["schemas"]["ScoreBaseline"];
             /** @description Required only for permanent removal of a previously trashed backup. */
             confirm_removal?: boolean;
             /** @description Authorize permanent removal of the oldest eligible backup after future upgrades. */
@@ -7872,13 +7891,13 @@ export interface components {
             /** @description For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem. */
             replacement_stem?: string;
             /**
-             * @description Choose a higher resolution or a preferred group using a confirmed installed source.
+             * @description Choose a higher resolution, a preferred source group or a better score at the current resolution.
              * @enum {string}
              */
-            target?: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
+            target?: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
             /**
              * Format: int64
-             * @description After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.
+             * @description Keep searching until the cutoff and this score are reached. A positive target is required with score.
              */
             upgrade_score?: number;
             version_id: string;

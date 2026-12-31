@@ -44,6 +44,16 @@ Use a TMDB-tagged folder or first use **Match local titles** for an existing mov
 
 Keep the match and the original directories in place. Cask checks the movie identity saved at review or the series directory attached to the match. Even if the last episode is gone, Cask can verify the series against its saved folder. A missing directory, a changed match or a competing manager blocks automatic recovery. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
 
+### Upgrade by score at the current resolution
+
+Choose **Better score at 1080p** (or the measured resolution) in **Library > Upgrade videos** or **Wanted > Upgrade file**. The same choice is available under **Bulk actions > Upgrade files**. Use a profile without a source order. This mode always keeps the verified resolution, including 2160p.
+
+1. Under **Release scoring**, assign points for the improvements you want. For example, give WEB 20 points and Atmos 10, and set **Minimum upgrade gain** to 10.
+2. Enter **Current release labels** from the original release, including the resolution, for example `1080p.HDTV`. Choose **Check current score**. Check the result for each video. Changing the labels or scoring rules requires a new check.
+3. Set a positive **Target score** above the minimum release score and at least the minimum gain above the current score. With these weights and a target of 30, a 0-point HDTV file can upgrade to WEB, then to WEB with Atmos. Review and confirm replacement. The original stays protected from automatic backup removal.
+
+Use this only when you know the release labels. Cask verifies the resolution and checks any recognized filename source. It cannot prove every label from the video. A new release must pass the profile filters, even if the original would fail them. Cask recalculates the score before saving and keeps the score with the original for rollback. The entered labels are not saved.
+
 ### Upgrade by source
 
 For example, you can replace a 1080p HDTV recording with a 1080p WEB release while keeping the recording as a protected backup.
@@ -55,7 +65,7 @@ For example, you can replace a 1080p HDTV recording with a 1080p WEB release whi
 
 ### One-time imports and packs
 
-**Upgrade a one-time Deluge import.** In **Wanted**, choose **Upgrade file** or **Bulk actions > Upgrade files**. Choose a higher resolution or use the source order above. Select an indexer and compatible writable client under **Search settings for one-time imports**. Review release filters before confirming. In a mixed batch, these settings apply only to the one-time imports. Other monitors keep their own source, client and release settings.
+**Upgrade a one-time Deluge import.** In **Wanted**, choose **Upgrade file** or **Bulk actions > Upgrade files**. Choose a higher resolution, improve the score at the current resolution or use the source order above. Select an indexer and compatible writable client under **Search settings for one-time imports**. Review release filters before confirming. In a mixed batch, these settings apply only to the one-time imports. Other monitors keep their own source, client and release settings.
 
 A read-only Deluge queue cannot receive new downloads. You can choose a different writable client for upgrades without granting the original queue write access. For recovery while searching, **Restore file** requires the same verified original client connection and download. If you change clients, keep the original torrent available for manual recovery. After a successful upgrade, the previous version is protected in **Versions**.
 
@@ -79,7 +89,7 @@ Select a higher target resolution and explicitly grant Cask control of that file
 
 ## Upgrade several files and manage backups
 
-**Keep searching for a better release.** With positive points configured under **Release scoring**, you can set a **Target score** when starting upgrades. In Library the score applies to all selected movies. In Wanted each file can have its own target. Leave it blank to stop at the selected resolution or group cutoff. For example, with 20 points for **Proper / repack** and a target of 20, Cask can import a regular 2160p release first and then upgrade to a 2160p repack. The score comes from release labels. It does not measure the picture or sound. Cask requires the configured minimum gain for a same-resolution upgrade and never replaces your original or an intermediate resolution for points alone. A target that no release can satisfy keeps the monitor searching.
+**Keep searching for a better release.** With positive points configured under **Release scoring**, you can set a **Target score** when starting upgrades. In Library the score applies to all selected movies. In Wanted each file can have its own target. Leave it blank to stop at the selected resolution or group cutoff. For example, with 20 points for **Proper / repack** and a target of 20, Cask can import a regular 2160p release first and then upgrade to a 2160p repack. The score comes from release labels. It does not measure the picture or sound. Cask requires the configured minimum gain for a same-resolution upgrade and only replaces an existing original for points alone when you explicitly select **Better score** and review its labels. A target that no release can satisfy keeps the monitor searching.
 
 Before you grant control, expand the track counts to see embedded audio and subtitles, reported languages, codecs, channels and default, forced and commentary markers. Cask blocks a replacement with no recognized audio track other than commentary if the original contained audio. This checks stream metadata only. It cannot confirm the actual dialogue, preserve every language, or guarantee subtitle coverage.
 

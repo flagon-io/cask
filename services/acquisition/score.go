@@ -225,6 +225,13 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	}
 	rule := &contract.MovieRule{QualityLimits: in.Limits}
 	result.Normalized = suffix
+	if found := resolutions.FindAllString(suffix, 2); len(found) == 1 {
+		result.Resolution = found[0]
+	}
+	result.Source = releaseSource(suffix)
+	if result.Source == "" && releaseSources.MatchString(suffix) {
+		result.Source = "ambiguous"
+	}
 	result.Matched = []string{}
 	for _, f := range rule.Formats {
 		if branch := matchingBranch(suffix, f); branch >= 0 {

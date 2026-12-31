@@ -269,6 +269,15 @@ RUN --network=none ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=3840x2160:
     -t 12 -threads 2 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -b:v 3500k -g 12 -c:a libopus /tmp/uhd.webm && \
     timeout 420s node transmission.mjs --deluge --household-quality && touch /tmp/deluge-household-quality.ok
 
+FROM deluge AS deluge-score-fixture
+RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm
+
+FROM deluge-score-fixture AS deluge-library-score-upgrade
+RUN --network=none timeout 330s node transmission.mjs --deluge --library-upgrade --score-upgrade && touch /tmp/deluge-library-score-upgrade.ok
+
+FROM deluge-score-fixture AS deluge-import-score-upgrades
+RUN --network=none timeout 420s node transmission.mjs --deluge --series --existing-deluge --upgrade-import --score-upgrade && touch /tmp/deluge-import-score-upgrades.ok
+
 FROM deluge AS deluge-library-source-upgrade
 RUN --network=none ffmpeg -nostdin -v error -i /tmp/movie.webm -c copy -metadata title=HDTV /tmp/fallback.webm && \
     timeout 330s node transmission.mjs --deluge --library-upgrade --source-upgrade && touch /tmp/deluge-library-source-upgrade.ok
@@ -482,6 +491,8 @@ COPY --from=deluge-import-a-checks / /
 COPY --from=deluge-import-b-checks / /
 
 FROM scratch AS deluge-upgrade-a-checks
+COPY --from=deluge-library-score-upgrade /tmp/deluge-library-score-upgrade.ok /
+COPY --from=deluge-import-score-upgrades /tmp/deluge-import-score-upgrades.ok /
 COPY --from=deluge-library-source-upgrade /tmp/deluge-library-source-upgrade.ok /
 COPY --from=deluge-household-quality /tmp/deluge-household-quality.ok /
 COPY --from=deluge-movie-source-upgrade /tmp/deluge-movie-source-upgrade.ok /

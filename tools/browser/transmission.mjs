@@ -13,10 +13,11 @@ import {choose} from "./select.mjs";
 
 const irc=process.argv.includes("--irc")?await (await import("./irc-fixture.mjs")).ircFixture():null;
 const sourceUpgrade=process.argv.includes("--source-upgrade");
+const scoreUpgrade=process.argv.includes("--score-upgrade");
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const qualityRequest=process.argv.includes("--household-quality");
-const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
+const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?scoreUpgrade?"Fixture.Automatic.Movie.2024.1080p.HDTV":"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const solidSeason=process.argv.includes("--solid-season");
 const archive=solidSeason||process.argv.includes("--archive");
 const lockedZIP=process.argv.includes("--zip-password");
@@ -1611,7 +1612,7 @@ const libraryUpgrade=process.argv.includes("--library-upgrade");
 const libraryName="Fixture Automatic Movie (2024) {tmdb-1003}";
 const libraryDir="/data/media/movies/"+libraryName;
 const libraryFile=libraryDir+"/"+libraryName+".webm";
-const taggedMovie=libraryDir+"/"+libraryName+(sourceUpgrade?" [HDTV-1080p]":" [WEBDL-720p]")+"[VP9]-Archive.webm";
+const taggedMovie=libraryDir+"/"+libraryName+(sourceUpgrade||scoreUpgrade?" [HDTV-1080p]":" [WEBDL-720p]")+"[VP9]-Archive.webm";
 
 async function checkReporting(app,member){
   const base="http://127.0.0.1:8080";
@@ -2307,7 +2308,7 @@ async function checkExistingDeluge(app,member){
 }
 
 async function upgradeImportedVideos(app,member,monitor,files){
-  const movieName=title.replace("720p","1080p");
+  const movieName=title.replace("720p","1080p").replace("HDTV","WEB");
   const better={title:movieName,query:movie.query,tmdb:movie.tmdb,...torrent(movieName+".webm",[{bytes:video}])};
   adoptionListings.push(better);
   const dialog=owner.getByRole("dialog");
@@ -2321,10 +2322,15 @@ async function upgradeImportedVideos(app,member,monitor,files){
       await choose(owner.getByRole("combobox",{name:"Bulk action"}),"adopt");
       await button(owner,"Select page").click();
       await button(owner,"Review (2)").click();
-      await button(dialog,"720p to 1080p").click();
+      if(scoreUpgrade){
+        const targets=dialog.getByRole("combobox",{name:/Upgrade Fixture Discovery Series .* to/});
+        await targets.first().waitFor();
+        assert.equal(await targets.count(),2);
+        for(const target of await targets.all())await choose(target,"score");
+      }else await button(dialog,"720p to 1080p").click();
     }else{
       await button(row,"Upgrade file").click();
-      await choose(dialog.getByRole("combobox",{name:"Upgrade to"}),"1080p");
+      await choose(dialog.getByRole("combobox",{name:"Upgrade to"}),scoreUpgrade?"score":"1080p");
     }
     const consent=dialog.getByLabel(/Let Cask .*replace/);
     const start=button(dialog,bulk?"Start upgrades (2)":"Start upgrades");
@@ -2335,6 +2341,14 @@ async function upgradeImportedVideos(app,member,monitor,files){
     await choose(dialog.getByRole("combobox",{name:"Upgrade client"}),{label:"Local Deluge"});
     await dialog.getByText("Release filters and profiles").click();
     await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
+    if(scoreUpgrade){
+      await dialog.locator("summary").filter({hasText:"Release scoring"}).click();
+      await dialog.getByLabel("WEB",{exact:true}).fill("20");
+      for(const input of await dialog.getByLabel("Current release labels",{exact:true}).all())await input.fill("1080p.HDTV");
+      for(const check of await button(dialog,"Check current score").all())await check.click();
+      await dialog.getByText(/Current score 0 points/).nth(bulk?1:0).waitFor();
+      for(const input of await dialog.getByLabel("Target score",{exact:true}).all())await input.fill("20");
+    }
     const bySource=process.argv.includes("--review-import-source");
     if(bySource){
       await consent.check();
@@ -2353,6 +2367,10 @@ async function upgradeImportedVideos(app,member,monitor,files){
     assert.equal(res.status(),200);
     const data=res.request().postDataJSON();
     assert.notEqual(data.import_rule.source_binding,data.import_rule.client_binding);
+    if(scoreUpgrade)for(const item of bulk?data.targets:[data]){
+      assert.equal(item.target,"score");
+      assert.deepEqual(item.baseline,{suffix:"1080p.HDTV",score:0});
+    }
     if(bySource)for(const item of bulk?data.targets:[data]){
       assert.equal(item.target,"source_order");
       assert.equal(item.installed_source,"WEBDL");
@@ -2374,10 +2392,10 @@ async function upgradeImportedVideos(app,member,monitor,files){
   await owner.reload();
   for(const label of ["S02E01","Fixture Automatic Movie"]){
     await button(monitor(label),"Versions").click();
-    await dialog.getByRole("radio",{name:/Protected from automatic cleanup.*720p/}).waitFor();
+    await dialog.getByRole("radio",{name:scoreUpgrade?/Protected from automatic cleanup.*1080p.*0 pts/:/Protected from automatic cleanup.*720p/}).waitFor();
     await button(dialog,"Close").click();
   }
-  // S02E02 is still waiting for a higher resolution. Recover the original
+  // S02E02 is still waiting for an upgrade. Recover the original
   // from the pack without restarting the transfer or abandoning the search.
   const pending=monitor("S02E02");
   await button(pending,"Search now").waitFor();
@@ -2631,7 +2649,7 @@ async function checkLibraryUpgrade(app,member){
   const dialog=owner.getByRole("dialog",{name:"Upgrade library videos"});
   await button(dialog,"Select movie page (1)").click();
   await button(dialog,"Inspect selected (1)").click();
-  await dialog.getByText(sourceUpgrade?/1080p/:/720p/).first().waitFor();
+  await dialog.getByText(sourceUpgrade||scoreUpgrade?/1080p/:/720p/).first().waitFor();
   assert.equal((await transfers()).length,0);
   await dialog.getByText(taggedMovie.split("/").pop(),{exact:true}).waitFor();
   await dialog.getByText(libraryName,{exact:true}).waitFor();
@@ -2641,14 +2659,28 @@ async function checkLibraryUpgrade(app,member){
     await chooseUpgradeOrder(dialog);
     await choose(dialog.getByRole("combobox",{name:"Current source for Fixture Automatic Movie"}),"HDTV");
   }else{
-    await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),"2160p_via_1080p");
+    await choose(dialog.getByRole("combobox",{name:"Upgrade target for Fixture Automatic Movie"}),scoreUpgrade?"score":"2160p_via_1080p");
     await dialog.getByText("Release filters and profiles").click();
   }
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.locator("summary").filter({hasText:"Release scoring"}).click();
-  await dialog.getByLabel("Proper / repack",{exact:true}).fill("20");
+  await dialog.getByLabel(scoreUpgrade?"WEB":"Proper / repack",{exact:true}).fill("20");
+  if(scoreUpgrade){
+    const labels=dialog.getByLabel("Current release labels",{exact:true});
+    await labels.fill("1080p.WEB-DL");
+    await button(dialog,"Check current score").click();
+    await dialog.getByText(/Enter the measured resolution/).waitFor();
+    await labels.fill("1080p.HDTV");
+    await button(dialog,"Check current score").click();
+    await dialog.getByText(/Current score 0 points/).waitFor();
+    await dialog.getByLabel("WEB",{exact:true}).fill("30");
+    assert.equal(await dialog.getByText(/Current score 0 points/).count(),0);
+    await dialog.getByLabel("WEB",{exact:true}).fill("21");
+    await button(dialog,"Check current score").click();
+    await dialog.getByText(/Current score 0 points/).waitFor();
+  }
   const cutoff=dialog.getByLabel("Target score",{exact:true});
-  await cutoff.fill("21");
+  await cutoff.fill(scoreUpgrade?"22":"21");
   const start=button(dialog,"Start upgrades (1)");
   await dialog.getByLabel(/Allow Cask to download upgrades/).check();
   assert.ok(await start.isDisabled());
@@ -2686,6 +2718,23 @@ async function checkLibraryUpgrade(app,member){
   console.log("PASS: the original external SRT still serves timed cues to a member after the upgrade changed the video name and Cask restarted");
   await button(monitor,"Versions").click();
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
+  if(scoreUpgrade){
+    assert.equal(data.targets[0].target,"score");
+    await versions.getByText(/Current.*1080p.*21 pts/).waitFor();
+    await versions.getByRole("radio",{name:/Protected from automatic cleanup.*1080p.*0 pts/}).check();
+    await versions.getByRole("checkbox",{name:/Switch to this version/}).check();
+    await button(versions,"Switch version").click();
+    await button(monitor,"Resume").waitFor({timeout:35000});
+    await restart(app);
+    await owner.reload();
+    await verifyOriginal(libraryFile);
+    assert.equal((await stat(backup,{bigint:true})).ino,source.ino);
+    assert.equal((await transfers())[0].status,6);
+    assert.equal(movie.fetches,1);
+    assert.ok(await readBack(movie)>0);
+    console.log("PASS: upgraded an existing 1080p original by score and restored it after restart while Deluge kept seeding");
+    return;
+  }
   if(sourceUpgrade){
     assert.equal(data.targets[0].installed_source,"HDTV");
     await versions.getByText(/Current.*1080p .*group 2/).waitFor();

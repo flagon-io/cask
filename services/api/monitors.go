@@ -174,7 +174,7 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	op := func(id, method, path, summary string) huma.Operation {
 		limit := int64(8192)
 		switch id {
-		case "monitor-selected-movies", "request-collection", "stage-manager-wanted":
+		case "enable-library-upgrades", "enable-local-upgrades", "change-monitor-version", "monitor-selected-movies", "request-collection", "stage-manager-wanted":
 			limit = 128 << 10
 		case "stage-sonarr-episodes", "add-monitors", "edit-monitor-rule", "preview-monitor":
 			limit = 65536
@@ -278,13 +278,13 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("review-library-upgrades", "POST", "monitors/library-upgrades/review", "Check matched library movies and episodes for upgrade monitoring"), func(ctx context.Context, i *LibraryUpgradeReviewInput) (*connectionOutput[contract.LibraryUpgradeReport], error) {
 		return discoveryCall[contract.LibraryUpgradeReport](ctx, cfg, verifier, client, monitors.JoinPath("library-upgrades", "review"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("enable-library-upgrades", "PUT", "monitors/library-upgrades", "Start monitoring reviewed library movies and episodes for higher resolutions"), func(ctx context.Context, i *LibraryUpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("enable-library-upgrades", "PUT", "monitors/library-upgrades", "Start upgrades or recovery for reviewed library movies and episodes"), func(ctx context.Context, i *LibraryUpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("library-upgrades"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("review-local-upgrades", "POST", "monitors/upgrades/review", "Inspect local videos and manager conflicts before authorizing upgrades"), func(ctx context.Context, i *UpgradeReviewInput) (*connectionOutput[contract.UpgradeReport], error) {
 		return discoveryCall[contract.UpgradeReport](ctx, cfg, verifier, client, monitors.JoinPath("upgrades", "review"), "POST", i.Authorization, i.Body, true)
 	})
-	huma.Register(hapi, op("enable-local-upgrades", "PUT", "monitors/upgrades", "Authorize strictly higher resolutions for up to twelve verified local videos"), func(ctx context.Context, i *UpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("enable-local-upgrades", "PUT", "monitors/upgrades", "Authorize resolution, source or score upgrades for up to twelve verified local videos"), func(ctx context.Context, i *UpgradeBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("upgrades"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("batch-monitors", "POST", "monitors/batch", "Apply one action to up to 100 reviewed monitors in a single state change"), func(ctx context.Context, i *MonitorBatchInput) (*connectionOutput[contract.MonitorResult], error) {
