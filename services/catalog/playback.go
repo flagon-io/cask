@@ -75,7 +75,7 @@ func compareTracks(a, b contract.PlaybackTrack) int {
 		}
 		return 0
 	}
-	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode), cmp.Compare(a.MoviePart, b.MoviePart), cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.ID, b.ID))
 }
 
 func (s *Service) playlist(files map[string]*localVideo, subject, key string) (contract.PlaybackList, error) {

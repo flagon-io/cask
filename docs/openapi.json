@@ -2336,7 +2336,7 @@
           },
           "track": {
             "$ref": "#/components/schemas/PlaybackTrack",
-            "description": "Resume from progress, or start the next episode when progress is absent."
+            "description": "Resume from progress, or start the next episode or movie part when progress is absent."
           }
         },
         "required": [
@@ -5591,6 +5591,15 @@
               "array",
               "null"
             ]
+          },
+          "movie_part_issue": {
+            "description": "Check movie part labels, gaps or duplicates before playing the set.",
+            "type": "boolean"
+          },
+          "movie_parts": {
+            "description": "Number of parts in a contiguous local movie set.",
+            "format": "int64",
+            "type": "integer"
           },
           "other_sources": {
             "description": "Additional matching source IDs in the grouped library view. File counts belong to the primary source only.",
@@ -9409,6 +9418,20 @@
             "type": "integer"
           },
           "id": {
+            "type": "string"
+          },
+          "movie_part": {
+            "description": "Number on a split movie file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "movie_parts": {
+            "description": "Number of files in a contiguous, unambiguous movie set.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "next_part_id": {
+            "description": "Next local video in the same verified movie set.",
             "type": "string"
           },
           "progress": {
@@ -14270,7 +14293,8 @@
               "empty",
               "unlabelled",
               "ambiguous",
-              "overlap"
+              "overlap",
+              "parts"
             ],
             "type": "string"
           },

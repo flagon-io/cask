@@ -6,11 +6,19 @@
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
-**Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next available consecutive episode. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
+**Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next consecutive episode or movie part. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
 
 Owners and configured admins can play local files. For a member, include their account ID in both `CASK_CATALOG_VIEWERS` and `CASK_PLAYBACK_VIEWERS` (comma-separated) and recreate the container. This grants access to all indexed local videos. Keep playback access empty if members should only see metadata.
 
 See [storage and recovery](storage.md) for the SQLite databases, backup steps, Unraid appdata and future PostgreSQL options.
+
+## Play a movie split across files
+
+Keep the files together in one movie folder. Give each file the same name up to the part number, for example `Film (2024) - Disc 1 of 2.webm` and `Film (2024) - Disc 2 of 2.webm`. Use one label throughout the set, such as `CD1`, `Disc 1`, `Disk 1`, `Pt 1` or `Part 1`. For loose files directly under `movies/`, include a year in parentheses or a `{tmdb-42}` tag before the label so Cask can distinguish parts from sequels.
+
+Cask orders parts numerically starting at 1. Include the total on each file to catch a missing final disc. With a complete sequence of 2 to 99 supported files, you can choose a part, cancel the countdown between parts or resume from **Continue watching**. Cask saves each viewer's position separately for each file. Use subtitles timed for each part. Whole-movie subtitle searches are disabled for these files.
+
+If numbering conflicts, files repeat or a container is unsupported, you can select individual playable files. Check **Library > File history > Needs review** for numbering problems. Changing a file in a manually matched set requires reviewing the match again. Automatic replacement and upgrades of a split movie are unavailable.
 
 ## Open a title in your player
 

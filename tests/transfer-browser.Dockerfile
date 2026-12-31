@@ -19,6 +19,10 @@ FROM browser AS restricted
 COPY tools/browser/restricted.mjs ./
 RUN --network=none timeout 120s node restricted.mjs && touch /tmp/restricted.ok
 
+FROM browser AS movie-parts
+COPY tools/browser/movie-parts.mjs ./
+RUN --network=none timeout 150s node movie-parts.mjs && touch /tmp/movie-parts.ok
+
 FROM browser AS collections-local
 COPY tools/browser/collections.mjs ./
 RUN --network=none timeout 120s node collections.mjs && touch /tmp/collections-local.ok
@@ -539,6 +543,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 FROM scratch AS browser-checks
 COPY --from=restricted /tmp/restricted.ok /
 COPY --from=collections-local /tmp/collections-local.ok /
+COPY --from=movie-parts /tmp/movie-parts.ok /
 COPY --from=scroll /tmp/scroll.ok /
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /

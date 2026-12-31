@@ -38,6 +38,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		season, number int
 	}
 	watched := map[episode]bool{}
+	finishedFiles := map[string]bool{}
 	paused := map[string]*contract.PlaybackProgress{}
 	for rows.Next() {
 		var id string
@@ -55,6 +56,7 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		}
 		t := v.track
 		if p.Completed {
+			finishedFiles[id] = true
 			for n := t.Episode; n <= max(t.Episode, t.EpisodeEnd); n++ {
 				watched[episode{v.titleID, t.Season, n}] = true
 			}
@@ -105,12 +107,20 @@ func (s *Service) continueWatching(ctx context.Context, data snapshot, subject s
 		}
 		t := last.track
 		if t.Progress.Completed {
-			n, ok := following[id]
-			if !ok || !((n.Season == t.Season && n.Episode == max(t.Episode, t.EpisodeEnd)+1) || (t.Season > 0 && n.Season == t.Season+1 && n.Episode == 1)) || watched[episode{id, n.Season, n.Episode}] {
-				continue
+			if t.MoviePart > 0 {
+				next := data.files[t.NextPartID]
+				if next == nil || next.titleID != id || next.track.MoviePart != t.MoviePart+1 || finishedFiles[t.NextPartID] {
+					continue
+				}
+				t = next.track
+			} else {
+				n, ok := following[id]
+				if !ok || !((n.Season == t.Season && n.Episode == max(t.Episode, t.EpisodeEnd)+1) || (t.Season > 0 && n.Season == t.Season+1 && n.Episode == 1)) || watched[episode{id, n.Season, n.Episode}] {
+					continue
+				}
+				t = n
 			}
-			t = n
-			// Rewatching the previous episode must not hide a saved position
+			// Rewatching the previous file must not hide a saved position
 			// on the next file. Attach it only to this viewer's copy.
 			t.Progress = paused[t.ID]
 		}

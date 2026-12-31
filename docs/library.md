@@ -32,7 +32,7 @@ Watch mode also scans every 15 minutes to catch missed events. Some network moun
 
 - **Changes** lists the latest 10,000 additions, changes, disappearances and returns. A file move can produce two entries. Cask compares paths, sizes, modification times and, on Linux, filesystem and inode numbers. Changes to episode overlap warnings also appear here.
 - **Missing** lists up to 250,000 paths absent from the latest successful scan. Check the mount before replacing anything. For Cask imports, use the recovery controls in Wanted or Requests.
-- **Needs review** flags empty videos, TV files without a show folder or clear episode label, and overlapping numbers in the same show folder and season. For example, a combined S01E01-E03 and a separate S01E02 both appear here.
+- **Needs review** flags empty videos, missing or duplicate [movie parts](playback.md#play-a-movie-split-across-files), TV files without a show folder or clear episode label, and overlapping numbers in the same show folder and season. For example, a combined S01E01-E03 and a separate S01E02 both appear here.
 - **All files** searches the current inventory by relative path. A listed file may still need matching or conversion before playback.
 
 Scans follow the same video extensions, folder exclusions and directory limits as the local library. A failed scan keeps the last complete inventory. If a previously scanned top-level media directory disappears, restore the mount or directory before scanning again. An accessible but empty directory may look like missing files. Manual scans have a short request timeout. For a large library, schedule a scan to allow up to three minutes. File history never edits, deletes or automatically reacquires a video.

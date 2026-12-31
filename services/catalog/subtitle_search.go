@@ -21,7 +21,8 @@ import (
 
 func searchable(v *localVideo) bool {
 	t := v.track
-	return strings.HasPrefix(v.providerID, "movie-") || strings.HasPrefix(v.providerID, "series-") && t.Episode > 0 && (t.EpisodeEnd == 0 || t.EpisodeEnd == t.Episode)
+	// A whole-film subtitle has no verified timing for an individual disc.
+	return strings.HasPrefix(v.providerID, "movie-") && t.MoviePart == 0 || strings.HasPrefix(v.providerID, "series-") && t.Episode > 0 && (t.EpisodeEnd == 0 || t.EpisodeEnd == t.Episode)
 }
 
 func canSearchSubtitles(r *http.Request, v *localVideo) bool {

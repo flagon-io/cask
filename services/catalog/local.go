@@ -54,6 +54,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 	posters := map[string]string{}
 	folders := map[string]string{}
 	fingerprints := map[string][]string{}
+	sequences := map[string]movieSequence{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
 	remaining := 250000
 	var scan func(string, string, string, int) error
@@ -147,6 +148,29 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 						season, episode, end, exact = span.Season, span.First, span.Last, true
 					}
 				}
+				var part moviePart
+				if kind == "movie" {
+					part = parseMoviePart(name, group)
+					if part.number > 0 {
+						info, err := entry.Info()
+						if err != nil {
+							return err
+						}
+						if !info.Mode().IsRegular() {
+							continue
+						}
+						part.path, part.info = path, info
+						label := group
+						if label == "" {
+							label = part.stem
+						}
+						id := contract.LibraryItemID(kind, folderRoot(folder), label)
+						sequences[id] = append(sequences[id], part)
+						if index != nil {
+							continue
+						}
+					}
+				}
 				if index != nil {
 					info, e := entry.Info()
 					if e != nil {
@@ -185,6 +209,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				label := group
 				if label == "" {
 					label = strings.TrimSuffix(name, filepath.Ext(name))
+					if part.number > 0 {
+						label = part.stem
+					}
 				}
 				parts := localName.FindStringSubmatch(strings.TrimSpace(label))
 				if len(parts) != 4 || len(parts[1]) > 500 {
@@ -262,9 +289,26 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 		}
 	}
 	err := scan(".", "", "", 0)
+	if index != nil && err == nil {
+		for _, parts := range sequences {
+			ok := parts.ordered()
+			for _, part := range parts {
+				issue := ""
+				if part.info.Size() == 0 {
+					issue = "empty"
+				} else if !ok {
+					issue = "parts"
+				}
+				if err := index.add(ctx, part.path, "movie", issue, part.info, "", 0, 0); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	for i := range items {
 		item := &items[i]
 		item.LocalPoster = posters[folders[item.ID]]
+		sequences[item.ID].playback(item, files)
 		stamps := fingerprints[item.ID]
 		if item.TMDBID > 0 && len(stamps) == *item.FileCount {
 			// The tag belongs to the title. A new episode or file upgrade
@@ -274,12 +318,14 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			item.MetadataToken = matchDigest(item.MatchAnchor, strings.Join(stamps, ""))
 			continue
 		}
-		if len(stamps) != *item.FileCount || item.Kind == "movie" && *item.FileCount != 1 && len(item.EditionKeys) != *item.FileCount {
+		if len(stamps) != *item.FileCount || item.MoviePartIssue || item.Kind == "movie" && *item.FileCount != 1 && item.MovieParts != *item.FileCount && len(item.EditionKeys) != *item.FileCount {
 			continue
 		}
 		slices.Sort(stamps)
 		item.MatchAnchor = stamps[0]
-		if item.Kind == "movie" && *item.FileCount > 1 {
+		if item.MovieParts > 0 {
+			item.MatchAnchor = matchDigest("movie-parts", item.ID, strings.Join(stamps, ""))
+		} else if item.Kind == "movie" && *item.FileCount > 1 {
 			keys := make([]string, 0, len(item.EditionKeys))
 			for _, key := range item.EditionKeys {
 				keys = append(keys, key)

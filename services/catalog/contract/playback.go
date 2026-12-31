@@ -3,6 +3,9 @@ package contract
 // File identifiers refer to a specific local file generation. Filesystem
 // paths, media server credentials and other viewers' activity stay private.
 type PlaybackTrack struct {
+	MoviePart  int               `json:"movie_part,omitempty" doc:"Number on a split movie file."`
+	MovieParts int               `json:"movie_parts,omitempty" doc:"Number of files in a contiguous, unambiguous movie set."`
+	NextPartID string            `json:"next_part_id,omitempty" doc:"Next local video in the same verified movie set."`
 	Edition    string            `json:"edition,omitempty" doc:"Recognized movie edition from the local filename."`
 	ID         string            `json:"id"`
 	Season     int               `json:"season,omitempty"`
