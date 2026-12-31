@@ -29,7 +29,7 @@ type localVideo struct {
 	embedded                  map[string]int // immutable after successful probe
 }
 
-func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode, end int) {
+func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode, end int, edition string) {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".mp4", ".m4v", ".webm", ".mkv", ".mov":
@@ -39,7 +39,7 @@ func indexVideo(files map[string]*localVideo, item contract.Item, path string, i
 	id := contract.PlaybackFileID(path, info.Size(), info.ModTime().UnixNano())
 	v := &localVideo{path: path, info: info, titleID: strings.TrimPrefix(item.ID, localID+":"), track: contract.PlaybackTrack{ID: id, Season: season, Episode: episode, EpisodeEnd: end, Container: ext[1:], Bytes: info.Size()}}
 	if item.Kind == "movie" {
-		v.track.Edition = medianame.EditionLabel(medianame.LibraryEdition(path))
+		v.track.Edition = medianame.EditionLabel(edition)
 	}
 	if item.TMDBID > 0 {
 		v.providerID = fmt.Sprintf("%s-%d", item.Kind, item.TMDBID)

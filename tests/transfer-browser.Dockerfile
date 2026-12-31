@@ -644,6 +644,20 @@ COPY --from=season /tmp/season.ok /
 COPY --from=skipped /tmp/skipped.ok /
 COPY --from=replacement /tmp/replacement.ok /
 
+# Exercise the movie and television lifecycles separately using the same
+# isolated scenarios as the split CI jobs.
+FROM scratch AS movie-coverage
+COPY --from=movie-follow /tmp/movie-follow.ok /
+COPY --from=collections /tmp/collections.ok /
+COPY --from=linked-cuts /tmp/linked-cuts.ok /
+COPY --from=deluge-disc-conversion /tmp/deluge-disc-conversion.ok /
+
+FROM scratch AS tv-coverage
+COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
+COPY --from=nzb-multi /tmp/nzb-multi.ok /
+COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
+COPY --from=deluge-watch /tmp/deluge-watch.ok /
+
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
 COPY --from=browser-checks / /
