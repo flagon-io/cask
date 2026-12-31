@@ -3,19 +3,22 @@ package contract
 // LocalImportSource is always relative to the configured imports subfolder.
 // SourceKey binds a reviewed file without accepting a caller-supplied path.
 type LocalImportSource struct {
-	LastStatus string `json:"last_status,omitempty" enum:"queued,importing,imported,failed"`
-	SourceKey  string `json:"source_key" pattern:"^[a-f0-9]{64}$"`
-	Name       string `json:"name"`
-	Size       int64  `json:"size"`
-	Season     int    `json:"season"`
-	Episode    int    `json:"episode"`
-	EpisodeEnd int    `json:"episode_end,omitempty" minimum:"2" maximum:"9999" doc:"Inclusive final episode of a combined file, only when explicitly labelled."`
+	Problem    string   `json:"problem,omitempty" doc:"Why this video cannot be selected until the folder is corrected and rescanned."`
+	Parts      []string `json:"parts,omitempty" maxItems:"12" doc:"Ordered names of the files in a complete split movie."`
+	LastStatus string   `json:"last_status,omitempty" enum:"queued,importing,imported,failed"`
+	SourceKey  string   `json:"source_key" pattern:"^[a-f0-9]{64}$"`
+	Name       string   `json:"name"`
+	Size       int64    `json:"size"`
+	Season     int      `json:"season"`
+	Episode    int      `json:"episode"`
+	EpisodeEnd int      `json:"episode_end,omitempty" minimum:"2" maximum:"9999" doc:"Inclusive final episode of a combined file, only when explicitly labelled."`
 }
 type LocalImportFiles struct {
 	Shared bool                `json:"shared"`
 	Files  []LocalImportSource `json:"files" nullable:"false"`
 }
 type LocalImportChoice struct {
+	PartCount    int    `json:"part_count,omitempty" minimum:"2" maximum:"12" doc:"Confirm all discs in a numbered movie set."`
 	MovieEdition string `json:"movie_edition,omitempty" enum:"theatrical,extended,directors_cut,final_cut,unrated"`
 	SourceKey    string `json:"source_key" pattern:"^[a-f0-9]{64}$"`
 	Kind         string `json:"kind" enum:"movie,series"`
@@ -46,12 +49,18 @@ type LocalImportWrite struct {
 	ReviewKey string `json:"review_key" pattern:"^[a-f0-9]{64}$"`
 	Confirm   bool   `json:"confirm"`
 }
+type LocalImportDisc struct {
+	Name        string `json:"name"`
+	Destination string `json:"destination"`
+	Size        int64  `json:"size"`
+}
 type LocalImportPreview struct {
-	Name         string `json:"name"`
-	Destination  string `json:"destination"`
-	EpisodeTitle string `json:"episode_title,omitempty"`
-	Quality      string `json:"quality"`
-	Size         int64  `json:"size"`
+	Parts        []LocalImportDisc `json:"parts,omitempty" maxItems:"12"`
+	Name         string            `json:"name"`
+	Destination  string            `json:"destination"`
+	EpisodeTitle string            `json:"episode_title,omitempty"`
+	Quality      string            `json:"quality"`
+	Size         int64             `json:"size"`
 }
 type LocalImportReview struct {
 	ReviewKey string               `json:"review_key"`

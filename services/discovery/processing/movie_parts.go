@@ -15,6 +15,9 @@ import (
 	"github.com/flagon-io/cask/pkg/ident"
 )
 
+// DiscSuffix keeps reviewed, staged and restored filenames identical.
+func DiscSuffix(number, total int) string { return fmt.Sprintf(" - Disc %d of %d", number, total) }
+
 // ImportMovieParts creates a new movie directory in one no-replace rename.
 // Keep the staging directory hidden from Catalog. Never merge a set into an
 // existing title or remove unrecognized files if staging is interrupted.
@@ -102,7 +105,7 @@ func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, p
 		seen[inode] = true
 		var output Receipt
 		m.Receipt, m.ReviewedSource, m.Path, m.Size = &output, &part, part.Path, part.Size
-		suffix := fmt.Sprintf(" - Disc %d of %d", i+1, len(parts))
+		suffix := DiscSuffix(i+1, len(parts))
 		if err := importVideo(ctx, downloads, library, m, filepath.Join(top, temp), suffix); err != nil {
 			return err
 		}
@@ -255,7 +258,7 @@ func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Mo
 	}
 	for i, src := range parts {
 		ext := strings.ToLower(filepath.Ext(src.Path))
-		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, fmt.Sprintf("%s - Disc %d of %d%s", name, i+1, len(parts), ext)) {
+		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, name+DiscSuffix(i+1, len(parts))+ext) {
 			return set, ErrChanged
 		}
 	}
@@ -279,7 +282,7 @@ func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Mo
 	if !m.Shared {
 		m.copyModified = &missing.Modified
 	}
-	if err := importVideo(ctx, downloads, library, m, dir, fmt.Sprintf(" - Disc %d of %d", number, len(parts))); err != nil {
+	if err := importVideo(ctx, downloads, library, m, dir, DiscSuffix(number, len(parts))); err != nil {
 		return set, err
 	}
 	set.Files = slices.Clone(set.Files)

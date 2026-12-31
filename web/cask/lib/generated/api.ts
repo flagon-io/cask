@@ -4846,11 +4846,22 @@ export interface components {
             kind: "movie" | "series";
             /** @enum {string} */
             movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
+            /**
+             * Format: int64
+             * @description Confirm all discs in a numbered movie set.
+             */
+            part_count?: number;
             /** Format: int64 */
             season: number;
             source_key: string;
             /** Format: int64 */
             tmdb_id: number;
+        };
+        LocalImportDisc: {
+            destination: string;
+            name: string;
+            /** Format: int64 */
+            size: number;
         };
         LocalImportFiles: {
             /**
@@ -4869,6 +4880,7 @@ export interface components {
             id: string;
             message: string;
             name: string;
+            parts?: components["schemas"]["LocalImportDisc"][] | null;
             quality: string;
             /** Format: int64 */
             size: number;
@@ -4908,6 +4920,7 @@ export interface components {
             destination: string;
             episode_title?: string;
             name: string;
+            parts?: components["schemas"]["LocalImportDisc"][] | null;
             quality: string;
             /** Format: int64 */
             size: number;
@@ -4943,6 +4956,10 @@ export interface components {
             /** @enum {string} */
             last_status?: "queued" | "importing" | "imported" | "failed";
             name: string;
+            /** @description Ordered names of the files in a complete split movie. */
+            parts?: string[] | null;
+            /** @description Why this video cannot be selected until the folder is corrected and rescanned. */
+            problem?: string;
             /** Format: int64 */
             season: number;
             /** Format: int64 */

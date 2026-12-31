@@ -27,6 +27,17 @@ export function LocalImports() {
   </>;
 }
 
+function Destination({item}: {item:S["LocalImportPreview"]}) {
+  if (!item.parts?.length) return <small>{item.destination}</small>;
+  return <>
+    <strong>{item.parts.length} discs in one movie folder</strong>
+    {item.parts.map((part,i)=><div key={part.name}>
+      <small>Disc {i+1} / {videoSize(part.size)} / {part.name}</small>
+      <div>{part.destination}</div>
+    </div>)}
+  </>;
+}
+
 function JobList() {
   const [jobs, setJobs] = useState<S["LocalImportJob"][]>();
   const [error, setError] = useState(false);
@@ -55,7 +66,7 @@ function JobList() {
     {!jobs && !error && <p role="status">Loading jobs...</p>}
     {jobs?.length === 0 && <p>No local imports yet.</p>}
     <ul>{jobs?.map(j => <li key={j.id}>
-      <div><strong>{j.name}</strong><small>{j.destination}</small>
+      <div><strong>{j.name}</strong><Destination item={j}/>
         <small>{new Date(j.updated_at).toLocaleString()}</small>
         {j.message && <p role="alert">{j.message} Scan and review again to retry.</p>}
       </div><span data-state={j.status === "imported" ? "complete" : j.status}>{j.status}</span>
@@ -137,8 +148,8 @@ function ImportPanel({close}: {close: () => void}) {
 
   const remaining = (files ?? []).filter(f => !picks.some(p => p.file === f));
   const handled = remaining.filter(f => f.last_status && f.last_status !== "failed");
-  const filtered = remaining.filter(f => (showImported || !handled.includes(f) || marked.includes(f)) && f.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const selectable = filtered.filter(f => f.last_status !== "queued" && f.last_status !== "importing");
+  const filtered = remaining.filter(f => (showImported || !handled.includes(f) || marked.includes(f)) && [f.name,...(f.parts ?? [])].some(name=>name.toLowerCase().includes(query.trim().toLowerCase())));
+  const selectable = filtered.filter(f => !f.problem && f.last_status !== "queued" && f.last_status !== "importing");
   const slots = 24 - picks.length;
   return <Panel className="collection-browser" ref={dialog} aria-label="Import files" onClose={close}>
     <header><div><small>LOCAL MOVIES AND TV</small><h2>Import files</h2></div>
@@ -152,27 +163,28 @@ function ImportPanel({close}: {close: () => void}) {
       <p>Cask will {review.shared ? "hardlink" : "copy"} each file. Originals stay in place. This does not enable automatic searches.</p>
       <ol>{review.items.map((item,i) => <li key={item.name}><div>
         <strong>{i+1}. {item.name}</strong><small>{item.quality} / {videoSize(item.size)} {item.episode_title}</small>
-        <div>{item.destination}</div>
+        <Destination item={item}/>
       </div></li>)}</ol>
       <label className="monitor-check"><input type="checkbox" checked={confirmed} disabled={busy}
         onChange={e=>setConfirmed(e.target.checked)} />I verified the titles, episodes and destinations.</label>
       <footer><Button variant="secondary" disabled={busy} onClick={() => {setReview(undefined); setError("");}}>Edit matches</Button>
         <Button disabled={busy || !confirmed} onClick={() => void submit("queue")}>Queue imports ({picks.length})</Button></footer>
     </> : finding ? <>
-      <p>Match {marked.length} selected {marked.length === 1 ? "file" : "files"} to one title. For multiple movies, match one file at a time.</p>
-      <ul>{marked.map(f => <li key={f.source_key}>{f.name}</li>)}</ul>
+      <p>Match the selection to one title. For multiple movies, match one movie at a time.</p>
+      <ul>{marked.map(f => <li key={f.source_key}>{f.name}{f.parts && " ("+f.parts.length+" discs)"}</li>)}</ul>
       <Button variant="ghost" onClick={() => {setFinding(false); setError("");}}>Back to files</Button>
       <TitlePicker local series={marked.length > 1 || !!marked[0]?.episode} select={({label,title}) => {
+        if (marked.some(f=>f.parts?.length) && (title.kind !== "movie" || title.movie_edition)) return setError("Match a split movie to one movie without an edition.");
         if (title.kind === "movie" && (marked.length !== 1 || marked[0].episode)) return setError("Choose one movie file without an episode label.");
         setPicks([...picks, ...marked.map(file => ({file, label:title.movie_edition ? label + " / " + editions[title.movie_edition as keyof typeof editions] : label, choice:{
-          source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode, episode_end:file.episode_end,
+          source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode, episode_end:file.episode_end, part_count:file.parts?.length,
         }}))]);
         setNotes(Object.fromEntries(Object.entries(notes).filter(([key])=>!marked.some(f=>f.source_key===key))));
         setMarked([]); setFinding(false); setError(""); setQuery("");
         dialog.current?.scrollTo(0,0);
       }}/>
     </> : <>
-      <p>Place finished videos in <strong>imports</strong> under completed downloads. Select up to 24 files and match them to movies or series. Scanning stays local. Auto-match sends titles or IDs parsed from selected filenames and folders to TMDB.</p>
+      <p>Place finished videos in <strong>imports</strong> under completed downloads. Select up to 24 videos or complete movie sets. Scanning stays local. Auto-match sends titles or IDs parsed from selected filenames and folders to TMDB.</p>
       <Button variant="secondary" onClick={() => void submit("scan")} disabled={busy}>{files ? "Rescan and clear matches" : "Scan folder"}</Button>
       {picks.length > 0 && <>
         <div className="collection-search"><strong>{picks.length} matched</strong>
@@ -180,6 +192,7 @@ function ImportPanel({close}: {close: () => void}) {
             onClick={() => void submit("preview")}>Review destinations</Button></div>
         <ol>{picks.map(({file, label, choice},i)=><li key={file.source_key}>
           <div><strong>{i+1}. {file.name}</strong><small>{label}</small>
+            {file.parts && <small>{file.parts.length} discs in one movie folder</small>}
             {choice.episode_end ? <small>{episodeCode(choice)} in one file</small> : choice.kind === "series" && <div className="flex flex-wrap gap-2">
               {(["season","episode"] as const).map(k => <label key={k}>{k === "season" ? "Season" : "Episode"}
                 <Input type="number" className="w-24" min={k === "season" ? 0 : 1} max={k === "season" ? 999 : 9999}
@@ -201,7 +214,7 @@ function ImportPanel({close}: {close: () => void}) {
         <div className="actions">
           <Button variant="secondary" disabled={busy || !marked.length} onClick={()=>void submit("match")}>Auto-match selected ({marked.length})</Button>
         </div>
-        <p>Use a movie title and year or a series name and episode code such as S02E01 or S02E01-E03. Check suggested titles before importing.</p>
+        <p>Use a movie title and year or a series name and episode code such as S02E01 or S02E01-E03. Label each split movie disc with its total, such as Disc 1 of 2.</p>
         {Object.keys(notes).length > 0 && <p role="status">{Object.keys(notes).length} {Object.keys(notes).length === 1 ? "file needs" : "files need"} manual matching. Select one movie or episodes of the same series and choose Match selected.</p>}
         {handled.length > 0 && <label className="monitor-check"><input type="checkbox" checked={showImported}
           onChange={e=>setShowImported(e.target.checked)}/>Show queued and previously imported files ({handled.length})</label>}
@@ -214,7 +227,7 @@ function ImportPanel({close}: {close: () => void}) {
         <ul>{filtered.map(f=><li key={f.source_key}>
           <label className="monitor-check"><input type="checkbox" checked={marked.includes(f)} disabled={busy || !selectable.includes(f) || !marked.includes(f) && marked.length >= slots}
             onChange={e=>setMarked(e.target.checked ? [...marked,f] : marked.filter(v=>v!==f))}/>
-            <span>{f.name}<small>{videoSize(f.size)} {f.last_status && ' / '+f.last_status}</small>{notes[f.source_key] && <small>{notes[f.source_key]}</small>}</span></label>
+            <span>{f.name}{f.parts && <small>{f.parts.length} discs in one movie folder</small>}<small>{videoSize(f.size)} {f.last_status && ' / '+f.last_status}</small>{(f.problem || notes[f.source_key]) && <small>{f.problem || notes[f.source_key]}</small>}</span></label>
         </li>)}</ul>
       </>}
     </>}

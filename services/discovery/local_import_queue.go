@@ -3,8 +3,6 @@ package discovery
 import (
 	"context"
 	"errors"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +29,6 @@ func validLocalImports(items []localImport) bool {
 	ids := map[string]bool{}
 	for _, item := range items {
 		p, j := item.Plan, item.Job
-		name := filepath.ToSlash(p.Source.Path)
 		if !ident.ValidV7(j.ID) || ids[j.ID] || !validBinding.MatchString(item.Batch) ||
 			!validBinding.MatchString(p.Identity) || !validBinding.MatchString(p.Roots) ||
 			(!item.active() && j.Status != "imported" && j.Status != "failed") {
@@ -42,9 +39,8 @@ func validLocalImports(items []localImport) bool {
 			p.Media.SeasonNumber != p.Choice.Season || p.Media.EpisodeNumber != p.Choice.Episode || p.Media.EpisodeEnd != p.Choice.EpisodeEnd {
 			return false
 		}
-		if !filepath.IsLocal(p.Source.Path) || path.Clean(name) != name || !strings.HasPrefix(name, intakeDir+"/") ||
-			p.Source.Sample == "" || assignmentDigest(p.Source) != p.Choice.SourceKey ||
-			j.Name != strings.TrimPrefix(name, intakeDir+"/") || p.Source.Size <= 0 || p.Source.Size != j.Size ||
+		preview, err := p.preview(p.movie(strings.HasPrefix(p.Destination, "movies/")))
+		if !p.valid(p.Choice) || err != nil || preview.Name != j.Name || preview.Size != j.Size || !slices.Equal(preview.Parts, j.Parts) ||
 			!validQuality(p.Quality) || j.Quality != p.Quality || j.Destination != p.Destination {
 			return false
 		}
@@ -57,18 +53,20 @@ func validLocalImports(items []localImport) bool {
 }
 
 func (p localPlan) usesSource(src processing.Receipt) bool {
-	return p.Source.Path == src.Path || src.Inode != 0 && src.Device == p.Source.Device && src.Inode == p.Source.Inode
+	return slices.ContainsFunc(p.receipts(), func(part processing.Receipt) bool {
+		return part.Path == src.Path || src.Inode != 0 && src.Device == part.Device && src.Inode == part.Inode
+	})
 }
 
-func sameIntake(old localPlan, c contract.LocalImportChoice, src processing.Receipt) bool {
+func sameIntake(old localPlan, c contract.LocalImportChoice, src intakeSource) bool {
 	a := old.Choice
-	return old.usesSource(src) ||
+	return slices.ContainsFunc(src.receipts(), old.usesSource) ||
 		a.Kind == c.Kind && a.TMDBID == c.TMDBID && a.Season == c.Season &&
 			a.Episode <= max(c.Episode, c.EpisodeEnd) && c.Episode <= max(a.Episode, a.EpisodeEnd)
 }
 
-func (st state) acceptsLocalImport(m contract.Media, src processing.Receipt, except string) bool {
-	if !st.canAddDirectVideo(m, time.Now().UTC()) || st.transferSourceAssigned(src) {
+func (st state) acceptsLocalImport(m contract.Media, src intakeSource, except string) bool {
+	if !st.canAddDirectVideo(m, time.Now().UTC()) || slices.ContainsFunc(src.receipts(), st.transferSourceAssigned) {
 		return false
 	}
 	c := contract.LocalImportChoice{Kind: m.Kind, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd}
@@ -132,7 +130,7 @@ func (s *Service) queueLocalImports(ctx context.Context, in contract.LocalImport
 		next.LocalImports = slices.Delete(next.LocalImports, idx, idx+1)
 	}
 	for i, p := range plans {
-		if !next.acceptsLocalImport(p.Media, p.Source, "") {
+		if !next.acceptsLocalImport(p.Media, p.intakeSource, "") {
 			return none, failure(412, "Another job or request claimed this title or file.")
 		}
 		id, err := ident.NewV7()
@@ -204,9 +202,9 @@ func (s *Service) publishLocal(ctx context.Context, item localImport, reserve in
 	if p.Roots != s.intakeRoots() || !processing.RootsAvailable(s.roots.downloads, s.roots.library) {
 		return changed
 	}
-	movie := s.intakeMovie(p.Media, p)
-	dir, stem, err := movie.PreviewName()
-	if err != nil || path.Join(dir, stem+strings.ToLower(filepath.Ext(p.Source.Path))) != p.Destination {
+	movie := p.movie(s.roots.shared)
+	preview, err := p.preview(movie)
+	if err != nil || preview.Destination != p.Destination || !slices.Equal(preview.Parts, item.Job.Parts) {
 		return changed
 	}
 	movie.ReserveBytes = uint64(reserve) << 30
@@ -215,19 +213,23 @@ func (s *Service) publishLocal(ctx context.Context, item localImport, reserve in
 	movie.BeforePublish = func() bool {
 		check, cancel := context.WithTimeout(ctx, 25*time.Second)
 		defer cancel()
-		m, ep, err := s.intakeTarget(check, &intakeMetadata{}, p.Choice, p.Source)
+		m, ep, err := s.intakeTarget(check, &intakeMetadata{}, p.Choice, p.intakeSource)
 		if err != nil || ep.identity(p.Media) != p.Identity || ep.identity(m) != p.Identity ||
-			s.monitorAvailability(check, m, fulfillmentJob{}) != "no_match" || p.Source.DownloadHealth(s.roots.downloads) != "verified" {
+			s.monitorAvailability(check, m, fulfillmentJob{}) != "no_match" || !p.current(s.roots.downloads) {
 			return false
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return check.Err() == nil && s.state.Reserve.GiB == reserve && s.state.acceptsLocalImport(m, p.Source, item.Job.ID)
+		return check.Err() == nil && s.state.Reserve.GiB == reserve && s.state.acceptsLocalImport(m, p.intakeSource, item.Job.ID)
 	}
 	if !movie.BeforePublish() {
 		return changed
 	}
-	err = processing.Import(ctx, s.roots.downloads, s.roots.library, movie)
+	if len(p.Parts) > 0 {
+		err = processing.ImportMovieParts(ctx, s.roots.downloads, s.roots.library, movie, p.Parts)
+	} else {
+		err = processing.Import(ctx, s.roots.downloads, s.roots.library, movie)
+	}
 	switch {
 	case err == nil:
 		s.catalog.invalidateInventory(ctx)

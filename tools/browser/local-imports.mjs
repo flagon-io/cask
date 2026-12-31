@@ -14,8 +14,11 @@ try{
   await mkdir(intake+show,{recursive:true});
   const movie="Fixture.Second.Movie.2026.720p.webm";
   const combined="Fixture.Discovery.Series.S03E01E02.webm";
+  const set="Fixture.Discovery.Movie.2025";
+  const discs=[set+".Disc.1.of.2.webm",set+".Disc.2.of.2.webm"];
   const sources=[combined,"feature.webm","batch/S02E01.webm","batch/return.webm",movie,show+"/S02E03.webm"];
-  for(const name of [...sources,"batch/sample.webm"])await writeFile(intake+name,video,{flag:"wx"});
+  const missing="Unfinished.Movie.2021.CD1.of.2.webm";
+  for(const name of [...sources,...discs,missing,"batch/sample.webm"])await writeFile(intake+name,video,{flag:"wx"});
   await symlink(intake+"feature.webm",intake+"alias.webm");
   run("node",["arr-fixture.mjs"]);
   const app=await startCask(2);
@@ -36,17 +39,24 @@ try{
   ]);
   assert.equal(list.status(),200);
   const files=await list.json();
-  assert.deepEqual(files.files.map(f=>f.name).sort(),sources.sort());
+  assert.deepEqual(files.files.map(f=>f.name).sort(),[...sources,set,missing].sort());
+  const incomplete=dialog.getByRole("checkbox",{name:/Unfinished.*Missing disc 2 of 2/});
+  await incomplete.waitFor();
+  assert.ok(await incomplete.isDisabled());
+  assert.deepEqual(files.files.find(f=>f.name===set).parts,discs);
+  await dialog.getByText("2 discs in one movie folder",{exact:true}).waitFor();
   assert.ok(!JSON.stringify(files).includes("/data/"));
   await button(dialog,"Select visible").click();
   const [match]=await Promise.all([
     owner.waitForResponse(r=>r.url()===api+"/match"),
-    button(dialog,"Auto-match selected (6)").click()
+    button(dialog,"Auto-match selected (7)").click()
   ]);
   assert.equal(match.status(),200);
   assert.equal((await member.request.post(match.url(),{headers,data:match.request().postDataJSON()})).status(),403);
   const matches=(await match.json()).items;
-  assert.deepEqual(matches.flatMap(i=>i.choice?[i.choice.tmdb_id]:[]).sort(),[1001,2000,2000]);
+  assert.deepEqual(matches.flatMap(i=>i.choice?[i.choice.tmdb_id]:[]).sort(),[1000,1001,2000,2000]);
+  const movieSet=matches.find(i=>i.choice?.tmdb_id===1000).choice;
+  assert.equal(movieSet.part_count,2);
   const span=matches.find(i=>i.choice?.season===3).choice;
   assert.equal(span.episode,1);
   assert.equal(span.episode_end,2);
@@ -75,7 +85,15 @@ try{
   ]);
   assert.equal(response.status(),200);
   const preview=await response.json();
-  assert.equal(preview.items.length,6);
+  assert.equal(preview.items.length,7);
+  const parts=preview.items.find(i=>i.name===set).parts;
+  assert.deepEqual(parts.map(p=>p.name),discs);
+  for(const [i,part] of parts.entries()){
+    assert.ok(part.destination.endsWith(" - Disc "+(i+1)+" of 2.webm"));
+    await dialog.getByText(part.destination,{exact:true}).waitFor();
+  }
+  const unconfirmed={choices:[{...movieSet,part_count:undefined}]};
+  assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:unconfirmed})).status(),409);
   const double=preview.items.find(v=>v.name===combined);
   assert.ok(double.destination.endsWith("S03E01-E02.webm"));
   assert.equal(double.episode_title,"E01 Double feature / E02 Finale");
@@ -83,7 +101,7 @@ try{
   assert.equal((await owner.request.post(response.url(),{headers:await auth(owner),data:truncated})).status(),409);
   assert.ok(preview.shared);
   assert.equal((await member.request.post(response.url(),{headers,data:response.request().postDataJSON()})).status(),403);
-  const queue=button(dialog,"Queue imports (6)");
+  const queue=button(dialog,"Queue imports (7)");
   await queue.waitFor();
   assert.ok(await queue.isDisabled());
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -96,9 +114,9 @@ try{
   const data=saved.request().postDataJSON();
   assert.equal((await member.request.put(api,{headers,data})).status(),403);
   assert.equal((await owner.request.put(api,{headers:await auth(owner),data})).status(),200);
-  await dialog.getByText("imported",{exact:true}).nth(5).waitFor({timeout:55000});
-  assert.equal(await dialog.getByRole("listitem").count(),6);
-  for(const item of preview.items){
+  await dialog.getByText("imported",{exact:true}).nth(6).waitFor({timeout:55000});
+  assert.equal(await dialog.getByRole("listitem").count(),7);
+  for(const item of preview.items.flatMap(v=>v.parts??[v])){
     const dst=await stat("/data/media/"+item.destination,{bigint:true});
     const src=await stat(intake+item.name,{bigint:true});
     assert.equal(dst.dev,src.dev);
@@ -109,7 +127,7 @@ try{
   await owner.reload();
   await button(owner,"Import files").click();
   await button(dialog,"Recent jobs").click();
-  await dialog.getByText("imported",{exact:true}).nth(5).waitFor();
+  await dialog.getByText("imported",{exact:true}).nth(6).waitFor();
   await button(dialog,"Files").click();
   await button(dialog,"Scan folder").click();
   await dialog.getByLabel(/Show queued and previously imported files/).check();
@@ -120,6 +138,15 @@ try{
   await button(member,"Fixture Second Movie").waitFor();
   await button(member,"Fixture Automatic Movie").waitFor();
   assert.equal(await button(member,"Import files").count(),0);
+  await button(member,"Fixture Discovery Movie").click();
+  await button(member,"Watch in Cask").click();
+  const moviePlayer=member.getByRole("dialog",{name:/Playing Fixture Discovery Movie/});
+  await button(moviePlayer,"Next Part 2 of 2").click();
+  await moviePlayer.getByText("Part 2 of 2",{exact:true}).waitFor();
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+  console.log("PASS: split movie reviewed as one job, both hardlinks verified and the second disc played after restart");
+  await member.goto(base+"/#library");
+  await member.reload();
   await button(member,"Fixture Discovery Series").click();
   await button(member,"Watch in Cask").click();
   const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
