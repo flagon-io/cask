@@ -4838,9 +4838,17 @@
             ],
             "type": "string"
           },
+          "resolution": {
+            "description": "Single resolution found in the sample release labels.",
+            "type": "string"
+          },
           "score": {
             "format": "int64",
             "type": "integer"
+          },
+          "source": {
+            "description": "Recognized source, or ambiguous for conflicting release labels.",
+            "type": "string"
           }
         },
         "required": [
@@ -6011,6 +6019,10 @@
       "LibraryUpgradeChoice": {
         "additionalProperties": false,
         "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/ScoreBaseline",
+            "description": "Required only for score upgrades at the verified resolution."
+          },
           "episode": {
             "format": "int64",
             "maximum": 9999,
@@ -6055,11 +6067,12 @@
             "type": "integer"
           },
           "target": {
-            "description": "Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
+            "description": "Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
             "enum": [
               "1080p",
               "2160p",
               "2160p_via_1080p",
+              "score",
               "source_order",
               "recover"
             ],
@@ -6077,7 +6090,7 @@
             "type": "string"
           },
           "upgrade_score": {
-            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -11923,6 +11936,27 @@
         ],
         "type": "object"
       },
+      "ScoreBaseline": {
+        "additionalProperties": false,
+        "properties": {
+          "score": {
+            "description": "Score previewed with the selected rule. Recalculated before adoption.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "suffix": {
+            "description": "Administrator-confirmed labels of the current release, including its measured resolution.",
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "suffix",
+          "score"
+        ],
+        "type": "object"
+      },
       "ScoreContribution": {
         "additionalProperties": false,
         "properties": {
@@ -14297,6 +14331,10 @@
       "UpgradeChoice": {
         "additionalProperties": false,
         "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/ScoreBaseline",
+            "description": "Required only for score upgrades at the verified resolution."
+          },
           "id": {
             "format": "uuid",
             "type": "string"
@@ -14329,17 +14367,18 @@
             "type": "integer"
           },
           "target": {
-            "description": "Choose a higher resolution or a preferred group using a confirmed installed source.",
+            "description": "Choose a higher resolution, a preferred source group or a better score at the current resolution.",
             "enum": [
               "1080p",
               "2160p",
               "2160p_via_1080p",
+              "score",
               "source_order"
             ],
             "type": "string"
           },
           "upgrade_score": {
-            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -14435,6 +14474,10 @@
             ],
             "type": "string"
           },
+          "baseline": {
+            "$ref": "#/components/schemas/ScoreBaseline",
+            "description": "Required only for score upgrades at the verified resolution."
+          },
           "confirm_removal": {
             "description": "Required only for permanent removal of a previously trashed backup.",
             "type": "boolean"
@@ -14478,17 +14521,18 @@
             "type": "string"
           },
           "target": {
-            "description": "Choose a higher resolution or a preferred group using a confirmed installed source.",
+            "description": "Choose a higher resolution, a preferred source group or a better score at the current resolution.",
             "enum": [
               "1080p",
               "2160p",
               "2160p_via_1080p",
+              "score",
               "source_order"
             ],
             "type": "string"
           },
           "upgrade_score": {
-            "description": "After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone.",
+            "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
             "maximum": 10000,
             "minimum": 0,
@@ -28470,7 +28514,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Start monitoring reviewed library movies and episodes for higher resolutions",
+        "summary": "Start upgrades or recovery for reviewed library movies and episodes",
         "tags": [
           "Monitoring"
         ]
@@ -29471,7 +29515,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Authorize strictly higher resolutions for up to twelve verified local videos",
+        "summary": "Authorize resolution, source or score upgrades for up to twelve verified local videos",
         "tags": [
           "Monitoring"
         ]

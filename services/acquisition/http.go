@@ -83,7 +83,7 @@ func (s *Service) Handler(token string) http.Handler {
 		out, err := s.detectCategories(r.Context(), in)
 		respond(w, out, err)
 	})
-	register("POST /v1/format-test", func(w http.ResponseWriter, r *http.Request) {
+	scoreFormat := func(w http.ResponseWriter, r *http.Request) {
 		var in contract.FormatSample
 		if err := decode(w, r, &in); err != nil {
 			respond(w, nil, err)
@@ -91,7 +91,11 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		result, err := testFormat(in)
 		respond(w, result, err)
-	})
+	}
+	register("POST /v1/format-test", scoreFormat)
+	// Discovery recomputes the reviewed score before granting a monitor
+	// permission to replace an existing file at the same resolution.
+	mux.Handle("POST /v1/movie/score-baseline", auth.RequireService(token, http.HandlerFunc(scoreFormat)))
 	register("GET /v1/adapters", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Adapters(), nil) })
 	register("GET /v1/connections", func(w http.ResponseWriter, r *http.Request) { respond(w, s.Connections(), nil) })
 	register("GET /v1/connections/{id}", func(w http.ResponseWriter, r *http.Request) {

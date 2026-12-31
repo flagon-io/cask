@@ -66,18 +66,23 @@ type FileVersions struct {
 	Backups     []FileVersion `json:"backups" nullable:"false"`
 	Adoption    bool          `json:"adoption"`
 }
+type ScoreBaseline struct {
+	Suffix string `json:"suffix" minLength:"1" maxLength:"512" doc:"Administrator-confirmed labels of the current release, including its measured resolution."`
+	Score  int    `json:"score" doc:"Score previewed with the selected rule. Recalculated before adoption."`
+}
 type VersionAction struct {
+	Baseline         *ScoreBaseline         `json:"baseline,omitempty" doc:"Required only for score upgrades at the verified resolution."`
 	InstalledSource  string                 `json:"installed_source,omitempty" enum:"HDTV,WEBDL,WEBRip,Bluray,Remux" doc:"Confirm the original source when adopting with a source order."`
 	ImportRule       *acquisition.MovieRule `json:"import_rule,omitempty" doc:"Required only to start automatic upgrades on a one-time Deluge import. Use the reviewed resolution target or source order."`
 	ReplacementStem  string                 `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
-	UpgradeScore     int                    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
+	UpgradeScore     int                    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
 	KeepBackups      int                    `json:"keep_backups,omitempty" minimum:"0" maximum:"19" doc:"Retention only. Use active as the version ID. Zero disables automatic removal. Enabling requires explicit confirmation and a limit at least as high as the current backup count."`
 	ConfirmRotation  bool                   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
 	ConfirmRemoval   bool                   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
 	MaxSourcePercent int                    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
 	Action           string                 `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
 	VersionID        string                 `json:"version_id" minLength:"1" maxLength:"64"`
-	Target           string                 `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p,source_order" doc:"Choose a higher resolution or a preferred group using a confirmed installed source."`
+	Target           string                 `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
 }
 type VersionWrite struct {
 	VersionAction
@@ -96,12 +101,13 @@ type UpgradeReport struct {
 	Items []UpgradeCandidate `json:"items" nullable:"false"`
 }
 type UpgradeChoice struct {
-	InstalledSource string `json:"installed_source,omitempty" enum:"HDTV,WEBDL,WEBRip,Bluray,Remux" doc:"Confirm the original source when adopting with a source order."`
-	ReplacementStem string `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
-	UpgradeScore    int    `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"After upgrading to the selected resolution, keep looking for higher-scoring releases until this score is reached. Zero stops at resolution alone."`
+	Baseline        *ScoreBaseline `json:"baseline,omitempty" doc:"Required only for score upgrades at the verified resolution."`
+	InstalledSource string         `json:"installed_source,omitempty" enum:"HDTV,WEBDL,WEBRip,Bluray,Remux" doc:"Confirm the original source when adopting with a source order."`
+	ReplacementStem string         `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
+	UpgradeScore    int            `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
 	MonitorTarget
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
-	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,source_order" doc:"Choose a higher resolution or a preferred group using a confirmed installed source."`
+	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
 }
 type UpgradeBatch struct {
 	ImportRule *acquisition.MovieRule `json:"import_rule,omitempty" doc:"Required if the selection includes one-time Deluge imports. Only those entries get this source, client and release policy."`

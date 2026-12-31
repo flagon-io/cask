@@ -250,6 +250,11 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 	if err != nil {
 		return none, err
 	}
+	for i, t := range in.Targets {
+		if err := s.reviewScore(ctx, "", &in.Rule, t.Target, t.Baseline, review.report.Items[i].File, &review.active[i]); err != nil {
+			return none, err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := s.state

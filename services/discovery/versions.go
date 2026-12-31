@@ -160,7 +160,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	if in.Action != "adopt" && in.InstalledSource != "" {
 		return none, failure(400, "Only confirm a source when adopting an existing file.")
 	}
-	if in.Action != "adopt" && in.UpgradeScore != 0 {
+	if in.Action != "adopt" && (in.UpgradeScore != 0 || in.Baseline != nil) {
 		return none, failure(400, "A score target is only available when starting upgrades.")
 	}
 	if in.KeepBackups < 0 || in.KeepBackups >= backupLimit || in.KeepBackups != 0 && in.Action != "retention" || in.ConfirmRotation != (in.KeepBackups > 0) {
@@ -183,6 +183,11 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	info, active, err := s.inspectVersions(ctx, id)
 	if err != nil {
 		return none, err
+	}
+	if in.Action == "adopt" {
+		if err := s.reviewScore(ctx, id, in.ImportRule, in.Target, in.Baseline, &info.Active, &active); err != nil {
+			return none, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -214,6 +219,9 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 	case info.Missing && in.Action != "restore":
 		return none, failure(409, "The video is missing. Review recovery options in Versions.")
 	case in.Action == "adopt" && info.Adoption && in.VersionID == info.Active.ID:
+		if active.ReviewedScore && (ctx.Err() != nil || !active.File.Matches(s.roots.library)) {
+			return none, failure(412, "The video changed. Review the current labels again.")
+		}
 		if info.Active.ReplacementStem != in.ReplacementStem {
 			return none, failure(412, "Review and confirm the replacement filename.")
 		}
@@ -496,7 +504,15 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	}
 	rule := *j.Rule
 	intermediate := target == "2160p_via_1080p"
-	if target == "source_order" {
+	if target == "score" {
+		if !active.ReviewedScore || len(rule.QualityTiers) > 0 || active.Tier != 0 || score <= 0 || score-active.Score < max(1, rule.UpgradeDelta) {
+			return failure(409, "Set a positive target at least the minimum upgrade gain above the reviewed score.")
+		}
+		if j.Published != nil && (j.ReleaseKey != "" || j.SelectedScore != 0) && j.SelectedScore > active.Score {
+			return failure(409, "The reviewed score is below the original import score. Check the release labels.")
+		}
+		rule.Quality, rule.Fallback, rule.LastChoice = active.Quality, "", ""
+	} else if target == "source_order" {
 		if j.SelectedTier != 0 && j.SelectedTier != active.Tier {
 			return failure(409, "The selected source does not match the recorded import group.")
 		}
@@ -552,7 +568,9 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 	j.Installed = &active
 	j.Published = &pub
 	message := "Watching for a verified " + target + " upgrade"
-	if target == "source_order" {
+	if target == "score" {
+		message = fmt.Sprintf("Watching for %s upgrades from %d to %d points", active.Quality, active.Score, score)
+	} else if target == "source_order" {
 		message = "Watching for upgrades to " + upgradeGroup(&rule)
 	}
 	if intermediate {

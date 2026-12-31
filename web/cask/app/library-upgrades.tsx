@@ -1,4 +1,5 @@
 "use client";
+import { useScoreBaselines } from "./score-baseline";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpCircle, X } from "lucide-react";
@@ -180,6 +181,7 @@ function UpgradePanel({ close }: { close: () => void }) {
   const [limits, setLimits] = useState(() => defaultLimits());
   const [score, setScore] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const scores = useScoreBaselines(() => setConfirmed(false));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [added, setAdded] = useState(0);
@@ -306,6 +308,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         movie_edition,
         season: row.season, episode: row.episode, episode_end: row.episode_end, track_id: row.track_id,
         target,
+        baseline: target === "score" ? scores.baseline(file, limits, Number(score)) : undefined,
         installed_source: bySource ? origin : undefined,
         upgrade_score: target === "recover" ? undefined : Number(score) || undefined,
         version_id: file.id,
@@ -320,7 +323,7 @@ function UpgradePanel({ close }: { close: () => void }) {
   );
   const ready =
     confirmed &&
-    choices.length > 0 &&
+    choices.length > 0 && choices.every(c => c.target !== "score" || c.baseline) &&
     clients.some((c) => c.binding === client) &&
     (!upgrading || validUpgradeScore(limits, Number(score))) &&
     validLimits(limits);
@@ -520,7 +523,7 @@ function UpgradePanel({ close }: { close: () => void }) {
             </label>
             {bySource ? <>
               <p>Set the source order under Release filters and profiles. Confirm the current source of each file you want to upgrade. Cask verifies resolution from the video. Source labels come from filenames or your review.</p>
-            </> : <p>Choose a higher resolution for each video you want Cask to manage. Skipped files stay unchanged.</p>}
+            </> : <p>Choose a higher resolution, a better score at the current resolution or recovery for each video. Skipped files stay unchanged.</p>}
             {remaining > 0 && <p>{remaining} more selected for later review.</p>}
             {!bySource && review.length > 1 && <div className="match-tabs">
               <SelectField aria-label="Set targets for this batch" value="" disabled={busy}
@@ -588,6 +591,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                         <SelectItem value="1080p">1080p</SelectItem>
                       )}
                       {row.file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                      <SelectItem value="score">Better score at {row.file.quality}</SelectItem>
                       <SelectItem value="recover">Recover if missing ({row.file.quality})</SelectItem>
                     {row.file.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
@@ -595,6 +599,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                     </SelectField>
                   ))
                 )}
+                {row.file && !row.problem && !bySource && targets[videoKey(row)] === "score" &&
+                  scores.fields(row.file, limits, Number(score), busy)}
               </div>
             ))}
             {(bySource || choices.length > 0) && (
@@ -661,7 +667,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                     usenet={current?.protocol === "usenet"}
                   />
                 </details>
-                {upgrading && <UpgradeScore limits={limits} value={score} disabled={busy}
+                {upgrading && <UpgradeScore required={choices.some(c => c.target === "score")} limits={limits} value={score} disabled={busy}
                   change={(value) => { setConfirmed(false); setScore(value); }} />}
                 {!validLimits(limits) && <p>Check your release filters.</p>}
               </fieldset>
