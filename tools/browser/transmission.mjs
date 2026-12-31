@@ -2041,6 +2041,15 @@ async function watchApprovedQueue(app,member,season){
   console.log("PASS: the saved watch picked up a later season pack after restart. Stopping it preserved all episodes, seeding and member playback");
 }
 
+// Discovery allows 30s to scan and 40s to revalidate a selected batch.
+// Allow five seconds for browser authentication and request handling.
+function waitForDelugeScan(method){
+  return owner.waitForResponse(
+    r=>r.url().endsWith("/api/v1/monitors/deluge-imports/scan")&&r.request().method()===method,
+    {timeout:method==="POST"?35000:45000},
+  );
+}
+
 async function checkRequestedDelugeImports(app,member){
   const settings=member.getByRole("dialog",{name:"Import TMDB list"});
   const privateList=member.getByRole("region",{name:"Your TMDB Watchlist"});
@@ -2097,9 +2106,8 @@ async function checkRequestedDelugeImports(app,member){
   await season(owner).getByText("approved",{exact:true}).waitFor();
   assert.equal(await button(member,"Find in Deluge").count(),0);
   if(process.argv.includes("--watch-queue"))return watchApprovedQueue(app,member,season);
-  const endpoint="/api/v1/monitors/deluge-imports/scan";
   const [response]=await Promise.all([
-    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST"),
+    waitForDelugeScan("POST"),
     button(owner,"Find in Deluge").click(),
   ]);
   assert.equal(response.status(),200);
@@ -2159,7 +2167,7 @@ async function checkRequestedDelugeImports(app,member){
   }
   await dialog.getByLabel(/I verified these matches/).check();
   const [saved]=await Promise.all([
-    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT"),
+    waitForDelugeScan("PUT"),
     button(dialog,combinedRequest?"Queue imports (2)":"Queue imports (3)").click(),
   ]);
   assert.equal(saved.status(),200);
@@ -2180,9 +2188,10 @@ async function checkRequestedDelugeImports(app,member){
   }
   await owner.reload();
   const [remaining]=await Promise.all([
-    owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST"),
+    waitForDelugeScan("POST"),
     button(owner,"Find in Deluge").click(),
   ]);
+  assert.equal(remaining.status(),200);
   const available=(await remaining.json()).options;
   assert.equal(available.length,1+extraFiles.length);
   const third=available.find(v=>v.title.includes("S02E03"));
@@ -2259,9 +2268,8 @@ async function checkExistingDeluge(app,member){
   await owner.reload();
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
   if(process.argv.includes("--scan-deluge")){
-    const endpoint="/api/v1/monitors/deluge-imports/scan";
     const [review]=await Promise.all([
-      owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST",{timeout:35000}),
+      waitForDelugeScan("POST"),
       button(owner,"Find in Deluge").click(),
     ]);
     assert.equal(review.status(),200);
@@ -2286,7 +2294,7 @@ async function checkExistingDeluge(app,member){
     choices[2].revision++;
     assert.equal((await owner.request.put(review.url(),{headers:admin,data})).status(),412);
     const [saved]=await Promise.all([
-      owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT",{timeout:45000}),
+      waitForDelugeScan("PUT"),
       queue.click(),
     ]);
     assert.equal(saved.status(),200);
