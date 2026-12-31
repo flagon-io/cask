@@ -19,6 +19,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
   const [open, setOpen] = useState(false);
   const [queues, setQueues] = useState<S["MovieEndpoint"][]>();
   const [matchDates, setMatchDates] = useState(false);
+  const [matchLooseTitles, setMatchLooseTitles] = useState(false);
   const [matchTitles, setMatchTitles] = useState(false);
   const [binding, setBinding] = useState("");
   const [error, setError] = useState("");
@@ -51,7 +52,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
     try {
       const api = await authenticatedApiClient();
       const { data, error } = await api.PUT("/api/v1/monitors/deluge-imports/follow", {
-        body: { action, match_dates: action === "start" && matchDates || undefined, match_titles: action === "start" && matchTitles || undefined, request_id: item.id, revision: follow?.revision ?? 0, binding: action === "start" ? binding : undefined },
+        body: { action, match_loose_titles: action === "start" && matchLooseTitles || undefined, match_dates: action === "start" && matchDates || undefined, match_titles: action === "start" && matchTitles || undefined, request_id: item.id, revision: follow?.revision ?? 0, binding: action === "start" ? binding : undefined },
       });
       if (!data) return setError(error?.detail ?? "Could not change the watch.");
       setOpen(false);
@@ -61,7 +62,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
   }
 
   return <>
-    <Button variant="secondary" onClick={() => { setMatchDates(false); setMatchTitles(false); setBinding(""); setQueues(undefined); setError(""); setOpen(true); }}>
+    <Button variant="secondary" onClick={() => { setMatchDates(false); setMatchTitles(false); setMatchLooseTitles(false); setBinding(""); setQueues(undefined); setError(""); setOpen(true); }}>
       {follow?.binding ? "Manage Deluge watch" : "Watch Deluge"}
     </Button>
     {open && <Review title="Watch Deluge" busy={busy} error={error} close={() => setOpen(false)}
@@ -71,6 +72,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
       {follow?.binding ? <>
         <p>Watching {follow.client}. {follow.message || "Check pending."}</p>
         {follow.match_dates && <p>Matching episodes by air date.</p>}
+        {follow.match_loose_titles && <p>Matching episode titles unique across regular seasons.</p>}
         {follow.match_titles && <p>Matching unique episode titles in season folders.</p>}
         <p>Stopping leaves queued imports, files and torrents in place.</p>
         <Button variant="secondary" disabled={busy} onClick={() => void save("check")}>Check queue now</Button>
@@ -84,6 +86,11 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
             Match episode titles in season folders
           </label>
           <p>Also accept a filename like Departure.mkv when its folder identifies the series and season and only one episode has that title.</p>
+          <label className="monitor-check">
+            <input type="checkbox" checked={matchLooseTitles} onChange={e => setMatchLooseTitles(e.target.checked)} />
+            Match episode titles without season folders
+          </label>
+          <p>For Show (2020)/Departure.mkv or Show.2020.Departure.mkv, check that only one regular episode has that title. Supports up to 12 seasons.</p>
           <label className="monitor-check">
             <input type="checkbox" checked={matchDates} onChange={e => setMatchDates(e.target.checked)} />
             Match episodes by air date

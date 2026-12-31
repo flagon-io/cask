@@ -134,7 +134,7 @@ func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string)
 	}
 	_, title := delugeNamedSeason(r.Media, file, relative)
 	_, dated := delugeAirDate(r.Media, file, relative)
-	if src == nil || src.Sample == "" || src.Path != relative || title.Key == "" && !dated && !assignableFile(r.Media, file, relative) {
+	if src == nil || src.Sample == "" || src.Path != relative || title.Key == "" && !dated && looseDelugeName(r.Media, file, relative) == "" && !assignableFile(r.Media, file, relative) {
 		return "The assigned file or its labels changed. Review the transfer again."
 	}
 	return ""
@@ -164,6 +164,12 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 		if ep := delugeTitleIndex(season)[title.Key]; ep.Number > 0 && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep) {
 			return true
 		}
+	}
+	if label := looseDelugeName(m, file, relative); label != "" {
+		seasons := delugeSeasons{{m.TMDBID, m.SeasonNumber}: season}
+		found, err := s.looseDelugeEpisode(ctx, seasons, delugeScope{}, m, label)
+		ep := found.episode
+		return err == nil && found.season == m.SeasonNumber && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep)
 	}
 	if !assignableFile(m, file, relative) {
 		return false

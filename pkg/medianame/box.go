@@ -22,6 +22,11 @@ func BoxSeason(folder string) (int, bool) {
 	return n, true
 }
 
+// ValidEpisodeTitle checks a normalized episode name independently of season.
+func ValidEpisodeTitle(words string) bool {
+	return ValidDailyTitle(words) && !boxPlaceholder.MatchString(words)
+}
+
 // BoxTitleKey binds one exact normalized name to its season. Titles such as
 // "Return" can occur in multiple seasons. Never infer numbers from file order.
 func BoxTitleKey(season int, title string) string {
@@ -29,7 +34,7 @@ func BoxTitleKey(season int, title string) string {
 		return ""
 	}
 	words := Words(title)
-	if !ValidDailyTitle(words) || boxPlaceholder.MatchString(words) {
+	if !ValidEpisodeTitle(words) {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(strconv.Itoa(season) + "\x00" + words))

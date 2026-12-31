@@ -121,6 +121,7 @@ if(watchBatch)for(let n=4;n<=14;n++){
 if(nestedSeason){
   if(matchTitles)episodes[0].name="01 - Return.webm";
   for(const ep of episodes)ep.name="Season 02/"+ep.name;
+  if(matchTitles)episodes[2].name="Unselected.webm";
 }
 const selective=process.argv.includes("--selective");
 if(selective)episodes.push({name:"Fixture.Discovery.Series.S02E02.Alternate.webm",bytes:video});
@@ -1948,11 +1949,15 @@ async function watchApprovedQueue(app,member,season){
   const named=dialog.getByLabel("Match episode titles in season folders");
   assert.equal(await named.isChecked(),false);
   if(matchTitles)await named.check();
+  const loose=dialog.getByLabel("Match episode titles without season folders");
+  assert.equal(await loose.isChecked(),false);
+  if(matchTitles)await loose.check();
   const dated=dialog.getByLabel("Match episodes by air date");
   assert.equal(await dated.isChecked(),false);
   if(matchDates)await dated.check();
   const started=await save("Start watching");
   assert.equal(!!started.request().postDataJSON().match_titles,matchTitles);
+  assert.equal(!!started.request().postDataJSON().match_loose_titles,matchTitles);
   assert.equal(!!started.request().postDataJSON().match_dates,matchDates);
   const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
   const headers={Authorization:"Bearer "+token};
@@ -1982,6 +1987,7 @@ async function watchApprovedQueue(app,member,season){
   await button(season(owner),"Manage Deluge watch").click();
   if(matchDates)await dialog.getByText("Matching episodes by air date.").waitFor();
   if(matchTitles)await dialog.getByText("Matching unique episode titles in season folders.").waitFor();
+  if(matchTitles)await dialog.getByText("Matching episode titles unique across regular seasons.").waitFor();
   await save("Check queue now");
   const progress=episodes.length+" of "+episodes.length+" tracked episodes available";
   if(watchBatch){
@@ -2000,8 +2006,8 @@ async function watchApprovedQueue(app,member,season){
     await owner.goto("http://127.0.0.1:8080/#wanted");
     await owner.reload();
     // Remove just the library hardlinks. A stopped watch cannot rematch
-    // either video. Recovery must still use each original proof.
-    for(const code of ["S02E01","S02E02"]){
+    // these videos. Recovery must still use each original proof.
+    for(const code of ["S02E01","S02E02","S02E03"]){
       const row=owner.locator("article.monitor-row").filter({hasText:code});
       await row.getByText("Imported",{exact:true}).first().waitFor();
       await unlink(seasonDir+"/"+showName+" - "+code+".webm");
@@ -2010,7 +2016,7 @@ async function watchApprovedQueue(app,member,season){
       await button(row,"Confirm restore").click();
       await row.getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
     }
-    console.log("PASS: restored numbered title and air-date matches from a nested Deluge season after restart");
+    console.log("PASS: restored numbered, dated and loose title matches from Deluge after restart");
   }
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E"+String(i+1).padStart(2,"0")+".webm";

@@ -3715,6 +3715,8 @@ export interface components {
             last_check?: string;
             /** @description Also match verified episode air dates for regular seasons. Off by default. */
             match_dates?: boolean;
+            /** @description Match episode titles unique across all regular seasons when the torrent identifies the series and year. Off by default. */
+            match_loose_titles?: boolean;
             /** @description Also match unique episode titles in regular season folders. Off by default. */
             match_titles?: boolean;
             message?: string;
@@ -3736,6 +3738,8 @@ export interface components {
             binding?: string;
             /** @description Also match verified episode air dates for regular seasons. Off by default. */
             match_dates?: boolean;
+            /** @description Match episode titles unique across all regular seasons when the torrent identifies the series and year. Off by default. */
+            match_loose_titles?: boolean;
             /** @description Also match unique episode titles in regular season folders. Off by default. */
             match_titles?: boolean;
             request_id: string;
