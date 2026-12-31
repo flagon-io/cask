@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { GroupedConditions, validCondition, validPattern } from "./format-conditions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,15 +9,26 @@ import { Plus, Trash2 } from "lucide-react";
 import type { components } from "@/lib/generated/api";
 
 type Format = components["schemas"]["FormatRule"];
+export const maxFormats = 64;
+export const maxWeight = 10000;
+export const maxScore = (maxFormats + 11) * maxWeight;
+
+// Account for the HTML-sensitive characters escaped by Go's JSON encoder.
+export function formatsFit(formats: Format[]) {
+  if (formats.length <= 8) return true;
+  const encoded = JSON.stringify(formats).replace(/[<>&\u2028\u2029]/g, "______");
+  return formats.length <= maxFormats && new TextEncoder().encode(encoded).length <= 48 * 1024;
+}
+
 export function validFormats(formats: Format[]) {
   const phrases = (s: string) =>
     s.length <= 100 && s.split(",").every((v) => /[\p{L}\p{N}]/u.test(v));
   return (
-    formats.length <= 8 &&
+    formatsFit(formats) &&
     formats.every(
       (f, i) =>
         f.name.trim() &&
-        f.name === f.name.trim() &&
+        f.name === f.name.trim() && Array.from(f.name).length <= 32 &&
         !formats
           .slice(0, i)
           .some((v) => v.name.toLowerCase() === f.name.toLowerCase()) &&
@@ -31,7 +43,7 @@ export function validFormats(formats: Format[]) {
         (!f.primary_except || phrases(f.primary_except)) &&
         (!f.except || phrases(f.except)) &&
         Number.isInteger(f.points) &&
-        Math.abs(f.points) <= 1000 &&
+        Math.abs(f.points) <= maxWeight &&
         (f.mode === "score" ? f.points !== 0 : f.points === 0),
     )
   );
@@ -104,6 +116,13 @@ export function CustomFormats({
   formats: Format[];
   change: (formats: Format[]) => void;
 }) {
+  const [index, setIndex] = useState(0);
+  const active = Math.min(index, formats.length - 1);
+  const compact = formats.length > 8;
+  function add(format: Format) {
+    setIndex(formats.length);
+    change([...formats, format]);
+  }
   function update(i: number, patch: Partial<Format>) {
     change(formats.map((f, index) => (index === i ? { ...f, ...patch } : f)));
   }
@@ -111,14 +130,22 @@ export function CustomFormats({
     <details className="score-editor">
       <summary>
         Custom formats{" "}
-        <small>{formats.length ? formats.length + " of 8" : "Off"}</small>
+        <small>{formats.length ? formats.length + " of " + maxFormats : "Off"}</small>
       </summary>
       <p>
         Match phrases after the title. Separate phrases with commas. Each
         extra condition needs at least one match. An alternative can match
         on its own. Skip a single match or exclude the entire format. Each format scores once.
       </p>
-      {formats.map((f, i) => (
+      {compact && <Label>
+        Edit custom format
+        <SelectField aria-label="Edit custom format" value={String(active)} onValueChange={v => setIndex(Number(v))}>
+          {formats.map((f, i) => <SelectItem value={String(i)} key={i}>
+            {i + 1}. {f.name || "New format"} ({f.mode === "score" ? f.points : f.mode}){!validFormats([f]) && " - check settings"}
+          </SelectItem>)}
+        </SelectField>
+      </Label>}
+      {formats.map((f, i) => (!compact || active === i) && (
         <fieldset key={i} className="custom-format">
           <legend>Format {i + 1}</legend>
           <div className="format-row">
@@ -255,8 +282,8 @@ export function CustomFormats({
                 Points
                 <Input
                   type="number"
-                  min={-1000}
-                  max={1000}
+                  min={-maxWeight}
+                  max={maxWeight}
                   value={Number.isNaN(f.points) ? "" : f.points}
                   onChange={(e) =>
                     update(i, { points: e.target.valueAsNumber })
@@ -267,31 +294,24 @@ export function CustomFormats({
           </div>
         </fieldset>
       ))}
-      {!validFormats(formats) && (
+      {!formatsFit(formats) ? <p role="alert">These formats exceed the profile limit. Use at most {maxFormats} formats and 48 KiB of format data.</p> : !validFormats(formats) && (
         <p role="alert">
           Give each format a unique name and each condition a valid value. Use nonzero
-          whole points from −1000 to 1000 for scoring.
+          whole points from -10,000 to 10,000 for scoring.
         </p>
       )}
-      {formats.length < 8 && (
+      {formats.length < maxFormats && (
         <Button
           type="button"
           variant="secondary"
-          onClick={() =>
-            change([
-              ...formats,
-              { name: "", labels: "", mode: "score", points: 50 },
-            ])
-          }
+          onClick={() => add({ name: "", labels: "", mode: "score", points: 50 })}
         >
           <Plus />
           Add format
         </Button>
       )}
-      {formats.length < 8 && (
-        <Button type="button" variant="secondary" onClick={() => change([...formats,
-          { name: "", labels: "", conditions: [{ kind: "title", value: "" }], mode: "score", points: 50 },
-        ])}>
+      {formats.length < maxFormats && (
+        <Button type="button" variant="secondary" onClick={() => add({ name: "", labels: "", conditions: [{ kind: "title", value: "" }], mode: "score", points: 50 })}>
           <Plus /> Add grouped format
         </Button>
       )}

@@ -142,7 +142,7 @@ func (s *Service) registerProfiles(register func(string, bool, func(http.Respons
 	})
 	register("POST /v1/quality-profiles/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var pack contract.ProfilePack
-		if err := decodeLimit(w, r, &pack, 262144); err != nil {
+		if err := decodeLimit(w, r, &pack, contract.MaxProfileBytes); err != nil {
 			response(w, nil, err)
 			return
 		}
@@ -152,7 +152,7 @@ func (s *Service) registerProfiles(register func(string, bool, func(http.Respons
 	register("GET /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) { response(w, s.profiles(), nil) })
 	register("PUT /v1/quality-profiles", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var p contract.QualityProfiles
-		if err := decodeLimit(w, r, &p, 262144); err != nil {
+		if err := decodeLimit(w, r, &p, contract.MaxProfileBytes); err != nil {
 			response(w, nil, err)
 			return
 		}

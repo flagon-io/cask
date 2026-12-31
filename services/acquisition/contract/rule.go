@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"unicode"
@@ -119,6 +120,13 @@ type FormatAlternative struct {
 	Groups []string `json:"groups" nullable:"false" minItems:"1" maxItems:"3" doc:"Match at least one phrase in each group."`
 }
 
+// Every rule can score once, along with eleven built-in label weights.
+const (
+	MaxFormats = 64
+	MaxWeight  = 10000
+	MaxScore   = (MaxFormats + 11) * MaxWeight
+)
+
 // FormatCondition evaluates one part of a custom format. Combine conditions
 // of each kind first, then require every kind to match.
 type FormatCondition struct {
@@ -153,7 +161,7 @@ type FormatRule struct {
 	Groups        []string            `json:"groups,omitempty" maxItems:"3" doc:"Each additional condition requires one of its comma-separated phrases. Every condition must match."`
 	Except        string              `json:"except,omitempty" maxLength:"100" doc:"Ignore this match if any exception phrase occurs"`
 	Mode          string              `json:"mode" enum:"score,require,reject"`
-	Points        int                 `json:"points" minimum:"-1000" maximum:"1000" doc:"Applied once per matched rule in score mode"`
+	Points        int                 `json:"points" minimum:"-10000" maximum:"10000" doc:"Applied once per matched rule in score mode"`
 }
 
 // QualityLimits is a snapshot. A profile never grants a source, client or import permission.
@@ -164,26 +172,26 @@ type QualityLimits struct {
 	MaxPerMinute           int          `json:"max_mib_per_minute,omitempty" minimum:"0" maximum:"1024" doc:"Maximum MiB per minute of TMDB runtime, zero disables."`
 	TorrentDelay           int          `json:"torrent_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum torrent age in minutes."`
 	UsenetDelay            int          `json:"usenet_delay_minutes,omitempty" minimum:"0" maximum:"10080" doc:"Minimum NZB age in minutes."`
-	Formats                []FormatRule `json:"formats,omitempty" maxItems:"8" doc:"Named custom formats evaluated before the minimum score"`
-	UpgradeDelta           int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
+	Formats                []FormatRule `json:"formats,omitempty" maxItems:"64" doc:"Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data."`
+	UpgradeDelta           int          `json:"upgrade_delta,omitempty" minimum:"0" maximum:"1500000" doc:"Minimum score gain for same-resolution upgrades. Zero uses one point."`
 	RequiredAudioLanguages string       `json:"required_audio_languages,omitempty" maxLength:"100" doc:"Require every comma-separated language tag on recognized audio streams before library import. Up to eight tags."`
 	LanguageLabels         string       `json:"language_labels,omitempty" maxLength:"100" doc:"Require any comma-separated language label after the title."`
 	AudioLabels            string       `json:"audio_labels,omitempty" maxLength:"100" doc:"Require any comma-separated audio label after the title."`
 	EditionLabels          string       `json:"edition_labels,omitempty" maxLength:"100" doc:"Require any comma-separated edition label after the title."`
 	ExcludeLabels          string       `json:"exclude_labels,omitempty" maxLength:"100" doc:"Reject any matching comma-separated release phrase."`
 	PreferLabels           string       `json:"prefer_labels,omitempty" maxLength:"100" doc:"Apply the custom score once if any phrase matches."`
-	ScoreCustom            int          `json:"score_custom,omitempty" minimum:"-1000" maximum:"1000"`
-	ScoreWeb               int          `json:"score_web,omitempty" minimum:"-1000" maximum:"1000" doc:"WEB points"`
-	ScoreBluray            int          `json:"score_bluray,omitempty" minimum:"-1000" maximum:"1000" doc:"Blu-ray points"`
-	ScoreRemux             int          `json:"score_remux,omitempty" minimum:"-1000" maximum:"1000" doc:"Remux points"`
-	ScoreHdr               int          `json:"score_hdr,omitempty" minimum:"-1000" maximum:"1000" doc:"HDR points"`
-	ScoreDv                int          `json:"score_dv,omitempty" minimum:"-1000" maximum:"1000" doc:"Dolby Vision points"`
-	ScoreAtmos             int          `json:"score_atmos,omitempty" minimum:"-1000" maximum:"1000" doc:"Atmos points"`
-	ScoreLossless          int          `json:"score_lossless,omitempty" minimum:"-1000" maximum:"1000" doc:"Lossless audio points"`
-	ScoreRepack            int          `json:"score_repack,omitempty" minimum:"-1000" maximum:"1000" doc:"Proper / repack points"`
-	ScoreHevc              int          `json:"score_hevc,omitempty" minimum:"-1000" maximum:"1000" doc:"HEVC points"`
-	ScoreAv1               int          `json:"score_av1,omitempty" minimum:"-1000" maximum:"1000" doc:"AV1 points"`
-	ScoreMinimum           int          `json:"score_minimum,omitempty" minimum:"-1000" maximum:"1000" doc:"Minimum score points"`
+	ScoreCustom            int          `json:"score_custom,omitempty" minimum:"-10000" maximum:"10000"`
+	ScoreWeb               int          `json:"score_web,omitempty" minimum:"-10000" maximum:"10000" doc:"WEB points"`
+	ScoreBluray            int          `json:"score_bluray,omitempty" minimum:"-10000" maximum:"10000" doc:"Blu-ray points"`
+	ScoreRemux             int          `json:"score_remux,omitempty" minimum:"-10000" maximum:"10000" doc:"Remux points"`
+	ScoreHdr               int          `json:"score_hdr,omitempty" minimum:"-10000" maximum:"10000" doc:"HDR points"`
+	ScoreDv                int          `json:"score_dv,omitempty" minimum:"-10000" maximum:"10000" doc:"Dolby Vision points"`
+	ScoreAtmos             int          `json:"score_atmos,omitempty" minimum:"-10000" maximum:"10000" doc:"Atmos points"`
+	ScoreLossless          int          `json:"score_lossless,omitempty" minimum:"-10000" maximum:"10000" doc:"Lossless audio points"`
+	ScoreRepack            int          `json:"score_repack,omitempty" minimum:"-10000" maximum:"10000" doc:"Proper / repack points"`
+	ScoreHevc              int          `json:"score_hevc,omitempty" minimum:"-10000" maximum:"10000" doc:"HEVC points"`
+	ScoreAv1               int          `json:"score_av1,omitempty" minimum:"-10000" maximum:"10000" doc:"AV1 points"`
+	ScoreMinimum           int          `json:"score_minimum,omitempty" minimum:"-750000" maximum:"750000" doc:"Minimum score points"`
 
 	Quality     string `json:"quality" enum:"720p,1080p,2160p"`
 	MinSeeders  int    `json:"min_seeders" minimum:"1" maximum:"10000"`
@@ -239,8 +247,16 @@ func (l QualityLimits) Valid() bool {
 	if l.MinPerMinute < 0 || l.MinPerMinute > 1024 || l.MaxPerMinute < 0 || l.MaxPerMinute > 1024 || (l.MaxPerMinute > 0 && l.MaxPerMinute < l.MinPerMinute) || l.TorrentDelay < 0 || l.TorrentDelay > 10080 || l.UsenetDelay < 0 || l.UsenetDelay > 10080 {
 		return false
 	}
-	if len(l.Formats) > 8 || l.UpgradeDelta < 0 || l.UpgradeDelta > 1000 {
+	if len(l.Formats) > MaxFormats || l.UpgradeDelta < 0 || l.UpgradeDelta > 2*MaxScore || l.ScoreMinimum < -MaxScore || l.ScoreMinimum > MaxScore {
 		return false
+	}
+	// Leave space for the search and source bindings in the 64 KiB
+	// request. Existing profiles with up to eight formats stay readable.
+	if len(l.Formats) > 8 {
+		data, err := json.Marshal(l.Formats)
+		if err != nil || len(data) > 48<<10 {
+			return false
+		}
 	}
 	fields := []string{l.LanguageLabels, l.AudioLabels, l.EditionLabels, l.ExcludeLabels, l.PreferLabels}
 	for i, f := range l.Formats {
@@ -254,7 +270,7 @@ func (l QualityLimits) Valid() bool {
 		}
 		switch f.Mode {
 		case "score":
-			if f.Points == 0 || f.Points < -1000 || f.Points > 1000 {
+			if f.Points == 0 || f.Points < -MaxWeight || f.Points > MaxWeight {
 				return false
 			}
 		case "require", "reject":
@@ -325,8 +341,8 @@ func (l QualityLimits) Valid() bool {
 		return false
 	}
 	resolution := func(q string) bool { return q == "720p" || q == "1080p" || q == "2160p" }
-	for _, n := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1, l.ScoreMinimum} {
-		if n < -1000 || n > 1000 {
+	for _, n := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
+		if n < -MaxWeight || n > MaxWeight {
 			return false
 		}
 	}

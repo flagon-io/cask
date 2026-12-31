@@ -4941,8 +4941,8 @@
           "points": {
             "description": "Applied once per matched rule in score mode",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "primary_except": {
@@ -6108,7 +6108,7 @@
           "upgrade_score": {
             "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           },
@@ -7625,7 +7625,7 @@
           "upgrade_score": {
             "description": "Stop at the quality cutoff and this minimum score. Zero targets quality alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           },
@@ -7844,7 +7844,7 @@
           "upgrade_score": {
             "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -7895,7 +7895,7 @@
           "upgrade_score": {
             "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -7956,7 +7956,7 @@
           "upgrade_score": {
             "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -8340,7 +8340,7 @@
           },
           "upgrade_score": {
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -8698,11 +8698,11 @@
             "type": "string"
           },
           "formats": {
-            "description": "Named custom formats evaluated before the minimum score",
+            "description": "Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data.",
             "items": {
               "$ref": "#/components/schemas/FormatRule"
             },
-            "maxItems": 8,
+            "maxItems": 64,
             "type": [
               "array",
               "null"
@@ -8796,84 +8796,84 @@
           "score_atmos": {
             "description": "Atmos points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_av1": {
             "description": "AV1 points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_bluray": {
             "description": "Blu-ray points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_custom": {
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_dv": {
             "description": "Dolby Vision points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hdr": {
             "description": "HDR points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hevc": {
             "description": "HEVC points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_lossless": {
             "description": "Lossless audio points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_minimum": {
             "description": "Minimum score points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 750000,
+            "minimum": -750000,
             "type": "integer"
           },
           "score_remux": {
             "description": "Remux points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_repack": {
             "description": "Proper / repack points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_web": {
             "description": "WEB points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "source_binding": {
@@ -8890,7 +8890,7 @@
           "upgrade_delta": {
             "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
             "format": "int64",
-            "maximum": 1000,
+            "maximum": 1500000,
             "minimum": 0,
             "type": "integer"
           },
@@ -10225,11 +10225,11 @@
             "type": "string"
           },
           "formats": {
-            "description": "Named custom formats evaluated before the minimum score",
+            "description": "Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data.",
             "items": {
               "$ref": "#/components/schemas/FormatRule"
             },
-            "maxItems": 8,
+            "maxItems": 64,
             "type": [
               "array",
               "null"
@@ -10323,84 +10323,84 @@
           "score_atmos": {
             "description": "Atmos points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_av1": {
             "description": "AV1 points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_bluray": {
             "description": "Blu-ray points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_custom": {
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_dv": {
             "description": "Dolby Vision points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hdr": {
             "description": "HDR points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hevc": {
             "description": "HEVC points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_lossless": {
             "description": "Lossless audio points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_minimum": {
             "description": "Minimum score points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 750000,
+            "minimum": -750000,
             "type": "integer"
           },
           "score_remux": {
             "description": "Remux points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_repack": {
             "description": "Proper / repack points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_web": {
             "description": "WEB points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "torrent_delay_minutes": {
@@ -10413,7 +10413,7 @@
           "upgrade_delta": {
             "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
             "format": "int64",
-            "maximum": 1000,
+            "maximum": 1500000,
             "minimum": 0,
             "type": "integer"
           },
@@ -10609,11 +10609,11 @@
             "type": "string"
           },
           "formats": {
-            "description": "Named custom formats evaluated before the minimum score",
+            "description": "Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data.",
             "items": {
               "$ref": "#/components/schemas/FormatRule"
             },
-            "maxItems": 8,
+            "maxItems": 64,
             "type": [
               "array",
               "null"
@@ -10712,84 +10712,84 @@
           "score_atmos": {
             "description": "Atmos points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_av1": {
             "description": "AV1 points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_bluray": {
             "description": "Blu-ray points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_custom": {
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_dv": {
             "description": "Dolby Vision points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hdr": {
             "description": "HDR points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_hevc": {
             "description": "HEVC points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_lossless": {
             "description": "Lossless audio points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_minimum": {
             "description": "Minimum score points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 750000,
+            "minimum": -750000,
             "type": "integer"
           },
           "score_remux": {
             "description": "Remux points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_repack": {
             "description": "Proper / repack points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "score_web": {
             "description": "WEB points",
             "format": "int64",
-            "maximum": 1000,
-            "minimum": -1000,
+            "maximum": 10000,
+            "minimum": -10000,
             "type": "integer"
           },
           "torrent_delay_minutes": {
@@ -10802,7 +10802,7 @@
           "upgrade_delta": {
             "description": "Minimum score gain for same-resolution upgrades. Zero uses one point.",
             "format": "int64",
-            "maximum": 1000,
+            "maximum": 1500000,
             "minimum": 0,
             "type": "integer"
           },
@@ -12515,7 +12515,7 @@
           "upgrade_score": {
             "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -12563,7 +12563,7 @@
           "upgrade_score": {
             "description": "Zero targets the quality cutoff alone.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           }
@@ -14408,7 +14408,7 @@
           "upgrade_score": {
             "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           },
@@ -14562,7 +14562,7 @@
           "upgrade_score": {
             "description": "Keep searching until the cutoff and this score are reached. A positive target is required with score.",
             "format": "int64",
-            "maximum": 10000,
+            "maximum": 750000,
             "minimum": 0,
             "type": "integer"
           },

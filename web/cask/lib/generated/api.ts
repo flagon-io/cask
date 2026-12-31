@@ -5737,7 +5737,7 @@ export interface components {
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
-            /** @description Named custom formats evaluated before the minimum score */
+            /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
             language_labels?: string;
@@ -6296,7 +6296,7 @@ export interface components {
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
-            /** @description Named custom formats evaluated before the minimum score */
+            /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
             language_labels?: string;
@@ -6467,7 +6467,7 @@ export interface components {
              * @enum {string}
              */
             fallback?: "720p" | "1080p" | "2160p";
-            /** @description Named custom formats evaluated before the minimum score */
+            /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
             language_labels?: string;

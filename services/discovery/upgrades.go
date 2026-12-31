@@ -42,7 +42,7 @@ func validUpgrade(rule *acquisition.MovieRule, score int) bool {
 	for _, f := range l.Formats {
 		maxScore += max(0, f.Points)
 	}
-	return score <= 10000 && score > l.ScoreMinimum && score <= maxScore
+	return score <= acquisition.MaxScore && score > l.ScoreMinimum && score <= maxScore
 }
 
 func upgradeGroup(rule *acquisition.MovieRule) string {

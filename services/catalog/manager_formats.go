@@ -88,7 +88,7 @@ func (p managerQuality) previewFormats(order *contract.ManagerQualityOrder, defi
 		if v.Score == 0 {
 			continue
 		}
-		if len(order.Formats) >= 64 {
+		if len(order.Formats) >= acquisition.MaxFormats {
 			order.FormatsOmitted++
 			continue
 		}
@@ -103,7 +103,7 @@ func (p managerQuality) previewFormats(order *contract.ManagerQualityOrder, defi
 			result.Issue = "unavailable"
 		case ids[v.Format] != 1 || names[strings.ToLower(name)] != 1 || definition.ID <= 0 || strings.TrimSpace(definition.Name) != name || utf8.RuneCountInString(name) > 32:
 			result.Issue = "identity"
-		case v.Score < -1000 || v.Score > 1000:
+		case v.Score < -acquisition.MaxWeight || v.Score > acquisition.MaxWeight:
 			result.Issue = "score"
 		default:
 			result.Pattern, result.Conditions, result.Issue = definition.releaseRule(manager, secret)

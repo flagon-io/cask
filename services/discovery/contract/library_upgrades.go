@@ -30,7 +30,7 @@ type LibraryUpgradeChoice struct {
 	Baseline        *ScoreBaseline `json:"baseline,omitempty" doc:"Required only for score upgrades at the verified resolution."`
 	InstalledSource string         `json:"installed_source,omitempty" enum:"HDTV,WEBDL,WEBRip,Bluray,Remux" doc:"Required with source_order. Administrator-confirmed origin of the current video, checked against any recognized filename label."`
 	ReplacementStem string         `json:"replacement_stem,omitempty" maxLength:"220" doc:"For adoption, confirm the exact reviewed filename without the extension or old release tags. Omit for an unchanged stem."`
-	UpgradeScore    int            `json:"upgrade_score,omitempty" minimum:"0" maximum:"10000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
+	UpgradeScore    int            `json:"upgrade_score,omitempty" minimum:"0" maximum:"750000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
 	LibraryMovie
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$"`
 	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,score,source_order,recover" doc:"Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file."`

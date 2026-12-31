@@ -20,9 +20,9 @@ import (
 // Neither request paths nor remote URLs are accepted.
 func (s *Service) reviewPresets() (contract.ProfileReview, error) {
 	var none contract.ProfileReview
-	const limit = 256 << 10
+	const limit = contract.MaxProfileBytes
 	const name = "quality-presets.json"
-	missing := failure(503, "Place a readable quality-presets.json file up to 256 KiB beside Discovery state.")
+	missing := failure(503, "Place a readable quality-presets.json file up to 1 MiB beside Discovery state.")
 	if s.path == "" || filepath.Base(s.path) == name {
 		return none, missing
 	}
