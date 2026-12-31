@@ -110,9 +110,13 @@ const packTitle=nestedSeason?"Fixture Discovery Series (2024)":sourceUpgrade?"Fi
 const matchTitles=process.argv.includes("--request-import")&&!process.argv.includes("--combined-request")&&!existingParts;
 const matchDates=matchTitles||existingParts&&(process.argv.includes("--direct-import")||process.argv.includes("--scan-deluge"));
 const assignFiles=process.argv.includes("--assign-files");
+const watchBatch=process.argv.includes("--watch-batch");
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:matchDates&&n===2?"2025.01.08.1080p.WEB.webm":matchTitles&&n!==2?(n===1?"Return.webm":"Unselected.webm"):assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
+if(watchBatch)for(let n=4;n<=14;n++){
+  episodes.push({name:"Fixture.Discovery.Series.S02E"+String(n).padStart(2,"0")+".webm",bytes:episodes[0].bytes});
+}
 if(nestedSeason){
   if(matchTitles)episodes[0].name="01 - Return.webm";
   for(const ep of episodes)ep.name="Season 02/"+ep.name;
@@ -1945,7 +1949,11 @@ async function watchApprovedQueue(app,member,season){
   if(matchDates)await dialog.getByText("Matching episodes by air date.").waitFor();
   if(matchTitles)await dialog.getByText("Matching unique episode titles in season folders.").waitFor();
   await save("Check queue now");
-  await season(owner).getByText("3 of 3 tracked episodes available").waitFor({timeout:85000});
+  const progress=episodes.length+" of "+episodes.length+" tracked episodes available";
+  if(watchBatch){
+    await season(owner).getByText(/Queued 12 videos.*Checking for more episodes shortly/).waitFor({timeout:45000});
+  }
+  await season(owner).getByText(progress).waitFor({timeout:85000});
   await button(season(owner),"Manage Deluge watch").click();
   await save("Stop watching");
   await button(season(owner),"Watch Deluge").waitFor();
@@ -1953,7 +1961,7 @@ async function watchApprovedQueue(app,member,season){
   await owner.reload();
   await button(season(owner),"Watch Deluge").waitFor();
   await member.reload();
-  await season(member).getByText("3 of 3 tracked episodes available").waitFor();
+  await season(member).getByText(progress).waitFor();
   if(matchTitles){
     await owner.goto("http://127.0.0.1:8080/#wanted");
     await owner.reload();
@@ -1971,8 +1979,12 @@ async function watchApprovedQueue(app,member,season){
     console.log("PASS: restored numbered title and air-date matches from a nested Deluge season after restart");
   }
   for(const [i,ep] of episodes.entries()){
-    const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
+    const dst=seasonDir+"/"+showName+" - S02E"+String(i+1).padStart(2,"0")+".webm";
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
+  }
+  if(watchBatch){
+    assert.equal((await readdir(seasonDir)).length,14);
+    console.log("PASS: one queue check imported all 14 episodes in consecutive batches and preserved all original links after restart");
   }
   assert.equal(movie.fetches+pack.fetches,0);
   const jobs=await transfers();
@@ -3176,7 +3188,7 @@ async function checkLargeMovieList(app,member){
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial,!!thirdGap);
-  run("node",["arr-fixture.mjs"],matchDates?{CASK_FIXTURE_EPISODE_IDS:"1",...(largePack?{CASK_FIXTURE_LONG_SEASON:"1"}:{})}:process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],matchDates?{CASK_FIXTURE_EPISODE_IDS:"1",...(largePack?{CASK_FIXTURE_LONG_SEASON:"1"}:{})}:process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:(libraryEpisode||watchBatch)?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});

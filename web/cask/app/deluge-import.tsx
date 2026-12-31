@@ -76,6 +76,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
         <Button variant="secondary" disabled={busy} onClick={() => void save("check")}>Check queue now</Button>
       </> : <>
         <p>Every 15 minutes, automatically import {item.media.kind === "movie" ? "one matching completed movie, then stop" : "matching aired episodes as they arrive"} from this queue into your library. Cask leaves the originals in Deluge and never starts downloads from this watch.</p>
+        {item.media.kind === "series" && <p>For larger packs, Cask queues up to 12 videos at a time and checks again shortly for remaining episodes.</p>}
         <p>Matches use filenames and measured resolution. {item.media.kind === "movie" && "Split movies must list the total on every part. "}Review uncertain matches in Find in Deluge.</p>
         {item.media.kind === "series" && item.season !== 0 && <>
           <label className="monitor-check">

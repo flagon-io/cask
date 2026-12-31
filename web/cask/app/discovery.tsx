@@ -409,23 +409,28 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   },[page,revision,status]);
   const hasImports = list?.items?.some(item=>item.episode_progress?.active || item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
   const hasSearches = list?.items?.some(item=>item.episode_progress || item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
+  const watchDue = Math.min(...(list?.items ?? []).map(item =>
+    item.deluge_follow?.binding && item.deluge_follow.next_check ? Date.parse(item.deluge_follow.next_check) : Infinity));
   const hasActive = list?.items?.some(item=>item.deluge_follow?.binding && !item.deluge_follow.message || item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
   const awaitingReview = !admin && list?.items?.some(item=>item.status==="pending");
   useEffect(()=>{
-    if(loading || pending || (!hasActive&&!hasImports&&!hasSearches&&!awaitingReview))return;
+    if(loading || pending || (!hasActive&&!hasImports&&!hasSearches&&!awaitingReview&&!Number.isFinite(watchDue)))return;
     const refresh=()=>{
       if(document.visibilityState==="visible")setRevision(v=>v+1);
     };
     // A new approval can pass through a scheduled check before the first
     // result is visible. Keep watching briefly even when next_search_at is set.
     const watchingApproval = hasSearches && Date.now() < approvalUntil;
-    const timer=window.setInterval(refresh,hasActive||watchingApproval?3000:hasImports||awaitingReview?10000:60000);
+    // Include idle watches without any tracked episodes. Give the worker
+    // a tick after its deadline before checking for a newly queued batch.
+    const watchDelay = Number.isFinite(watchDue) ? Math.max(10000, watchDue - Date.now() + 5000) : 60000;
+    const timer=window.setInterval(refresh,hasActive||watchingApproval?3000:hasImports||awaitingReview?10000:Math.min(60000, watchDelay));
     document.addEventListener("visibilitychange",refresh);
     return ()=>{
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange",refresh);
     };
-  },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending,approvalUntil]);
+  },[hasActive,hasImports,hasSearches,awaitingReview,loading,pending,approvalUntil,watchDue]);
   async function changeSearch(item: Request, action: "start" | "stop" | "recheck") {
     const start = action !== "stop";
     if (start && !movieRule) return;
