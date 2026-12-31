@@ -13,10 +13,21 @@ import (
 	"strings"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 // DiscSuffix keeps reviewed, staged and restored filenames identical.
 func DiscSuffix(number, total int) string { return fmt.Sprintf(" - Disc %d of %d", number, total) }
+
+// DiscName leaves the canonical edition tag last so the catalog and
+// external players recognize the cut on every part.
+func (m Movie) DiscName(stem, suffix string) string {
+	if m.MovieEdition == "" {
+		return stem + suffix
+	}
+	tag := " {edition-" + medianame.EditionLabel(m.MovieEdition) + "}"
+	return strings.TrimSuffix(stem, tag) + suffix + tag
+}
 
 // ImportMovieParts creates a new movie directory in one no-replace rename.
 // Keep the staging directory hidden from Catalog. Never merge a set into an
@@ -24,7 +35,7 @@ func DiscSuffix(number, total int) string { return fmt.Sprintf(" - Disc %d of %d
 func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, parts []Receipt) error {
 	if len(parts) < 2 || len(parts) > 12 || m.BeforePublish == nil || m.VerifiedQuality == "" ||
 		m.Transcode || m.Archive != nil || m.Restore != nil || m.Previous != nil || m.StageID != "" ||
-		m.LinkedMovie || m.MovieEdition != "" || m.Episode != 0 || m.Season != 0 {
+		m.LinkedMovie || m.AssignedEdition || m.Episode != 0 || m.Season != 0 {
 		return ErrSource
 	}
 	dir, _, err := m.destination()
@@ -249,7 +260,7 @@ func (set MovieSet) Survivors(library string) ([]Receipt, bool) {
 func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Movie, parts []Receipt, number int) (MovieSet, error) {
 	if !set.Valid(parts) || number < 1 || number > len(parts) || m.Shared != set.Shared || m.BeforePublish == nil ||
 		m.VerifiedQuality == "" || m.Transcode || m.Previous != nil || m.Restore != nil || m.StageID != "" || m.Archive != nil ||
-		m.LinkedMovie || m.MovieEdition != "" || m.Episode != 0 || m.Season != 0 {
+		m.LinkedMovie || m.AssignedEdition || m.Episode != 0 || m.Season != 0 {
 		return set, ErrSource
 	}
 	dir, name, err := m.destination()
@@ -258,7 +269,7 @@ func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Mo
 	}
 	for i, src := range parts {
 		ext := strings.ToLower(filepath.Ext(src.Path))
-		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, name+DiscSuffix(i+1, len(parts))+ext) {
+		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, m.DiscName(name, DiscSuffix(i+1, len(parts)))+ext) {
 			return set, ErrChanged
 		}
 	}

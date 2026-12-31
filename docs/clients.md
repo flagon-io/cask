@@ -64,10 +64,11 @@ The picker for failed imports handles up to 50 complete candidates. For a torren
 When a Cask movie download finishes with several main videos, open **Requests** or **Wanted** and select **Choose video** on the failed import. For a numbered set, check the order and confirm the final disc is present before choosing **Import all parts**. A name like `Film.2024.CD2.webm` alone cannot tell Cask whether there should be a third disc.
 
 - Use 2 to 12 files in one directory with the same title, year, release name and part label. Start at 1 and put the number immediately before the extension. Examples include `Film.2024.CD1.webm` and `Film.2024.CD2.webm`. A declared total such as `Disc 1 of 2` must match the file count.
+- For an edition-specific import, label every disc with the same cut before its number, for example `Film.2024.Extended.CD1.webm` and `Film.2024.Extended.CD2.webm`. Cask recognizes Theatrical, Extended, Director's Cut, Final Cut and Unrated. Check the cut and the entire list before importing. A folder label alone is insufficient.
 - Choose original quality with copy or shared storage hardlinks. Each part must pass the selected resolution and any required audio language checks. Cask checks the transfer and library ownership again before making the folder visible. The filesystem must support atomic directory rename without replacement.
 - Open the movie in **Library** to [play or resume a part](playback.md#play-a-movie-split-across-files). All downloads remain available for seeding.
 
-For torrents already in the queue, see [Import an existing split movie](deluge.md#import-an-existing-split-movie). All split imports require a new movie folder. Conversion, edition-specific requests and upgrades remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
+For torrents already in the queue, see [Import an existing split movie](deluge.md#import-an-existing-split-movie). All split imports require a new movie folder. Conversion and upgrades remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
 
 ## Restore a missing movie disc
 

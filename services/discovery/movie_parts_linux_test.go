@@ -69,6 +69,18 @@ func TestReviewMovieParts(t *testing.T) {
 	if got := choice(a, b); len(got) != 1 || got[0].option.Key == key {
 		t.Fatal("second file changed without invalidating review")
 	}
+	r.Media.MovieEdition = "extended"
+	const first = "Film.2024.Extended.CD1.webm"
+	const second = "Film.2024.Extended.CD2.webm"
+	if got := choice(second, first); len(got) != 1 || len(got[0].parts) != 2 || got[0].parts[0].Path != first {
+		t.Fatal("labelled set", got)
+	}
+	for _, names := range [][2]string{{a, b}, {first, b}, {first, "Film.2024.Theatrical.CD2.webm"}, {"Theatrical/" + first, "Theatrical/" + second}, {"Film.2024.Extended.Final.Cut.CD1.webm", "Film.2024.Extended.Final.Cut.CD2.webm"}} {
+		if got := choice(names[:]...); len(got) != 0 {
+			t.Fatal("accepted mixed or unverified cuts", names, got)
+		}
+	}
+	r.Media.MovieEdition = ""
 	j.Upgrade = true
 	if len(choice(a, b)) != 0 {
 		t.Fatal("split upgrade")

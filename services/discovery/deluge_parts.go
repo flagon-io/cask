@@ -18,11 +18,15 @@ import (
 func (s *Service) delugeMovieSet(ctx context.Context, scope delugeScope, in contract.DelugeTransfer, row acquisition.DelugeSnapshot, c delugeCandidate) (delugeMatch, bool, error) {
 	var none delugeMatch
 	r := c.request
-	if r.Media.Kind != "movie" || r.Media.MovieEdition != "" || len(row.File.Videos) < 2 {
+	if r.Media.Kind != "movie" || len(row.File.Videos) < 2 {
 		return none, false, nil
 	}
 	first := path.Base(row.File.Videos[0].Path)
 	if !splitMovieFile(r.Media, first) || !strings.HasPrefix(medianame.Words(first)+" ", c.title+r.Media.Year+" ") {
+		return none, false, nil
+	}
+	// A transfer of a different cut is not an incomplete set for this watch.
+	if r.Media.MovieEdition != "" && !medianame.MoviePartEdition(first, r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
 		return none, false, nil
 	}
 	j := scope.Jobs[r.ID]
@@ -62,6 +66,9 @@ func (s *Service) delugeMovieSet(ctx context.Context, scope delugeScope, in cont
 	m.job.ManualSource = nil
 	m.job.MovieSources = set.parts
 	m.option.Parts = set.option.Parts
+	if r.Media.MovieEdition != "" {
+		m.option.Title += " - " + medianame.EditionLabel(r.Media.MovieEdition)
+	}
 	m.job.VideoKey = movieSetKey(m.job, row.File, set.parts, m.option.Parts)
 	m.option.Key = assignmentDigest("deluge-set", m.job.VideoKey, m.option.DelugeTarget, local.Quality)
 	return m, true, nil

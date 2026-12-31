@@ -90,6 +90,27 @@ func EditionPath(relative, title, year, id string) bool {
 	return EditionFile(name, title, year, id)
 }
 
+// MoviePartEdition checks the actual source of a numbered disc. A folder
+// label alone cannot assign a cut, and a conflicting parent vetoes it.
+// Keep this separate from EditionPath so a CD cannot satisfy a single-file import.
+func MoviePartEdition(relative, title, year, id string) bool {
+	dir, file := path.Split(relative)
+	stem, _, n, _ := MoviePart(strings.TrimSuffix(file, path.Ext(file)))
+	if n == 0 || !EditionFile(stem+".mkv", title, year, id) {
+		return false
+	}
+	prefix := Words(title) + " " + year + " "
+	for folder := range strings.SplitSeq(dir, "/") {
+		if UnlabelledEdition(folder, title, year) {
+			continue
+		}
+		if !MatchesEdition(strings.TrimPrefix(Words(folder)+" ", prefix), id) {
+			return false
+		}
+	}
+	return true
+}
+
 // DetectedEdition returns only an unambiguous cut from the movie filename.
 func DetectedEdition(relative, title, year string) string {
 	if !UnlabelledEdition(path.Dir(relative), title, year) {

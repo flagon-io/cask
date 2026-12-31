@@ -176,8 +176,8 @@ func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choic
 	var m contract.Media
 	var ep intakeEpisodes
 	conflict := failure(409, "Check the title, episode number, filename and release date.")
-	if len(src.Parts) != choice.PartCount || len(src.Parts) > 0 && (choice.Kind != "movie" || choice.MovieEdition != "") {
-		return m, ep, failure(409, "Confirm every part as one movie without a separate edition.")
+	if len(src.Parts) != choice.PartCount || len(src.Parts) > 0 && choice.Kind != "movie" {
+		return m, ep, failure(409, "Confirm every part as one movie.")
 	}
 	if !validKind(choice.Kind) || !medianame.ValidEdition(choice.Kind, choice.MovieEdition) || choice.TMDBID < 1 || choice.TMDBID > 2147483647 ||
 		choice.Season < 0 || choice.Season > 999 || choice.Episode < 0 || choice.Episode > 9999 ||
@@ -204,8 +204,8 @@ func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choic
 	m.MovieEdition = choice.MovieEdition
 	rel := src.matchName()
 	if len(src.Parts) > 0 {
-		label, _, ok := parseIntakeLabel(rel)
-		if !ok || !label.matches(m) {
+		label, detected, ok := parseIntakeLabel(rel)
+		if !ok || !label.matches(m) || detected.MovieEdition != m.MovieEdition {
 			return m, ep, conflict
 		}
 	}
@@ -247,7 +247,7 @@ func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choic
 
 func (p localPlan) movie(shared bool) processing.Movie {
 	m := p.Media
-	return processing.Movie{ReviewedSource: &p.Source, MovieEdition: m.MovieEdition, AssignedEdition: m.MovieEdition != "", Title: m.Title, Year: m.Year, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Path: p.Source.Path, Size: p.Source.Size, Shared: shared, VerifiedQuality: p.Quality}
+	return processing.Movie{ReviewedSource: &p.Source, MovieEdition: m.MovieEdition, AssignedEdition: m.MovieEdition != "" && len(p.Parts) == 0, Title: m.Title, Year: m.Year, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd, Path: p.Source.Path, Size: p.Source.Size, Shared: shared, VerifiedQuality: p.Quality}
 }
 
 func (s *Service) reviewLocalImports(ctx context.Context, in contract.LocalImportSelection) (contract.LocalImportReview, error) {

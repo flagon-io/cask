@@ -47,7 +47,7 @@ func (j fulfillmentJob) eligibleMovieSet() bool {
 func (s *Service) readMovieSet(ctx context.Context, r contract.Request, file acquisition.TransferFile, requireTotal bool) (videoCandidate, bool) {
 	var none videoCandidate
 	n := len(file.Videos)
-	if n < 2 || n > 12 || file.Usenet || file.SkippedVideos || file.Status != "ambiguous" || r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" {
+	if n < 2 || n > 12 || file.Usenet || file.SkippedVideos || file.Status != "ambiguous" || r.Media.Kind != "movie" || r.Media.Year == "" {
 		return none, false
 	}
 	parts := make([]processing.Receipt, n)
@@ -71,7 +71,8 @@ func (s *Service) readMovieSet(ctx context.Context, r contract.Request, file acq
 		single := file
 		single.Path = v.Path
 		relative, ok := relativeDownload(s.roots.remote, single)
-		if !ok || conflictingDownload(relative, r.Media) {
+		if !ok || conflictingDownload(relative, r.Media) ||
+			r.Media.MovieEdition != "" && !medianame.MoviePartEdition(relative, r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
 			return none, false
 		}
 		src, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
@@ -92,7 +93,7 @@ func movieSetKey(j fulfillmentJob, file acquisition.TransferFile, parts []proces
 }
 
 func (s *Service) setMovie(ctx context.Context, r contract.Request, j fulfillmentJob) (processing.Movie, bool) {
-	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
+	m := processing.Movie{MovieEdition: r.Media.MovieEdition, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
 	if j.Independent {
 		m.FilenameTemplate = r.Media.FilenameTemplate
 	}

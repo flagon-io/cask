@@ -13,6 +13,8 @@ import (
 // when that file was skipped or only partially downloaded.
 type torrentVideo struct {
 	existingDeluge bool
+	editionParts   bool
+	filtered       bool
 	extras         bool
 	target         medianame.VideoTarget
 	selected       contract.TransferFile
@@ -39,7 +41,12 @@ func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
 			v.extras = true
 			return true
 		}
-		if v.target.Required() && !v.target.Matches(path.Base(name)) && (v.target.BoxTitleKey == "" || !medianame.BoxFileTitle(name).Matches(v.target.BoxTitleKey, v.target.Episode)) {
+		// Numbered cuts must reach Discovery as a complete reviewable
+		// set. Never present one disc or a filtered subset as the movie.
+		if t := v.target; t.MovieEdition != "" && medianame.MoviePartEdition(name, t.MovieTitle, t.MovieYear, t.MovieEdition) {
+			v.editionParts = true
+		} else if v.target.Required() && !v.target.Matches(path.Base(name)) && (v.target.BoxTitleKey == "" || !medianame.BoxFileTitle(name).Matches(v.target.BoxTitleKey, v.target.Episode)) {
+			v.filtered = true
 			return true
 		}
 		if !complete || size <= 0 || len(name) > 4096 {
@@ -91,6 +98,9 @@ func (v torrentVideo) identified() bool {
 }
 
 func (v torrentVideo) result(directory string) contract.TransferFile {
+	if v.editionParts && (v.filtered || len(v.selected.Videos) < 2) {
+		return contract.TransferFile{Status: "ambiguous"}
+	}
 	if len(v.selected.Videos) > 1 {
 		return contract.TransferFile{Status: "ambiguous", Directory: directory, Videos: v.selected.Videos}
 	}

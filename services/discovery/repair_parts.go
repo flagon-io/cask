@@ -62,7 +62,11 @@ func (s *Service) checkPartRepair(ctx context.Context, r contract.Request, j ful
 	if !ok || set.option.Key != j.VideoKey {
 		return "The original torrent must be complete and unchanged.", false
 	}
-	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{mediaIdentity(r.Media)}}
+	// The set owns one complete title folder. Discount only verified
+	// survivors and check for competing copies of any cut.
+	identity := mediaIdentity(r.Media)
+	identity.MovieEdition = ""
+	q := catalog.AvailabilityQuery{Items: []catalog.MediaIdentity{identity}}
 	for _, f := range survivors {
 		q.RecoverParts = append(q.RecoverParts, movieFileKey(f))
 	}
