@@ -3229,6 +3229,8 @@ export interface components {
             title: string;
         };
         CollectionMetadata: {
+            /** @description MusicBrainz album artist UUID from local tags. */
+            album_artist_id?: string;
             chapter_titles?: string[] | null;
             /** Format: int64 */
             chapters?: number;
@@ -6600,6 +6602,8 @@ export interface components {
             watch: components["schemas"]["PublicationWatch"];
         };
         PublicationWatch: {
+            /** @description Match albums by MusicBrainz album artist UUID instead of a name. Music artist watches only. */
+            album_artist_id?: string;
             author?: string;
             /** Format: date */
             first_date?: string;

@@ -4,6 +4,7 @@ package contract
 type CollectionMetadata struct {
 	Title         string   `json:"title,omitempty"`
 	Creator       string   `json:"creator,omitempty"`
+	AlbumArtistID string   `json:"album_artist_id,omitempty" doc:"MusicBrainz album artist UUID from local tags."`
 	ReleaseGroup  string   `json:"release_group,omitempty"`
 	Language      string   `json:"language,omitempty"`
 	Narrator      string   `json:"narrator,omitempty"`

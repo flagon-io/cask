@@ -176,14 +176,14 @@ func TestEmbeddedAudioInventory(t *testing.T) {
 	}
 	const id = "00000000-0000-4000-8000-000000000003"
 	for title, n := range map[string]string{"First": "1/3", "Last": "3/3"} {
-		audio("music/Artist/Record/"+title+".flac", "-metadata", "album=Skies", "-metadata", "album_artist=Artist", "-metadata", "track="+n, "-metadata", "MUSICBRAINZ_ALBUMID="+id, "-metadata", "MUSICBRAINZ_RELEASEGROUPID="+id)
+		audio("music/Artist/Record/"+title+".flac", "-metadata", "album=Skies", "-metadata", "album_artist=Artist", "-metadata", "track="+n, "-metadata", "MUSICBRAINZ_ALBUMID="+id, "-metadata", "MUSICBRAINZ_ALBUMARTISTID="+id, "-metadata", "MUSICBRAINZ_RELEASEGROUPID="+id)
 	}
 	out, err := s.collection(ctx, "music", true)
 	if err != nil || len(out.Items) != 1 {
 		t.Fatal(err, out)
 	}
 	item := out.Items[0]
-	if item.State != "incomplete" || strings.Join(item.Gaps, ",") != "2" || item.ProviderID != "mbid:"+id || item.Metadata.Title != "Skies" || item.Metadata.ReleaseGroup != id || item.Metadata.Creator != "Artist" {
+	if item.State != "incomplete" || strings.Join(item.Gaps, ",") != "2" || item.ProviderID != "mbid:"+id || item.Metadata.Title != "Skies" || item.Metadata.AlbumArtistID != id || item.Metadata.ReleaseGroup != id || item.Metadata.Creator != "Artist" {
 		t.Fatal(item, item.Metadata)
 	}
 	audio("music/Artist/Record/02.flac", "-metadata", "track=1/3")

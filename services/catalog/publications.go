@@ -60,6 +60,9 @@ var watchedShelves = []string{"books", "audiobooks", "music", "comics", "magazin
 func watchable(kind string) bool { return slices.Contains(watchedShelves, kind) }
 
 func watchKey(kind string, w contract.PublicationWatch) string {
+	if kind == "music" && w.AlbumArtistID != "" {
+		return "artist:" + strings.ToLower(w.AlbumArtistID)
+	}
 	if w.Identifier == "" {
 		return "creator:" + strings.ToLower(w.Author)
 	}
@@ -88,6 +91,9 @@ func validWatches(kind string, settings contract.PublicationSettings) bool {
 			if utf8.RuneCountInString(s) > 160 || strings.TrimSpace(s) != s || strings.IndexFunc(s, unicode.IsControl) >= 0 {
 				return false
 			}
+		}
+		if w.AlbumArtistID != "" && (kind != "music" || w.Identifier != "" || !releaseUUID.MatchString(w.AlbumArtistID)) {
+			return false
 		}
 		if len(w.Identifier) > 36 || kind != "music" && (len(w.Identifier) > 24 || w.RequireLossless || w.ReleaseGroup) {
 			return false
@@ -171,6 +177,9 @@ func publicationReport(kind string, settings contract.PublicationSettings, items
 		add("creator:"+strings.ToLower(item.Creator), item)
 		if kind == "music" && item.Metadata != nil {
 			m := item.Metadata
+			if m.AlbumArtistID != "" {
+				add("artist:"+m.AlbumArtistID, item)
+			}
 			if m.ReleaseGroup != "" {
 				add("group:"+m.ReleaseGroup, item)
 			}

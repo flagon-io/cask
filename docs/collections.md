@@ -22,7 +22,7 @@ Cask also reads embedded album and artist names, codecs, MusicBrainz release and
 
 ### Follow an artist or album
 
-Open **Artists and releases**. Enter an artist from the album tags or the name of the parent folder. To track a single edition, check **Specific album** and enter its title, release date and MusicBrainz release UUID. To accept any edition, use the release group UUID instead and check **Use a release group ID**. One complete edition satisfies that watch. Cask keeps the tracks from separate editions apart.
+Open **Artists and releases**. Enter an artist from the album tags or the name of the parent folder. To follow the same album artist across different names, copy the **Album artist** UUID from the music entry into **MusicBrainz album artist UUID**. With an ID, the name is only a label. Only matching `MUSICBRAINZ_ALBUMARTISTID` tags count. A guest track credit, an untagged album or a name match alone cannot satisfy that watch. Search by UUID to find the tagged albums. To track a single edition, check **Specific album** and enter its title, release date and MusicBrainz release UUID. To accept any edition, use the release group UUID instead and check **Use a release group ID**. One complete edition satisfies that watch. Cask keeps the tracks from separate editions apart.
 
 **Require lossless audio** flags complete albums containing MP3, AAC, MP2, Vorbis or Opus. Cask accepts FLAC, ALAC and supported PCM codecs. Unknown codecs and unfinished probes need review. A codec label cannot establish the quality of the original recording. The watch reports gaps or a missing lossless copy and leaves every file in place.
 

@@ -58,6 +58,9 @@ func (r audioReport) tags(kind string) collectionTags {
 		for k, v := range tags {
 			key := strings.NewReplacer(" ", "", "_", "", "-", "").Replace(strings.ToLower(k))
 			if text := tagText(v); text != "" && text != "und" {
+				if kind == "music" && key == "musicbrainzalbumartistid" && fields[key] != "" && !strings.EqualFold(fields[key], text) {
+					t.Conflict = true
+				}
 				fields[key] = text
 			}
 		}
@@ -93,6 +96,10 @@ func (r audioReport) tags(kind string) collectionTags {
 			} else {
 				t.Conflict = true
 			}
+		}
+		// A guest track artist cannot identify the album artist.
+		if id := fields["musicbrainzalbumartistid"]; releaseUUID.MatchString(id) {
+			t.AlbumArtistID = strings.ToLower(id)
 		}
 		if id := fields["musicbrainzreleasegroupid"]; id != "" {
 			if releaseUUID.MatchString(id) {
