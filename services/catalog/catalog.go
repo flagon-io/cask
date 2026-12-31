@@ -33,6 +33,7 @@ type snapshot struct {
 }
 type Service struct {
 	restricted         *restrictedCatalog
+	videoIndexMu       sync.Mutex
 	collectionMu       sync.Mutex
 	matches            map[string]savedMatch
 	matchMu            sync.Mutex
@@ -169,7 +170,7 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 	for _, i := range hits[start:end] {
 		items = append(items, itemAt(i))
 	}
-	page := contract.Inventory{Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
+	page := contract.Inventory{LocalLibrary: s.library != "", Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
 	page.Genres = index.genres
 	if subject != "" && filter.MatchState == "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
 		page.ContinueWatching, err = s.continueWatching(ctx, data, subject)
@@ -238,8 +239,10 @@ func (s *Service) Handler(token string) http.Handler {
 		s.serveComparison(w, r, token)
 	})))
 	for _, method := range []string{"GET", "POST"} {
+		mux.Handle(method+" /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 		mux.Handle(method+" /v1/collections", auth.RequireService(token, http.HandlerFunc(s.serveCollection)))
 	}
+	mux.Handle("PUT /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 	mux.Handle("PUT /v1/collections/watches", auth.RequireService(token, http.HandlerFunc(s.serveWatches)))
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))
 	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))

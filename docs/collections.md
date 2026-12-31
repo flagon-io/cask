@@ -2,7 +2,7 @@
 
 [Quick start](../README.md#quick-start) / [Video library](library.md)
 
-With local storage configured, an administrator can open **Library**, select **Music**, **Books**, **Audiobooks**, **Magazines** or **Comics**, then choose **Scan folder**. Each tab reads one directory under the existing media root. Folder names are case insensitive. Scans leave media unchanged and never submit downloads. Only administrators can browse this inventory.
+With local storage configured, an administrator can open **Library**, select **Music**, **Books**, **Audiobooks**, **Magazines** or **Comics**, then choose **Scan folder**. Each tab reads one directory under the existing media root. You can start with any collection, even without movies or TV shows. Folder names are case insensitive. Scans leave media unchanged and never submit downloads. Only administrators can browse this inventory.
 
 | Directory | Example relative path | What Cask counts |
 | --- | --- | --- |

@@ -52,6 +52,7 @@ import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scro
 import { LibraryMatches } from "./library-matches";
 import { LibraryUpgrades } from "./library-upgrades";
 import { RestrictedLibrary } from "./restricted-library";
+import { VideoIndex } from "./video-index";
 import { LocalCollections } from "./local-collections";
 import { SubtitleQueue } from "./subtitle-queue";
 import { LibraryDetails, Players } from "./library-details";
@@ -358,6 +359,7 @@ function Library({
   }, [identityLoaded, admin, onboarding]);
 
   const sources = inventory?.sources ?? [];
+  const localLibrary = inventory?.local_library || sources.some(s => s.kind === "local");
   const players = sources.filter((s) => s.has_player);
   const items = inventory?.items ?? [];
   const connected = sources.filter((s) => s.status === "connected");
@@ -550,7 +552,7 @@ function Library({
                 </Button>
               </div>
             </div>
-            {admin && !forbidden && sources.some(s => s.kind === "local") && <LocalCollections key={subject} />}
+            {admin && !forbidden && localLibrary && <LocalCollections key={subject} />}
             {forbidden ? (
               <section className="surface access">
                 <h2>Catalog access required</h2>
@@ -626,6 +628,7 @@ function Library({
                 <section aria-label="Library titles" aria-busy={loading}>
                   <div className="library-tools">
                     {admin && !forbidden && sources.some(s=>s.kind==="local") && <><SubtitleQueue key={subject} subject={subject}/><LibraryUpgrades /></>}
+                    {admin && !forbidden && localLibrary && <VideoIndex key={"files-"+subject} />}
                     <div className="tabs" role="group" aria-label="Media type">
                       {(
                         [
@@ -824,7 +827,7 @@ function Library({
                       <Film className="empty-icon" size={30} />
                       <strong>
                         {sources.length === 0
-                          ? "Your library is empty"
+                          ? "No movies or series yet"
                           : connected.length === 0
                             ? "Library temporarily unavailable"
                             : "No matching titles"}

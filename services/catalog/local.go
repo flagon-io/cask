@@ -37,7 +37,7 @@ func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo)
 	root, err := os.OpenRoot(dir)
 	if err == nil {
 		defer root.Close()
-		items, e := readLibrary(ctx, root, files)
+		items, e := readLibrary(ctx, root, files, nil)
 		if e == nil {
 			source.Records = len(items)
 			return source, items
@@ -48,7 +48,7 @@ func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo)
 	return source, nil
 }
 
-func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVideo) ([]contract.Item, error) {
+func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVideo, index *videoIndexScan) ([]contract.Item, error) {
 	items := []contract.Item{}
 	indices := map[string]int{}
 	posters := map[string]string{}
@@ -101,6 +101,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					default:
 						continue
 					}
+					if index != nil {
+						index.folders = append(index.folders, name)
+					}
 					if err := scan(path, media, "", 1); err != nil {
 						return err
 					}
@@ -140,6 +143,31 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if span, ok := medianame.Combined(name); ok {
 						season, episode, end, exact = span.Season, span.First, span.Last, true
 					}
+				}
+				if index != nil {
+					info, e := entry.Info()
+					if e != nil {
+						return e
+					}
+					if info.Mode().IsRegular() {
+						issue := ""
+						switch {
+						case info.Size() == 0:
+							issue = "empty"
+						case kind == "series" && (group == "" || !labelled):
+							issue = "unlabelled"
+						case kind == "series" && !exact:
+							issue = "ambiguous"
+						}
+						scope := ""
+						if kind == "series" && issue == "" {
+							scope = filepath.Join(folderRoot(folder), group, strconv.Itoa(season))
+						}
+						if err := index.add(ctx, path, kind, issue, info, scope, episode, max(episode, end)); err != nil {
+							return err
+						}
+					}
+					continue
 				}
 				if kind == "series" && (group == "" || !labelled) {
 					continue

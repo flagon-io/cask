@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {mkdir,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
-import {button,session,startCask,shutdown,run} from "./transfer-setup.mjs";
+import {choose} from "./select.mjs";
+import {button,session,startCask,shutdown,run,restart} from "./transfer-setup.mjs";
 
 const base="http://127.0.0.1:8080";
 const root="/data/media/";
@@ -23,7 +24,7 @@ try{
   const magazine="magazines/Orbit {issn-0317-8471}";
   await add(magazine,"Orbit #12.pdf");
   run("node",["arr-fixture.mjs"]);
-  await startCask(2);
+  const app=await startCask(2);
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   const admin=await session(browser,true);
   const member=await session(browser,false);
@@ -174,6 +175,54 @@ try{
   await admin.locator(".library-grid .library-tile").first().waitFor();
   assert.equal(await admin.locator(".library-grid .library-tile").count(),1);
   console.log("PASS: same-title libraries, provider namespaces, independent history and gaps, mobile layout and member denial");
+  const indexURL=base+"/api/v1/catalog/video-index";
+  for(const method of ["GET","POST","PUT"]){
+    const res=await member.request.fetch(indexURL,{method,headers:{Authorization:"Bearer "+token},
+      ...(method==="PUT"?{data:{interval:"hourly",revision:0}}:{})});
+    assert.equal(res.status(),403);
+  }
+  const files=admin.getByRole("dialog",{name:"File history"});
+  await button(admin,"File history").click();
+  const scanFiles=async()=>{
+    const [response]=await Promise.all([
+      admin.waitForResponse(r=>r.url().startsWith(indexURL)&&r.request().method()==="POST"),
+      button(files,"Scan files").click(),
+    ]);
+    assert.equal(response.status(),200);
+    const report=await response.json();
+    assert.ok(!JSON.stringify(report).includes(root));
+    return report;
+  };
+  assert.equal((await scanFiles()).present,1);
+  const schedule=files.getByRole("combobox",{name:"Scan schedule"});
+  await choose(schedule,"daily");
+  await schedule.getByText("Daily").waitFor();
+  const original=root+"movies/Sunrise (2024) {tmdb-1200}.webm";
+  await rename(original,"/data/away.webm");
+  const longName="episode-"+"x".repeat(160)+".mkv";
+  await add("TV/Series",longName);
+  const report=await scanFiles();
+  assert.equal(report.missing,1);
+  assert.equal(report.issues,1);
+  await button(files,"Missing").click();
+  await files.getByText("movies/Sunrise (2024) {tmdb-1200}.webm",{exact:true}).waitFor();
+  await button(files,"Needs review").click();
+  await files.getByText("Missing show folder or episode number",{exact:true}).waitFor();
+  assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(files,"Close file history").click();
+  await restart(app,null,null,2);
+  await admin.reload();
+  await button(shortcuts,"Music").waitFor();
+  await button(admin,"File history").click();
+  await schedule.getByText("Daily").waitFor();
+  await files.getByText("1 present / 1 missing").waitFor();
+  await rename("/data/away.webm",original);
+  const restored=await scanFiles();
+  assert.equal(restored.missing,0);
+  await files.getByText("Returned",{exact:true}).waitFor();
+  assert.equal(restored.entries.length,3);
+  assert.ok(await files.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("PASS: admin-only file history captured additions, missing and returned videos after restart, including unlabelled TV files at 360px");
 } finally {
   shutdown();
   await browser?.close();
