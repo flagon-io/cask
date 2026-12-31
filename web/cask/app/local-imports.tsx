@@ -70,6 +70,7 @@ function ImportPanel({close}: {close: () => void}) {
   const [showImported, setShowImported] = useState(false);
   const [marked, setMarked] = useState<FileRow[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);
+  const [notes, setNotes] = useState<Record<string,string>>({});
   const [finding, setFinding] = useState(false);
   const [review, setReview] = useState<S["LocalImportReview"]>();
   const [confirmed, setConfirmed] = useState(false);
@@ -77,7 +78,7 @@ function ImportPanel({close}: {close: () => void}) {
   const [error, setError] = useState("");
   useEffect(() => { dialog.current?.showModal(); }, []);
 
-  async function submit(action: "scan" | "preview" | "queue") {
+  async function submit(action: "scan" | "match" | "preview" | "queue") {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -88,8 +89,31 @@ function ImportPanel({close}: {close: () => void}) {
         const {data,error} = await api.GET(`${endpoint}/files`, {cache:"no-store"});
         if (!data) return setError(error?.detail ?? "Could not read the imports folder.");
         setFiles(data.files);
+        setNotes({});
         setMarked([]);
         setPicks([]);
+        setQuery("");
+      } else if (action === "match") {
+        const {data,error} = await api.POST(`${endpoint}/match`, {body:{source_keys:marked.map(f=>f.source_key)}});
+        if (!data) return setError(error?.detail ?? "Could not match the selection.");
+        const next = {...notes};
+        const matches: Pick[] = [];
+        for (const item of data.items) {
+          const file = marked.find(f=>f.source_key===item.source_key);
+          if (!file) continue;
+          const choice = item.choice;
+          if (!choice) {
+            next[file.source_key] = item.reason ?? "Match manually.";
+            continue;
+          }
+          delete next[file.source_key];
+          const edition = choice.movie_edition && editions[choice.movie_edition];
+          const label = [item.title, item.year, edition, item.episode_title, "TMDB "+choice.tmdb_id].filter(Boolean).join(" / ");
+          matches.push({file, choice, label});
+        }
+        setNotes(next);
+        setPicks([...picks,...matches]);
+        setMarked([]);
         setQuery("");
       } else if (action === "preview") {
         const {data,error} = await api.POST(`${endpoint}/review`, {body:{choices}});
@@ -142,11 +166,12 @@ function ImportPanel({close}: {close: () => void}) {
         setPicks([...picks, ...marked.map(file => ({file, label:title.movie_edition ? label + " / " + editions[title.movie_edition as keyof typeof editions] : label, choice:{
           source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode,
         }}))]);
+        setNotes(Object.fromEntries(Object.entries(notes).filter(([key])=>!marked.some(f=>f.source_key===key))));
         setMarked([]); setFinding(false); setError(""); setQuery("");
         dialog.current?.scrollTo(0,0);
       }}/>
     </> : <>
-      <p>Place finished videos in <strong>imports</strong> under completed downloads. Select up to 24 files and match them to movies or series. Only your search terms and selected title IDs go to TMDB.</p>
+      <p>Place finished videos in <strong>imports</strong> under completed downloads. Select up to 24 files and match them to movies or series. Scanning stays local. Auto-match sends titles or IDs parsed from selected filenames and folders to TMDB.</p>
       <Button variant="secondary" onClick={() => void submit("scan")} disabled={busy}>{files ? "Rescan and clear matches" : "Scan folder"}</Button>
       {picks.length > 0 && <>
         <div className="collection-search"><strong>{picks.length} matched</strong>
@@ -172,6 +197,11 @@ function ImportPanel({close}: {close: () => void}) {
           <Input type="search" aria-label="Filter files" placeholder="Filter by folder or filename" value={query} onChange={e=>setQuery(e.target.value)}/>
           <Button disabled={busy || !marked.length} onClick={()=>{setFinding(true); setError(""); dialog.current?.scrollTo(0,0);}}>Match selected ({marked.length})</Button>
         </div>
+        <div className="actions">
+          <Button variant="secondary" disabled={busy || !marked.length} onClick={()=>void submit("match")}>Auto-match selected ({marked.length})</Button>
+        </div>
+        <p>Use a movie title and year or a series name and episode code such as S02E01. Check suggested titles before importing.</p>
+        {Object.keys(notes).length > 0 && <p role="status">{Object.keys(notes).length} {Object.keys(notes).length === 1 ? "file needs" : "files need"} manual matching. Select one movie or episodes of the same series and choose Match selected.</p>}
         {handled.length > 0 && <label className="monitor-check"><input type="checkbox" checked={showImported}
           onChange={e=>setShowImported(e.target.checked)}/>Show queued and previously imported files ({handled.length})</label>}
         {selectable.length > 1 && <div className="actions">
@@ -183,7 +213,7 @@ function ImportPanel({close}: {close: () => void}) {
         <ul>{filtered.map(f=><li key={f.source_key}>
           <label className="monitor-check"><input type="checkbox" checked={marked.includes(f)} disabled={busy || !selectable.includes(f) || !marked.includes(f) && marked.length >= slots}
             onChange={e=>setMarked(e.target.checked ? [...marked,f] : marked.filter(v=>v!==f))}/>
-            <span>{f.name}<small>{videoSize(f.size)} {f.last_status && ' / '+f.last_status}</small></span></label>
+            <span>{f.name}<small>{videoSize(f.size)} {f.last_status && ' / '+f.last_status}</small>{notes[f.source_key] && <small>{notes[f.source_key]}</small>}</span></label>
         </li>)}</ul>
       </>}
     </>}

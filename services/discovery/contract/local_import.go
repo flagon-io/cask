@@ -22,6 +22,20 @@ type LocalImportChoice struct {
 	Season       int    `json:"season" minimum:"0" maximum:"999"`
 	Episode      int    `json:"episode" minimum:"0" maximum:"9999"`
 }
+type LocalImportMatchInput struct {
+	SourceKeys []string `json:"source_keys" nullable:"false" minItems:"1" maxItems:"24" uniqueItems:"true"`
+}
+type LocalImportSuggestion struct {
+	SourceKey    string             `json:"source_key"`
+	Choice       *LocalImportChoice `json:"choice,omitempty"`
+	Title        string             `json:"title,omitempty"`
+	Year         string             `json:"year,omitempty"`
+	EpisodeTitle string             `json:"episode_title,omitempty"`
+	Reason       string             `json:"reason,omitempty"`
+}
+type LocalImportMatches struct {
+	Items []LocalImportSuggestion `json:"items" nullable:"false"`
+}
 type LocalImportSelection struct {
 	Choices []LocalImportChoice `json:"choices" nullable:"false" minItems:"1" maxItems:"24"`
 }

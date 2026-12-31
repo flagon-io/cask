@@ -37,6 +37,15 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 	register("GET /v1/monitors/local-imports/jobs", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		response(w, s.localImportJobs(), nil)
 	})
+	register("POST /v1/monitors/local-imports/match", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.LocalImportMatchInput
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.matchLocalImports(r.Context(), in)
+		response(w, out, err)
+	})
 	register("POST /v1/monitors/local-imports/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.LocalImportSelection
 		if err := decode(w, r, &in); err != nil {
