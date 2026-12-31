@@ -325,6 +325,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrad
 FROM deluge-episode-fixture AS deluge-episode-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
+FROM deluge AS deluge-zip-footer
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --missing-zip-footer && touch /tmp/deluge-zip-footer.ok
+
 FROM deluge AS deluge-archive
 RUN --network=none timeout 420s node transmission.mjs --deluge --archive --zip-password && touch /tmp/deluge-archive.ok
 
@@ -459,6 +462,13 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
+FROM scratch AS archive-coverage
+COPY --from=deluge-archive /tmp/deluge-archive.ok /
+COPY --from=deluge-zip-footer /tmp/deluge-zip-footer.ok /
+COPY --from=deluge-rar /tmp/deluge-rar.ok /
+COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
+COPY --from=deluge-solid-season /tmp/deluge-solid-season.ok /
+
 FROM scratch AS deluge-season-a-checks
 COPY --from=deluge-series-source-upgrade /tmp/deluge-series-source-upgrade.ok /
 COPY --from=deluge-ordered-batch /tmp/deluge-ordered-batch.ok /
@@ -468,6 +478,7 @@ COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
 
 FROM scratch AS deluge-season-b-checks
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
+COPY --from=deluge-zip-footer /tmp/deluge-zip-footer.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /
 COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
 COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /

@@ -73,6 +73,10 @@ else:
         for source,member in files:
             out.write("/tmp/"+source,member)
 `,JSON.stringify(files),lockedZIP?"locked":"plain"],{maxBuffer:32<<20});
+  if(process.argv.includes("--missing-zip-footer")){
+    assert.equal(bytes.readUInt32LE(bytes.length-22),0x06054b50);
+    return torrent(name+".zip",[{bytes:bytes.subarray(0,-22)}]);
+  }
   return torrent(name+".zip",[{bytes}]);
 }
 async function checkArchive(file,release){
