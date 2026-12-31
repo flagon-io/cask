@@ -525,6 +525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/video-index/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect the next batch of indexed movies and episodes without modifying files */
+        post: operations["inspect-video-index"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversions": {
         parameters: {
             query?: never;
@@ -8235,6 +8252,7 @@ export interface components {
             issue?: "empty" | "unlabelled" | "ambiguous" | "overlap" | "parts";
             /** @enum {string} */
             kind: "movie" | "series";
+            streams?: components["schemas"]["VideoStreams"];
         };
         VideoIndexPage: {
             /**
@@ -8245,6 +8263,7 @@ export interface components {
             readonly $schema?: string;
             entries: components["schemas"]["VideoIndexEntry"][];
             failed: boolean;
+            inspecting?: boolean;
             /** Format: int64 */
             issues: number;
             /** Format: date-time */
@@ -8255,7 +8274,14 @@ export interface components {
             present: number;
             settings: components["schemas"]["VideoIndexSettings"];
             /** Format: int64 */
+            stream_warnings: number;
+            /** Format: int64 */
             total: number;
+            /**
+             * Format: int64
+             * @description Present videos without an inspection matching their indexed file identity.
+             */
+            unchecked: number;
             /**
              * @description Fallback means directory notifications are unavailable and a periodic scan will retry.
              * @enum {string}
@@ -8276,6 +8302,8 @@ export interface components {
             interval: "manual" | "hourly" | "daily" | "watch";
             /** Format: int64 */
             revision: number;
+            /** @description Opt in to bounded background stream inspections alongside automatic file scans. Omit to preserve the setting. */
+            streams?: boolean;
         };
         VideoInspection: {
             /**
@@ -8290,6 +8318,23 @@ export interface components {
             review: components["schemas"]["CodecReview"];
             /** @enum {string} */
             stream_state?: "ok" | "no_audio" | "unknown";
+        };
+        VideoStreams: {
+            /** @description First recognized audio codec excluding labelled commentary. */
+            audio?: string;
+            /** Format: int64 */
+            audio_tracks: number;
+            /** Format: date-time */
+            checked: string;
+            /** Format: int64 */
+            height?: number;
+            /** @enum {string} */
+            state: "ok" | "no_audio" | "unknown" | "rescan";
+            /** Format: int64 */
+            subtitles: number;
+            video?: string;
+            /** Format: int64 */
+            width?: number;
         };
         WantedDelugeBatch: {
             /**
@@ -12335,7 +12380,7 @@ export interface operations {
     "get-video-index": {
         parameters: {
             query?: {
-                view?: "all" | "changes" | "missing" | "issues";
+                view?: "all" | "changes" | "missing" | "issues" | "streams" | "unchecked";
                 q?: string;
                 offset?: number;
             };
@@ -12502,7 +12547,86 @@ export interface operations {
     "scan-video-index": {
         parameters: {
             query?: {
-                view?: "all" | "changes" | "missing" | "issues";
+                view?: "all" | "changes" | "missing" | "issues" | "streams" | "unchecked";
+                q?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoIndexPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "inspect-video-index": {
+        parameters: {
+            query?: {
+                view?: "all" | "changes" | "missing" | "issues" | "streams" | "unchecked";
                 q?: string;
                 offset?: number;
             };

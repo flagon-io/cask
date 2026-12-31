@@ -34,6 +34,7 @@ type snapshot struct {
 type Service struct {
 	restricted         *restrictedCatalog
 	videoIndexMu       sync.Mutex
+	videoStreamsMu     sync.Mutex
 	videoReschedule    chan struct{}
 	videoWatchStatus   string
 	collectionMu       sync.Mutex
@@ -244,6 +245,7 @@ func (s *Service) Handler(token string) http.Handler {
 		mux.Handle(method+" /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 		mux.Handle(method+" /v1/collections", auth.RequireService(token, http.HandlerFunc(s.serveCollection)))
 	}
+	mux.Handle("POST /v1/video-index/streams", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 	mux.Handle("PUT /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 	mux.Handle("PUT /v1/collections/watches", auth.RequireService(token, http.HandlerFunc(s.serveWatches)))
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))

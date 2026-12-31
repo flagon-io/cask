@@ -23,7 +23,7 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 	if q.Get("offset") == "" {
 		offset, err = 0, nil
 	}
-	if err != nil || offset < 0 || offset > 500000 || len(q.Get("q")) > 400 || view != "" && view != "all" && view != "missing" && view != "issues" && view != "changes" {
+	if err != nil || offset < 0 || offset > 500000 || len(q.Get("q")) > 400 || view != "" && view != "all" && view != "missing" && view != "issues" && view != "changes" && view != "streams" && view != "unchecked" {
 		w.WriteHeader(422)
 		return
 	}
@@ -50,7 +50,13 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(422)
 			return
 		}
-		res, err := db.ExecContext(ctx, "UPDATE settings SET revision=revision+1,cadence=? WHERE id=1 AND revision=?", in.Interval, in.Revision)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		defer tx.Rollback()
+		res, err := tx.ExecContext(ctx, "UPDATE settings SET revision=revision+1,cadence=? WHERE id=1 AND revision=?", in.Interval, in.Revision)
 		if err != nil {
 			w.WriteHeader(503)
 			return
@@ -59,8 +65,14 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(412)
 			return
 		}
+		var enabled bool
+		if err := tx.QueryRowContext(ctx, "UPDATE stream_settings SET enabled=CASE WHEN ?='manual' THEN 0 ELSE coalesce(?,enabled) END WHERE id=1 RETURNING enabled", in.Interval, in.Streams).Scan(&enabled); err != nil || tx.Commit() != nil {
+			w.WriteHeader(503)
+			return
+		}
+		in.Streams = &enabled
 		in.Revision++
-		if in.Interval == "watch" || s.videoWatchStatus != "" {
+		if in.Interval == "watch" || s.videoWatchStatus != "" || enabled {
 			s.videoWatchStatus = ""
 			select {
 			case s.videoReschedule <- struct{}{}:
@@ -70,7 +82,18 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(in)
 		return
 	case "POST":
-		if err := s.runVideoCheck(ctx, db, time.Now().UTC(), nil); err != nil {
+		if r.URL.Path == "/v1/video-index/streams" {
+			if !s.videoStreamsMu.TryLock() {
+				w.WriteHeader(409)
+				return
+			}
+			err := s.inspectIndexBatch(ctx, db, false)
+			s.videoStreamsMu.Unlock()
+			if err != nil {
+				w.WriteHeader(503)
+				return
+			}
+		} else if err := s.runVideoCheck(ctx, db, time.Now().UTC(), nil); err != nil {
 			w.WriteHeader(503)
 			return
 		}
@@ -79,6 +102,11 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		w.WriteHeader(503)
 		return
+	}
+	if s.videoStreamsMu.TryLock() {
+		s.videoStreamsMu.Unlock()
+	} else {
+		page.Inspecting = true
 	}
 	if page.Settings.Interval == "watch" {
 		page.WatchStatus = s.videoWatchStatus

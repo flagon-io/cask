@@ -79,8 +79,6 @@ type streamTags struct {
 	commentary bool
 }
 
-var commentaryLabel = regexp.MustCompile(`\b(?:commentar(?:y|ies)|audio ?kommentar|commentaires? audio|comentarios? del director)\b`)
-
 func (t *streamTags) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Language, Title string
@@ -90,7 +88,7 @@ func (t *streamTags) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	t.Language = raw.Language
-	t.commentary = commentaryLabel.MatchString(medianame.Words(raw.Title)) || commentaryLabel.MatchString(medianame.Words(raw.Handler))
+	t.commentary = medianame.Commentary(raw.Title, raw.Handler)
 	return nil
 }
 

@@ -14,7 +14,7 @@ import "./local-collections.css";
 type Report = components["schemas"]["VideoIndexPage"];
 type Interval = Report["settings"]["interval"];
 const endpoint = "/api/v1/catalog/video-index";
-const views = {changes:"Changes", missing:"Missing", issues:"Needs review", all:"All files"};
+const views = {changes:"Changes", missing:"Missing", issues:"Needs review", streams:"Stream warnings", unchecked:"Unchecked", all:"All files"};
 const changes = {baseline:"First scan", added:"Added", missing:"Missing", changed:"Changed", returned:"Returned"};
 const issues = {empty:"Empty file", unlabelled:"Missing show title or episode number", ambiguous:"Ambiguous episode numbers", overlap:"Overlapping episode files", parts:"Check movie part numbers and duplicate files"};
 
@@ -56,7 +56,7 @@ function Files({close}: {close: () => void}) {
   }, [view, search, offset, refresh]);
 
   useEffect(() => {
-    if (page?.settings.interval !== "watch" || busy || writing) return;
+    if ((page?.settings.interval !== "watch" && !page?.settings.streams && !page?.inspecting) || busy || writing) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
@@ -77,22 +77,25 @@ function Files({close}: {close: () => void}) {
         if (!signal.aborted) timer = setTimeout(refreshWatch, 5000);
       }
     }
-    timer = setTimeout(refreshWatch, page.watch_status === "starting" ? 500 : 5000);
+    timer = setTimeout(refreshWatch, page?.watch_status === "starting" ? 500 : 5000);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [page?.settings.interval, page?.watch_status, busy, writing, view, search, offset]);
+  }, [page?.settings.interval, page?.settings.streams, page?.inspecting, page?.watch_status, busy, writing, view, search, offset]);
 
-  async function update(interval?: Interval) {
+  async function update(interval?: Interval, streams=!!page?.settings.streams, inspect=false) {
     if (!page) return;
     setWriting(true);
     setError("");
     try {
       const api = await authenticatedApiClient();
       if (interval) {
-        const {data} = await api.PUT(endpoint, {body:{interval,revision:page.settings.revision}});
+        const {data} = await api.PUT(endpoint, {body:{interval,streams:interval!=="manual" && streams,revision:page.settings.revision}});
         if (!data) return setError("Could not save the schedule. Reload to check for another change.");
         setPage({...page, settings:data, watch_status:data.interval === "watch" ? "starting" : undefined});
       } else {
-        const {data} = await api.POST(endpoint, {params:{query:{view,q:search,offset:0}}});
+        const nextView=inspect && (view==="changes" || view==="missing") ? "all" : view;
+        const {data} = await api.POST(inspect ? `${endpoint}/streams` : endpoint, {params:{query:{view:nextView,q:search,offset:0}}});
+        if (inspect && !data) return setError("Could not check streams. A check may already be running. Reload and try again.");
+        setView(nextView);
         if (!data) return setError("Scan failed or already running. Check the library folders and permissions. The previous scan is still available.");
         setPage(data);
         setOffset(0);
@@ -126,6 +129,19 @@ function Files({close}: {close: () => void}) {
           <SelectItem value="daily">Daily</SelectItem>
         </SelectField>
       </div>
+      {page.settings.interval !== "manual" && <label className="monitor-check">
+        <input type="checkbox" disabled={writing || busy} checked={!!page.settings.streams}
+          onChange={e=>void update(page.settings.interval,e.target.checked)}/>
+        Inspect indexed video and audio streams in the background
+      </label>}
+      <div className="collection-scan">
+        <div><strong>{page.stream_warnings} stream {page.stream_warnings===1 ? "warning" : "warnings"}</strong>
+          <small>{page.unchecked} unchecked / {page.present} present</small>
+        </div>
+        <Button variant="secondary" disabled={writing || busy || page.inspecting || !page.present || page.failed}
+          onClick={()=>void update(undefined,false,true)}>{page.inspecting ? "Inspecting..." : "Inspect streams"}</Button>
+      </div>
+      <p>Inspect up to 500 indexed videos per batch, starting with unchecked files. This reads local files across the library, including files outside your search. No downloads or conversions.</p>
       {page.settings.interval === "watch" && <>
         <p role="status">{page.watch_status === "active"
           ? "Watching movie and TV folders. Changes are grouped into scans, with a full check every 15 minutes."
@@ -149,6 +165,14 @@ function Files({close}: {close: () => void}) {
           <div><bdi>{e.file}</bdi>
             <small>{e.kind==="movie"?"Movie":"Series"} / {e.bytes.toLocaleString()} bytes</small>
             <small>{new Date(e.at).toLocaleString()}</small>
+            {e.streams && <>
+              <small>{e.streams.state==="rescan" ? "File changed or unavailable. Scan files again." :
+                e.streams.state==="unknown" ? "Could not verify video format" :
+                e.streams.state==="no_audio" ? "No recognized main audio track" : "Video and audio recognized"}</small>
+              {e.streams.video && <small>{e.streams.width} x {e.streams.height} / {e.streams.video.toUpperCase()} / {e.streams.audio?.toUpperCase() ?? "No main audio"}</small>}
+              {e.streams.video && <small>Audio tracks {e.streams.audio_tracks} / Subtitles {e.streams.subtitles}</small>}
+              <small>Inspected {new Date(e.streams.checked).toLocaleString()}</small>
+            </>}
           </div>
           <div data-state={e.change==="missing" || e.issue ? "review" : "complete"}>
             {changes[e.change]}{e.issue && <small>{issues[e.issue]}</small>}
