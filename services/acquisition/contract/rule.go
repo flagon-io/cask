@@ -152,8 +152,8 @@ func (s *FormatSize) Contains(bytes int64) bool {
 // FormatCondition evaluates one part of a custom format. Combine conditions
 // of each kind first, then require every kind to match.
 type FormatCondition struct {
-	Kind     string      `json:"kind" enum:"title,source,resolution,size"`
-	Value    string      `json:"value" maxLength:"100" doc:"Go pattern over normalized release text, source name or resolution. Empty for size."`
+	Kind     string      `json:"kind" enum:"title,source,resolution,size,release_group"`
+	Value    string      `json:"value" maxLength:"100" doc:"Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size."`
 	Size     *FormatSize `json:"size,omitempty" doc:"Only for size conditions. Applies to the whole release, including packs."`
 	Negate   bool        `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
 	Required bool        `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
@@ -168,7 +168,7 @@ func (c FormatCondition) Valid() bool {
 		return false
 	}
 	switch c.Kind {
-	case "title":
+	case "title", "release_group":
 		return (FormatRule{Regex: true, Labels: c.Value}).Pattern() != nil
 	case "source":
 		return c.Value == "HDTV" || c.Value == "WEBDL" || c.Value == "WEBRip" || c.Value == "Bluray"

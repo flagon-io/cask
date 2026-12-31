@@ -4215,14 +4215,14 @@ export interface components {
         };
         FormatCondition: {
             /** @enum {string} */
-            kind: "title" | "source" | "resolution" | "size";
+            kind: "title" | "source" | "resolution" | "size" | "release_group";
             /** @description Invert this condition before combining it with its group. */
             negate?: boolean;
             /** @description Every required condition of this kind must pass. Without required conditions, any one must pass. */
             required?: boolean;
             /** @description Only for size conditions. Applies to the whole release, including packs. */
             size?: components["schemas"]["FormatSize"];
-            /** @description Go pattern over normalized release text, source name or resolution. Empty for size. */
+            /** @description Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size. */
             value: string;
         };
         FormatMatch: {
@@ -4246,6 +4246,8 @@ export interface components {
             normalized: string;
             /** @enum {string} */
             rejection?: "format" | "resolution" | "quality_source" | "codec" | "excluded" | "language" | "audio" | "edition" | "format_required" | "format_blocked" | "score";
+            /** @description Release group parsed before label normalization, when recognized. */
+            release_group?: string;
             /** @description Single resolution found in the sample release labels. */
             resolution?: string;
             /** Format: int64 */

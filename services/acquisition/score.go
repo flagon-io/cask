@@ -41,15 +41,23 @@ func matchesLabels(suffix, raw string) bool {
 	}
 	return false
 }
-func matchesFormat(suffix string, size int64, f contract.FormatRule) bool {
-	return matchingBranch(suffix, size, f) >= 0
+
+type releaseLabels struct {
+	suffix string
+	group  string
+	size   int64
 }
 
-func matchingBranch(suffix string, size int64, f contract.FormatRule) int {
+func (l releaseLabels) matchesFormat(f contract.FormatRule) bool {
+	return l.matchingBranch(f) >= 0
+}
+
+func (l releaseLabels) matchingBranch(f contract.FormatRule) int {
+	suffix := l.suffix
 	if matchesLabels(suffix, f.Except) {
 		return -1
 	}
-	if !matchesLabels(suffix, f.PrimaryExcept) && matchesGroups(suffix, f.Groups) && matchesPrimary(suffix, size, f) {
+	if !matchesLabels(suffix, f.PrimaryExcept) && matchesGroups(suffix, f.Groups) && l.matchesPrimary(f) {
 		return 0
 	}
 	for i, alt := range f.Alternatives {
@@ -69,9 +77,10 @@ func matchesGroups(suffix string, groups []string) bool {
 	return true
 }
 
-func matchesPrimary(suffix string, size int64, f contract.FormatRule) bool {
+func (l releaseLabels) matchesPrimary(f contract.FormatRule) bool {
+	suffix := l.suffix
 	if len(f.Conditions) > 0 {
-		return matchesConditions(suffix, size, f.Conditions)
+		return l.matchesConditions(f.Conditions)
 	}
 	if f.Regex {
 		re := f.Pattern()
@@ -91,12 +100,15 @@ func matchesPrimary(suffix string, size int64, f contract.FormatRule) bool {
 // Conditions of one kind form a single group. If any are required they
 // must all pass, otherwise one successful condition is enough. Never
 // infer a negative match from a missing or ambiguous source label.
-func matchesConditions(suffix string, size int64, conditions []contract.FormatCondition) bool {
-	var title, source, resolution, sized bool
+func (l releaseLabels) matchesConditions(conditions []contract.FormatCondition) bool {
+	suffix := l.suffix
+	var title, source, resolution, sized, group bool
 	for _, c := range conditions {
 		switch c.Kind {
 		case "title":
 			title = true
+		case "release_group":
+			group = true
 		case "source":
 			source = true
 		case "resolution":
@@ -110,13 +122,18 @@ func matchesConditions(suffix string, size int64, conditions []contract.FormatCo
 	if title && !matchesConditionGroup(conditions, "title", suffix, 0) {
 		return false
 	}
+	// As with manager regexes, no parsed group means no positive match.
+	// An inverted pattern can still match an untagged release.
+	if group && !matchesConditionGroup(conditions, "release_group", l.group, 0) {
+		return false
+	}
 	if resolution {
 		values := resolutions.FindAllString(suffix, 2)
 		if len(values) != 1 || !matchesConditionGroup(conditions, "resolution", values[0], 0) {
 			return false
 		}
 	}
-	if sized && (size <= 0 || !matchesConditionGroup(conditions, "size", "", size)) {
+	if sized && (l.size <= 0 || !matchesConditionGroup(conditions, "size", "", l.size)) {
 		return false
 	}
 	if source {
@@ -131,7 +148,7 @@ func matchesConditions(suffix string, size int64, conditions []contract.FormatCo
 		}
 		return matchesConditionGroup(conditions, "source", value, 0)
 	}
-	return title || resolution || sized
+	return title || resolution || sized || group
 }
 
 func matchesConditionGroup(conditions []contract.FormatCondition, kind, value string, size int64) bool {
@@ -147,7 +164,7 @@ func matchesConditionGroup(conditions []contract.FormatCondition, kind, value st
 				return false
 			}
 			match = c.Size.Contains(size)
-		case "title":
+		case "title", "release_group":
 			re := (contract.FormatRule{Regex: true, Labels: c.Value}).Pattern()
 			if re == nil {
 				return false
@@ -165,7 +182,8 @@ func matchesConditionGroup(conditions []contract.FormatCondition, kind, value st
 	return anyMatch
 }
 
-func rejectLabels(suffix string, size int64, rule *contract.MovieRule) string {
+func (l releaseLabels) rejectLabels(rule *contract.MovieRule) string {
+	suffix := l.suffix
 	if rule == nil {
 		return ""
 	}
@@ -180,16 +198,18 @@ func rejectLabels(suffix string, size int64, rule *contract.MovieRule) string {
 		return "edition"
 	}
 	for _, f := range rule.Formats {
-		if f.Mode == "require" && !matchesFormat(suffix, size, f) {
+		if f.Mode == "require" && !l.matchesFormat(f) {
 			return "format_required"
 		}
-		if f.Mode == "reject" && matchesFormat(suffix, size, f) {
+		if f.Mode == "reject" && l.matchesFormat(f) {
 			return "format_blocked"
 		}
 	}
 	return ""
 }
-func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCandidate) bool {
+
+func (l releaseLabels) scoreRelease(rule *contract.MovieRule, hit *contract.MovieCandidate) bool {
+	suffix := l.suffix
 	if rule == nil {
 		return true
 	}
@@ -205,7 +225,7 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 		hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: "Custom labels", Points: rule.ScoreCustom})
 	}
 	for _, f := range rule.Formats {
-		if f.Mode == "score" && matchesFormat(suffix, hit.SizeBytes, f) {
+		if f.Mode == "score" && l.matchesFormat(f) {
 			hit.Score += f.Points
 			hit.Breakdown = append(hit.Breakdown, contract.ScoreContribution{Label: f.Name, Points: f.Points})
 		}
@@ -220,8 +240,10 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	if len(in.Limits.Formats) > contract.MaxFormats {
 		return result, fail(400, "Use up to "+strconv.Itoa(contract.MaxFormats)+" formats")
 	}
+	usesGroup := false
 	for i, f := range in.Limits.Formats {
 		for n, c := range f.Conditions {
+			usesGroup = usesGroup || c.Kind == "release_group"
 			if c.Kind == "size" && in.SizeBytes <= 0 {
 				return result, fail(400, "Enter the whole release size for this profile.")
 			}
@@ -233,12 +255,22 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 			return result, fail(400, "Check the regular expression in format "+strconv.Itoa(i+1)+". Use a short Go pattern that does not match empty text.")
 		}
 	}
-	suffix := words(in.Suffix)
+	raw := in.Suffix
+	if usesGroup {
+		// A leading fansub tag precedes the series title and absolute
+		// episode number. Keep it out of the normalized title conditions.
+		result.ReleaseGroup, raw = leadingReleaseGroup(raw)
+		if result.ReleaseGroup == "" {
+			result.ReleaseGroup = parseReleaseGroup(raw, false)
+		}
+	}
+	suffix := words(raw)
 	if in.SizeBytes < 0 || suffix == "" || utf8.RuneCountInString(in.Suffix) > 512 || !in.Limits.Valid() {
 		return result, fail(400, "Enter valid quality limits and release text")
 	}
 	rule := &contract.MovieRule{QualityLimits: in.Limits}
 	result.Normalized = suffix
+	labels := releaseLabels{suffix: suffix, group: result.ReleaseGroup, size: in.SizeBytes}
 	if found := resolutions.FindAllString(suffix, 2); len(found) == 1 {
 		result.Resolution = found[0]
 	}
@@ -248,14 +280,14 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	}
 	result.Matched = []string{}
 	for _, f := range rule.Formats {
-		if branch := matchingBranch(suffix, in.SizeBytes, f); branch >= 0 {
+		if branch := labels.matchingBranch(f); branch >= 0 {
 			result.Matches = append(result.Matches, contract.FormatMatch{Name: f.Name, Branch: branch})
 			result.Matched = append(result.Matched, f.Name)
 		}
 	}
-	_, _, result.Rejection = checkSuffix(suffix, "", in.SizeBytes, rule)
+	_, _, result.Rejection = labels.checkSuffix("", rule)
 	hit := contract.MovieCandidate{SizeBytes: in.SizeBytes, Breakdown: []contract.ScoreContribution{}}
-	if !scoreRelease(suffix, rule, &hit) && result.Rejection == "" {
+	if !labels.scoreRelease(rule, &hit) && result.Rejection == "" {
 		result.Rejection = "score"
 	}
 	result.Score, result.Breakdown = hit.Score, hit.Breakdown

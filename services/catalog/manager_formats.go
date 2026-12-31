@@ -167,10 +167,17 @@ func (f managerFormat) releaseRule(manager, secret string) (string, []acquisitio
 		}
 		raw := s.Fields[0].Value
 		switch s.Implementation {
-		case "ReleaseTitleSpecification":
+		case "ReleaseTitleSpecification", "ReleaseGroupSpecification":
 			c.Kind = "title"
+			if s.Implementation == "ReleaseGroupSpecification" {
+				c.Kind = "release_group"
+				simple = false
+			}
 			if json.Unmarshal(raw, &c.Value) != nil || secret != "" && strings.Contains(c.Value, secret) || !c.Valid() {
 				return "", nil, "expression"
+			}
+			if c.Kind == "release_group" {
+				break
 			}
 			simple = simple && !c.Negate
 			titles = append(titles, c.Value)

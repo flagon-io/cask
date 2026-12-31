@@ -73,6 +73,7 @@ export function useScoreBaselines(resetConsent: () => void) {
       {draft.error && <small role="alert">{draft.error}</small>}
       {result && <small role="status">
         Current score {result.score} points. {result.breakdown.map(b => b.label + " " + b.points).join(", ")}
+        {limits.formats?.some(f => f.conditions?.some(c => c.kind === "release_group")) && <> Release group {result.release_group ?? "unknown"}.</>}
         {" "}Replacements must keep {file.quality} and gain at least {limits.upgrade_delta || 1} points.
         {!baseline(file, limits, target) && " Set a positive target with that gain."}
       </small>}

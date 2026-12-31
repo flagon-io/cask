@@ -29,14 +29,14 @@ export function validCondition({ kind, value, size }: Condition) {
       sizeBytes(size.min_gib) < sizeBytes(size.max_gib);
   }
   if (size) return false;
-  return kind === "title" ? validPattern(value) : choices[kind]?.includes(value);
+  return kind === "title" || kind === "release_group" ? validPattern(value) : choices[kind]?.includes(value);
 }
 
 export function describeCondition({ kind, value, size, negate, required }: Condition) {
   if (kind === "size" && size) {
     return [required && "Required", negate && "Invert", `${size.min_gib} GiB < size <= ${size.max_gib} GiB`].filter(Boolean).join(" ");
   }
-  const label = kind === "title" ? "Title pattern" : kind === "source" ? "Source" : "Resolution";
+  const label = { title: "Title pattern", release_group: "Release group", source: "Source", resolution: "Resolution", size: "Size" }[kind];
   return [required && "Required", label, negate && "excluding", value].filter(Boolean).join(" ");
 }
 
@@ -53,6 +53,7 @@ export function GroupedConditions({ conditions, change }: {
       all of those must match and the others of that type are ignored.
       Invert flips a condition before matching. Title patterns use Go regular
       expressions on normalized text after the year or episode number.
+      Release group patterns match the parsed group alone. Inverting a group pattern also matches untagged releases.
     </small>
     {conditions.map(({ kind, value, size, required, negate }, i) => (
       <fieldset className="format-alternative" key={i}>
@@ -64,9 +65,10 @@ export function GroupedConditions({ conditions, change }: {
               const type = next as Condition["kind"];
               update(i, type === "size"
                 ? { kind: type, value: "", size: { min_gib: 0, max_gib: 1 } }
-                : { kind: type, value: type === "title" ? "" : choices[type][0], size: undefined });
+                : { kind: type, value: type === "title" || type === "release_group" ? "" : choices[type][0], size: undefined });
             }}>
               <SelectItem value="title">Title pattern</SelectItem>
+              <SelectItem value="release_group">Release group</SelectItem>
               <SelectItem value="source">Source</SelectItem>
               <SelectItem value="resolution">Resolution</SelectItem>
               <SelectItem value="size">Release size</SelectItem>
@@ -83,9 +85,9 @@ export function GroupedConditions({ conditions, change }: {
             </Label>
             <small>Use the full download size, including every episode in a pack.</small>
           </> : <Label>
-            {kind === "title" ? "Pattern" : "Value"}
-            {kind === "title" ? (
-              <Input maxLength={100} value={value} placeholder="web (dl|rip)"
+            {kind === "title" || kind === "release_group" ? "Pattern" : "Value"}
+            {kind === "title" || kind === "release_group" ? (
+              <Input maxLength={100} value={value} placeholder={kind === "release_group" ? "^Example$" : "web (dl|rip)"}
                 onChange={e => update(i, { value: e.target.value })} />
             ) : (
               <SelectField value={value} onValueChange={v => update(i, { value: v })}>

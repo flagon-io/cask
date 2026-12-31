@@ -12,7 +12,7 @@ func TestQualityOrder(t *testing.T) {
 		"1080p.Blu-ray.REMUX": 1, "REMUX.1080p.BluRay": 1, "1080p.WEB": 2, "1080p.WEB-DL": 2, "1080p.WEBRip": 2, "720p.HDTV": 3,
 		"720p.WEB": 0, "1080p.BluRay": 0, "1080p.WEBRip.REMUX": 0, "1080p.HDTV": 0, "1080p.x265": 0, "1080p.WEB-DL.BluRay": 0,
 	} {
-		_, tier, _ := checkSuffix(words(suffix), "", 0, &contract.MovieRule{QualityLimits: limits})
+		_, tier, _ := (releaseLabels{suffix: words(suffix)}).checkSuffix("", &contract.MovieRule{QualityLimits: limits})
 		result, err := testFormat(contract.FormatSample{Limits: limits, Suffix: suffix})
 		if err != nil || tier != want || (result.Rejection == "quality_source") != (want == 0) {
 			t.Errorf("%s: %d, %v %v", suffix, tier, result, err)
