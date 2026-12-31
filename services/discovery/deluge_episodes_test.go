@@ -135,6 +135,15 @@ func TestLooseDelugeTitles(t *testing.T) {
 	const file = "The.Show.2019.The.Return.mkv"
 	check(file, true)
 	check("The Show (2019)/The Return.mkv", true)
+	const numbered = "The Show (2019)/02 - The Return.mkv"
+	check(numbered, true)
+	check("The.Show.2019.E02.The.Return.mkv", true)
+	check("The Show (2019) - Episode 02 - The Return.mkv", true)
+	check("The.Show.2019.02 - The Return.mkv", true)
+	check("The.Show.2019.02.The.Return.mkv", false)
+	check("The.Show.2019.00 - The Return.mkv", false)
+	check("The Show (2019)/2021-02-02 - The Return.mkv", false)
+	check("The Show (2019)/E03 The Return.mkv", false)
 	for _, name := range []string{"The.Show.The.Return.mkv", "The.Show.2018.The.Return.mkv", "The Return.mkv", "Other/The.Show.2019.The.Return.mkv", "The.Show.2019.The.Start.mkv", "The.Show.2019.01 - The Return.mkv", "The.Show.2019.The.Return.1080p.mkv", "The.Show.2019.The.Return.trailer.mkv"} {
 		check(name, false)
 	}
@@ -142,8 +151,13 @@ func TestLooseDelugeTitles(t *testing.T) {
 	st.matchTitles = true
 	check(file, false)
 	st.matchTitles = false
+	check(numbered, false)
 	st.matchLooseTitles = true
+	st.looseEpisodes = map[int]map[string]looseEpisode{}
+	check(numbered, true)
 	check(file, true)
+	check("The Show (2019)/01 - The Return.mkv", false)
+	st.looseEpisodes = nil
 	check("The.Show.S02/The Return.mkv", false)
 	for _, other := range []contract.Episode{
 		{Number: 1, Name: "THE-return!", AirDate: "2099-01-01", ProviderID: 10},
@@ -152,6 +166,7 @@ func TestLooseDelugeTitles(t *testing.T) {
 	} {
 		seasons[[2]int{42, 1}].Episodes[0] = other
 		check(file, false)
+		check(numbered, false)
 	}
 	seasons[[2]int{42, 1}] = contract.Season{Number: 1}
 	check(file, false)

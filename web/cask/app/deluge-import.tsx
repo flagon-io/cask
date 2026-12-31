@@ -90,7 +90,7 @@ export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refr
             <input type="checkbox" checked={matchLooseTitles} onChange={e => setMatchLooseTitles(e.target.checked)} />
             Match episode titles without season folders
           </label>
-          <p>For Show (2020)/Departure.mkv or Show.2020.Departure.mkv, check that only one regular episode has that title. Supports up to 12 seasons.</p>
+          <p>Use Show (2020)/Departure.mkv or Show.2020.02 - Departure.mkv. The title must be unique across regular seasons and any episode number must match. Supports up to 12 seasons.</p>
           <label className="monitor-check">
             <input type="checkbox" checked={matchDates} onChange={e => setMatchDates(e.target.checked)} />
             Match episodes by air date

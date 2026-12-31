@@ -122,7 +122,7 @@ if(watchBatch)for(let n=4;n<=14;n++){
 if(nestedSeason){
   if(matchTitles)episodes[0].name="01 - Return.webm";
   for(const ep of episodes)ep.name="Season 02/"+ep.name;
-  if(matchTitles)episodes[2].name="Unselected.webm";
+  if(matchTitles)episodes[2].name="03 - Unselected.webm";
 }
 const selective=process.argv.includes("--selective");
 if(selective)episodes.push({name:"Fixture.Discovery.Series.S02E02.Alternate.webm",bytes:video});

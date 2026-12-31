@@ -20,7 +20,7 @@ import (
 )
 
 func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
-	for _, kind := range []string{"manual", "title", "date", "whole series", "loose title", "loose folder"} {
+	for _, kind := range []string{"manual", "title", "date", "whole series", "loose title", "loose folder", "loose numbered"} {
 		t.Run(kind, func(t *testing.T) { testDelugeEpisodeRecheck(t, kind) })
 	}
 }
@@ -41,6 +41,8 @@ func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 		name = "The.Show.S02/2020-01-02.mkv"
 	case "loose title":
 		name = "The.Show.2019.Return.mkv"
+	case "loose numbered":
+		name = "The Show (2019)/01 - Return.mkv"
 	case "loose folder":
 		name = "The Show (2019)/Return.mkv"
 	case "whole series":
