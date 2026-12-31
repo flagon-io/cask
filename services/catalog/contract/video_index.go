@@ -2,7 +2,7 @@ package contract
 
 type VideoIndexSettings struct {
 	Revision int    `json:"revision" minimum:"0"`
-	Interval string `json:"interval" enum:"manual,hourly,daily"`
+	Interval string `json:"interval" enum:"manual,hourly,daily,watch" doc:"Watch batches filesystem notifications with a 15 minute reconciliation scan."`
 }
 
 type VideoIndexEntry struct {
@@ -15,12 +15,13 @@ type VideoIndexEntry struct {
 }
 
 type VideoIndexPage struct {
-	Settings VideoIndexSettings `json:"settings"`
-	LastScan string             `json:"last_scan,omitempty" format:"date-time"`
-	Failed   bool               `json:"failed"`
-	Present  int                `json:"present"`
-	Missing  int                `json:"missing"`
-	Issues   int                `json:"issues"`
-	Total    int                `json:"total"`
-	Entries  []VideoIndexEntry  `json:"entries" nullable:"false"`
+	WatchStatus string             `json:"watch_status,omitempty" enum:"starting,active,fallback" doc:"Fallback means directory notifications are unavailable and a periodic scan will retry."`
+	Settings    VideoIndexSettings `json:"settings"`
+	LastScan    string             `json:"last_scan,omitempty" format:"date-time"`
+	Failed      bool               `json:"failed"`
+	Present     int                `json:"present"`
+	Missing     int                `json:"missing"`
+	Issues      int                `json:"issues"`
+	Total       int                `json:"total"`
+	Entries     []VideoIndexEntry  `json:"entries" nullable:"false"`
 }

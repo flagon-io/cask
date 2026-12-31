@@ -7788,6 +7788,11 @@ export interface components {
             settings: components["schemas"]["VideoIndexSettings"];
             /** Format: int64 */
             total: number;
+            /**
+             * @description Fallback means directory notifications are unavailable and a periodic scan will retry.
+             * @enum {string}
+             */
+            watch_status?: "starting" | "active" | "fallback";
         };
         VideoIndexSettings: {
             /**
@@ -7796,8 +7801,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/VideoIndexSettings.json
              */
             readonly $schema?: string;
-            /** @enum {string} */
-            interval: "manual" | "hourly" | "daily";
+            /**
+             * @description Watch batches filesystem notifications with a 15 minute reconciliation scan.
+             * @enum {string}
+             */
+            interval: "manual" | "hourly" | "daily" | "watch";
             /** Format: int64 */
             revision: number;
         };

@@ -68,6 +68,7 @@ func (s *Service) openVideoIndex(ctx context.Context) (*sql.DB, error) {
 }
 
 type videoIndexScan struct {
+	watch   *videoWatch
 	insert  *sql.Stmt
 	folders []string
 }
@@ -86,7 +87,7 @@ func (v *videoIndexScan) add(ctx context.Context, path, kind, issue string, info
 
 // Stage the whole walk in a temporary table. Failed scans, including a
 // disappearing media mount, cannot turn the saved inventory into removals.
-func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time) error {
+func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time, watch *videoWatch) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -112,7 +113,7 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time) err
 	if err != nil {
 		return err
 	}
-	scan := videoIndexScan{insert: stmt}
+	scan := videoIndexScan{insert: stmt, watch: watch}
 	_, err = readLibrary(ctx, root, nil, &scan)
 	stmt.Close()
 	if err != nil {
@@ -168,8 +169,8 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time) err
 	return tx.Commit()
 }
 
-func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time) error {
-	if err := s.scanVideos(ctx, db, now); err != nil {
+func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time, watch *videoWatch) error {
+	if err := s.scanVideos(ctx, db, now, watch); err != nil {
 		save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
 		if _, saveErr := db.ExecContext(save, "UPDATE settings SET failed=1 WHERE id=1"); saveErr != nil {
@@ -180,10 +181,8 @@ func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time) 
 	return nil
 }
 
-func (s *Service) scheduledVideoCheck(ctx context.Context) error {
-	if !s.videoIndexMu.TryLock() {
-		return nil
-	}
+func (s *Service) checkVideoSchedule(ctx context.Context, watch *videoWatch, open func() directoryWatch) error {
+	s.videoIndexMu.Lock()
 	defer s.videoIndexMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
@@ -196,12 +195,27 @@ func (s *Service) scheduledVideoCheck(ctx context.Context) error {
 	if err := db.QueryRowContext(ctx, "SELECT cadence,scanned FROM settings WHERE id=1").Scan(&interval, &at); err != nil {
 		return err
 	}
+	if interval == "watch" {
+		s.videoWatchStatus = "fallback"
+		watch.dirs = open()
+		if err := s.runVideoCheck(ctx, db, time.Now().UTC(), watch); err != nil {
+			watch.stop()
+			return err
+		}
+		if watch.dirs != nil {
+			s.videoWatchStatus = "active"
+		}
+		// Refresh browsing after an external change. Acquisition still uses
+		// its own fresh, authenticated lookup before every submission.
+		s.invalidateInventory()
+		return nil
+	}
 	duration := map[string]time.Duration{"hourly": time.Hour, "daily": 24 * time.Hour}[interval]
 	last, _ := time.Parse(time.RFC3339Nano, at)
 	if duration == 0 || time.Since(last) < duration {
 		return nil
 	}
-	return s.runVideoCheck(ctx, db, time.Now().UTC())
+	return s.runVideoCheck(ctx, db, time.Now().UTC(), nil)
 }
 
 func videoIndexPage(ctx context.Context, db *sql.DB, view, search string, offset int) (contract.VideoIndexPage, error) {

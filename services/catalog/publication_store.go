@@ -81,11 +81,6 @@ func (s *Service) RunPublicationChecks(ctx context.Context) {
 	ticker := time.NewTicker(15 * time.Minute)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if _, err := os.Stat(s.videoIndexPath()); !errors.Is(err, os.ErrNotExist) {
-			if err := s.scheduledVideoCheck(ctx); err != nil && ctx.Err() == nil {
-				slog.Warn("Could not refresh the video file index")
-			}
-		}
 		// A deployment that never used the catalog store has no watches.
 		// Do not create playback.sqlite just to check for them.
 		if _, err := os.Stat(filepath.Join(filepath.Dir(s.configPath), "playback.sqlite")); !errors.Is(err, os.ErrNotExist) {

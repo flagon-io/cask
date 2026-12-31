@@ -66,6 +66,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			return err
 		}
 		defer d.Close()
+		if index != nil && index.watch != nil {
+			index.watch.observe(d)
+		}
 		var cuts []os.FileInfo
 		for {
 			if err := ctx.Err(); err != nil {

@@ -62,6 +62,7 @@ func main() {
 	go notify.RunChecks(ctx)
 	go library.RunSubtitleJobs(ctx)
 	go library.RunPublicationChecks(ctx)
+	go library.RunVideoChecks(ctx)
 	if err := discoveryService.ConfigureStorage(config.MediaStorage()); err != nil {
 		log.Fatal(err)
 	}

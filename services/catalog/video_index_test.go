@@ -97,7 +97,7 @@ func TestVideoIndex(t *testing.T) {
 	for i := range 53 {
 		collectionFile(t, root, fmt.Sprintf("Movies/Batch%02d.mkv", i))
 	}
-	if err := s.scheduledVideoCheck(t.Context()); err != nil {
+	if err := s.checkVideoSchedule(t.Context(), &videoWatch{}, newDirectoryWatch); err != nil {
 		t.Fatal(err)
 	}
 	if p := request("GET", "view=all&q=batch", "", 200); p.Total != 0 || p.Settings.Interval != "daily" {
@@ -112,7 +112,7 @@ func TestVideoIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.scheduledVideoCheck(t.Context()); err != nil {
+	if err := s.checkVideoSchedule(t.Context(), &videoWatch{}, newDirectoryWatch); err != nil {
 		t.Fatal(err)
 	}
 	if p := request("GET", "view=all&q=batch&offset=50", "", 200); p.Total != 53 || len(p.Entries) != 3 {

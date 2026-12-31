@@ -55,6 +55,32 @@ function Files({close}: {close: () => void}) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [view, search, offset, refresh]);
 
+  useEffect(() => {
+    if (page?.settings.interval !== "watch" || busy || writing) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refreshWatch() {
+      try {
+        if (document.hidden) return;
+        const api = await authenticatedApiClient();
+        const {data,response} = await api.GET(endpoint, {
+          params:{query:{view, q:search, offset}}, cache:"no-store", signal,
+        });
+        if (signal.aborted || response.status === 409) return;
+        if (!data) throw Error();
+        setPage(data);
+        setError(previous => previous === "Could not refresh file history. Showing the last results." ? "" : previous);
+      } catch {
+        if (!signal.aborted) setError("Could not refresh file history. Showing the last results.");
+      } finally {
+        if (!signal.aborted) timer = setTimeout(refreshWatch, 5000);
+      }
+    }
+    timer = setTimeout(refreshWatch, page.watch_status === "starting" ? 500 : 5000);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [page?.settings.interval, page?.watch_status, busy, writing, view, search, offset]);
+
   async function update(interval?: Interval) {
     if (!page) return;
     setWriting(true);
@@ -64,7 +90,7 @@ function Files({close}: {close: () => void}) {
       if (interval) {
         const {data} = await api.PUT(endpoint, {body:{interval,revision:page.settings.revision}});
         if (!data) return setError("Could not save the schedule. Reload to check for another change.");
-        setPage({...page, settings:data});
+        setPage({...page, settings:data, watch_status:data.interval === "watch" ? "starting" : undefined});
       } else {
         const {data} = await api.POST(endpoint, {params:{query:{view,q:search,offset:0}}});
         if (!data) return setError("Scan failed or already running. Check the library folders and permissions. The previous scan is still available.");
@@ -95,10 +121,19 @@ function Files({close}: {close: () => void}) {
         <SelectField aria-label="Scan schedule" value={page.settings.interval} disabled={busy || writing}
           onValueChange={value => void update(value as Interval)}>
           <SelectItem value="manual">Manual</SelectItem>
+          <SelectItem value="watch">Watch folders</SelectItem>
           <SelectItem value="hourly">Hourly</SelectItem>
           <SelectItem value="daily">Daily</SelectItem>
         </SelectField>
       </div>
+      {page.settings.interval === "watch" && <>
+        <p role="status">{page.watch_status === "active"
+          ? "Watching movie and TV folders. Changes are grouped into scans, with a full check every 15 minutes."
+          : page.watch_status === "fallback"
+            ? "Folder notifications unavailable. Cask will scan every 15 minutes and retry notifications. Check the mount and system watch limit."
+            : "Starting folder notifications..."}</p>
+        <p>Each batch scans the library. For busy libraries or network mounts, consider an hourly or daily schedule. Watching never starts downloads.</p>
+      </>}
       <div className="collection-tabs">
         {(Object.keys(views) as (keyof typeof views)[]).map(key =>
           <Button variant="secondary" key={key} disabled={writing} aria-pressed={view===key}
