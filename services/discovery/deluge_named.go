@@ -32,23 +32,19 @@ func delugeSeasonFolderNumber(m contract.Media, file string) int {
 	return season
 }
 
-func delugeNamedSeason(m contract.Media, file, relative string) (int, string) {
+func delugeNamedSeason(m contract.Media, file, relative string) (int, medianame.EpisodeTitle) {
 	if m.Kind != "series" || m.Daily || m.DailyTitle != "" || m.AbsoluteStart != 0 || m.EpisodeEnd != 0 || m.PackSpan != nil || !movieYear.MatchString(m.Year) || conflictingDownload(relative, m) || medianame.AncillaryVideo(file) {
-		return 0, ""
+		return 0, medianame.EpisodeTitle{}
 	}
 	season := delugeSeasonFolderNumber(m, file)
 	if season == 0 {
-		return 0, ""
+		return 0, medianame.EpisodeTitle{}
 	}
-	base := path.Base(file)
-	if _, _, labelled, _ := medianame.Episode(base); labelled {
-		return 0, ""
+	title := medianame.SeasonVideoTitle(season, path.Base(file))
+	if title.Key == "" || m.EpisodeNumber > 0 && !title.AllowsNumber(m.EpisodeNumber) {
+		return 0, medianame.EpisodeTitle{}
 	}
-	key := medianame.BoxTitleKey(season, strings.TrimSuffix(base, path.Ext(base)))
-	if key == "" {
-		return 0, ""
-	}
-	return season, key
+	return season, title
 }
 
 // Check the entire season, including future and undated episodes. A second
@@ -84,7 +80,7 @@ func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 	if st.automatic && !st.matchTitles {
 		return r, none, nil
 	}
-	n, key := delugeNamedSeason(r.Media, file, relative)
+	n, title := delugeNamedSeason(r.Media, file, relative)
 	if n == 0 || candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
 		return r, none, nil
 	}
@@ -100,7 +96,10 @@ func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 			st.namedEpisodes[coord] = index
 		}
 	}
-	ep := index[key]
+	ep := index[title.Key]
+	if !title.AllowsNumber(ep.Number) {
+		return r, none, nil
+	}
 	matched, ok := st.matchProviderEpisode(candidate, n, ep, now)
 	if !ok {
 		return r, none, nil

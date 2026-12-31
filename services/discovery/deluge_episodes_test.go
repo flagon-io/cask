@@ -137,14 +137,23 @@ func TestDelugeTitleMatches(t *testing.T) {
 	const good = "The.Show.S02.COMPLETE.1080p.WEB/my-return.mkv"
 	matched := test(good, true)
 	test("The Show (2019)/Season 02/My Return.webm", true)
+	const numbered = "The Show (2019)/Season 02/01 - My Return.webm"
+	test(numbered, true)
+	test("The Show/S02/Episode 01 - My Return.mkv", true)
+	test("The Show/S02/02 - My Return.mkv", false)
+	test("The Show/S02/01 - Next.mkv", false)
+	test("The Show/S02/02 - Next.mkv", false)
 	for _, file := range []string{"my-return.mkv", "S02/My Return.mkv", "The Show.S02-S03/My Return.mkv", "The.Show.2018.S02/My Return.mkv", "Other/S02/My Return.mkv", "Extras/The.Show.S02/My Return.mkv", "The Show/Season 02/My Return trailer.mkv", "The Show/S02/Next.mkv", "The Show/S02/My Return.S02E01.mkv", "The Show/S02/Return.mkv", "The Show/S02/Episode 1.mkv", "The Show/S03/My Return.mkv", "The Show/S00/My Return.mkv"} {
 		test(file, false)
 	}
 	st.automatic = true
+	test(numbered, false)
 	test(good, false)
 	st.matchTitles = true
+	test(numbered, true)
 	test(good, true)
 	list.Episodes[0].Name = "my...return"
+	test(numbered, false)
 	test(good, false)
 	list.Episodes[0] = next
 	list.Episodes[0].ProviderID = first.ProviderID

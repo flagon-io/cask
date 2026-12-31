@@ -88,8 +88,8 @@ func (s *Service) reviewTransfer(ctx context.Context, in contract.DelugeTransfer
 
 var delugeSeasonFolder = regexp.MustCompile(`^(.*) (?:s|season )([0-9]{1,3})(?: |$)`)
 
-// An episode with no title of its own can use the torrent's immediate
-// season folder. Never infer a show from a client mapping or save path.
+// An episode with no show name can use Show.S02/ or Show/Season 02/
+// inside the torrent. Never infer a show from a client mapping or save path.
 func delugeEpisodeFolder(file string) string {
 	base := path.Base(file)
 	if medianame.EpisodePrefix(base) != "" {
@@ -99,7 +99,15 @@ func delugeEpisodeFolder(file string) string {
 	if !exact {
 		return ""
 	}
-	parts := delugeSeasonFolder.FindStringSubmatch(medianame.Words(path.Base(path.Dir(file))))
+	dir := path.Dir(file)
+	if n, ok := medianame.BoxSeason(path.Base(dir)); ok {
+		root, _, nested := strings.Cut(dir, "/")
+		if !nested || n != span.Season || strings.Count(dir, "/") != 1 || medianame.AncillaryVideo(file) {
+			return ""
+		}
+		return medianame.Words(root)
+	}
+	parts := delugeSeasonFolder.FindStringSubmatch(medianame.Words(path.Base(dir)))
 	if parts == nil {
 		return ""
 	}

@@ -518,7 +518,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	// manager and library conflicts immediately before publication.
 	var blocked, mappingChanged, linkChanged bool
 	m.BeforePublish = func() bool {
-		if lookup.BoxTitleKey != "" && medianame.BoxFileKey(relative) == lookup.BoxTitleKey {
+		if lookup.BoxTitleKey != "" && medianame.BoxFileTitle(relative).Matches(lookup.BoxTitleKey, lookup.Episode) {
 			if _, err := s.bundle(ctx, r.Media, contract.Season{}, time.Now()); err != nil {
 				mappingChanged = true
 				return false

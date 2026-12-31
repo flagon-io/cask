@@ -38,6 +38,15 @@ func assignmentSeason(folder string, m contract.Media) (int, bool) {
 	return n, err == nil && !skipAssignment.MatchString(rest) && !assignmentYear.MatchString(rest) && !otherSeason.MatchString(rest)
 }
 
+func assignmentFolder(file string, m contract.Media) (int, bool) {
+	folder := path.Base(path.Dir(file))
+	if _, ok := medianame.BoxSeason(folder); ok {
+		n := delugeSeasonFolderNumber(m, file)
+		return n, n > 0
+	}
+	return assignmentSeason(medianame.Words(folder), m)
+}
+
 func assignableFile(m contract.Media, file, relative string) bool {
 	if splitMovieFile(m, file) || conflictingDownload(relative, m) || !movieYear.MatchString(m.Year) {
 		return false
@@ -56,8 +65,13 @@ func assignableFile(m contract.Media, file, relative string) bool {
 		return false
 	}
 	if m.Kind == "series" {
-		n, ok := assignmentSeason(folder, m)
+		n, ok := assignmentFolder(file, m)
 		if !ok || n != m.SeasonNumber || m.EpisodeEnd != 0 || m.AbsoluteStart != 0 || m.Daily || m.DailyTitle != "" {
+			return false
+		}
+		// A numbered title must agree with the listing. Manual selection
+		// is only for videos without such evidence.
+		if medianame.SeasonVideoTitle(n, base).Number != 0 {
 			return false
 		}
 		stem = strings.TrimPrefix(stem, title+" ")
@@ -113,14 +127,14 @@ func (j fulfillmentJob) assignedVideo() (string, *processing.Receipt) {
 func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string) string {
 	stamp, src := j.assignedVideo()
 	if stamp == "" {
-		if p := r.Media.PackSpan; j.fromSeasonPack() && p != nil && p.MatchTitles && p.TitleKey != "" && medianame.BoxFileKey(file) == p.TitleKey && medianame.BoxFileKey(relative) == p.TitleKey && !conflictingDownload(relative, r.Media) {
+		if p := r.Media.PackSpan; j.fromSeasonPack() && p != nil && p.MatchTitles && p.TitleKey != "" && medianame.BoxFileTitle(file).Matches(p.TitleKey, r.Media.EpisodeNumber) && medianame.BoxFileTitle(relative).Matches(p.TitleKey, r.Media.EpisodeNumber) && !conflictingDownload(relative, r.Media) {
 			return ""
 		}
 		return importConflict(r, relative)
 	}
-	_, titleKey := delugeNamedSeason(r.Media, file, relative)
+	_, title := delugeNamedSeason(r.Media, file, relative)
 	_, dated := delugeAirDate(r.Media, file, relative)
-	if src == nil || src.Sample == "" || src.Path != relative || titleKey == "" && !dated && !assignableFile(r.Media, file, relative) {
+	if src == nil || src.Sample == "" || src.Path != relative || title.Key == "" && !dated && !assignableFile(r.Media, file, relative) {
 		return "The assigned file or its labels changed. Review the transfer again."
 	}
 	return ""
@@ -146,8 +160,8 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 			}
 		}
 	}
-	if _, key := delugeNamedSeason(m, file, relative); key != "" {
-		if ep := delugeTitleIndex(season)[key]; ep.Number > 0 && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep) {
+	if _, title := delugeNamedSeason(m, file, relative); title.Key != "" {
+		if ep := delugeTitleIndex(season)[title.Key]; ep.Number > 0 && ep.Number == m.EpisodeNumber && ep.AirDate == m.ReleaseDate && released(m, time.Now()) && stamp == delugeTitleIdentity(m, ep) {
 			return true
 		}
 	}
@@ -207,7 +221,7 @@ func (s *Service) assignmentTargets(ctx context.Context, st delugeScope, cache d
 			}
 			return nil
 		}
-		n, ok := assignmentSeason(medianame.Words(path.Base(path.Dir(file))), m)
+		n, ok := assignmentFolder(file, m)
 		if !ok || approval && st.direct == nil && !seasonRequested(r, n) || !approval && n != m.SeasonNumber {
 			return nil
 		}
