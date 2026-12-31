@@ -49,18 +49,19 @@ type state struct {
 	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
-	cross       *crossSeeds
-	rssMu       sync.Mutex
-	rssHistory  map[string]rssSnapshot
-	healthMu    sync.Mutex
-	healthSaved time.Time
-	health      map[string]contract.SourceHealth
-	writeMu     sync.Mutex
-	receipts    []dispatchReceipt // protected by writeMu
-	mu          sync.Mutex
-	path        string
-	state       state
-	registry    *adapter.Registry
+	catalogTarget *url.URL
+	cross         *crossSeeds
+	rssMu         sync.Mutex
+	rssHistory    map[string]rssSnapshot
+	healthMu      sync.Mutex
+	healthSaved   time.Time
+	health        map[string]contract.SourceHealth
+	writeMu       sync.Mutex
+	receipts      []dispatchReceipt // protected by writeMu
+	mu            sync.Mutex
+	path          string
+	state         state
+	registry      *adapter.Registry
 	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
 	queueMu         sync.Mutex
 	history         []savedChange

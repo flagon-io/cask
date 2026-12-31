@@ -74,6 +74,15 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r)
 		})))
 	}
+	register("POST /v1/collections/search", func(w http.ResponseWriter, r *http.Request) {
+		var in contract.ShelfSearch
+		if err := decode(w, r, &in); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		out, err := s.searchShelf(r.Context(), token, in)
+		respond(w, out, err)
+	})
 	register("POST /v1/categories/detect", func(w http.ResponseWriter, r *http.Request) {
 		var in contract.CategoryProbe
 		if err := decode(w, r, &in); err != nil {

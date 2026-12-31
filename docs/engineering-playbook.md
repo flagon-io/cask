@@ -30,6 +30,7 @@ Follow the [pagination guide](https://www.syntaqx.com/docs/requests/pagination).
 
 - Catalog stores music, audiobook and comic watches as additional shelf keys in `publication_settings`. Existing book and magazine rows keep their revisions. Upgrade Catalog, gateway and web in that order. Older builds skip these new shelves during scheduled scans.
 
+- Acquisition calls the authenticated Catalog collection target endpoint before a shelf search and again after verifying a torrent. In split deployments configure `CASK_CATALOG_URL` for Acquisition. Upgrade Catalog and Acquisition before the gateway and web app. The new admin operation reuses the existing submission receipts and leaves movie and series policies unchanged.
 - Catalog adds optional comic reading order to the collection inventory. Rescan to populate local ComicInfo fields. Older builds ignore the extra response field and cannot interpret first-to-last issue range labels.
 - Upgrade Catalog, gateway and web in order before choosing calendar frequency. Explicit magazine dates are optional in the existing watch settings. Change calendar watches to regular schedules before downgrading. Older readers reject the new frequency.
 - Catalog adds the `video_totals` table to its private video index on open. Successful scans record one logical byte total per UTC day in the inventory transaction. Existing installations start collecting observations on the next scan. Older readers ignore the new table and optional response field.

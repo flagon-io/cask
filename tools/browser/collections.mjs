@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {mkdir,readFile,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
@@ -12,7 +14,33 @@ async function add(folder,file,data="fixture"){
   await writeFile(root+folder+"/"+file,data,{flag:"wx"});
 }
 let browser;
+let uploads=0;
+const info="d6:lengthi333e4:name8:Book.pdf12:piece lengthi16384e6:pieces20:01234567890123456789e";
+const hash=createHash("sha1").update(info).digest("hex");
+const sourceId="00000000-0000-7000-8000-000000000011";
+const clientId="00000000-0000-7000-8000-000000000012";
+const shelfFixture=createServer(async(req,res)=>{
+  if(req.url.startsWith("/feed")){
+    res.setHeader("Content-Type","application/xml");
+    return res.end(`<rss><channel><item><title>Sunset Book PDF</title><size>333</size><enclosure url="/file"/><attr name="infohash" value="${hash}"/></item></channel></rss>`);
+  }
+  if(req.url==="/file")return res.end("d4:info"+info+"e");
+  const chunks=[];
+  for await(const chunk of req)chunks.push(chunk);
+  const rpc=JSON.parse(Buffer.concat(chunks).toString());
+  let result=true;
+  if(rpc.method==="auth.login")res.setHeader("Set-Cookie","_session_id=test");
+  if(rpc.method==="core.get_session_state")result=[];
+  if(rpc.method==="core.add_torrent_file"){
+    assert.equal(rpc.params[0],hash+".torrent");
+    uploads++;
+    result=hash;
+  }
+  res.setHeader("Content-Type","application/json");
+  res.end(JSON.stringify({result,id:rpc.id}));
+});
 try{
+  await new Promise(resolve=>shelfFixture.listen(0,"127.0.0.1",resolve));
   const album="music/Artist/Sunrise {mbid-00000000-0000-4000-8000-000000000001} [tracks-2+2]";
   await mkdir(root+"movies",{recursive:true});
   await writeFile(root+"movies/Sunrise (2024) {tmdb-1200}.webm",video,{flag:"wx"});
@@ -109,6 +137,30 @@ try{
   await panel.getByLabel("Publication date").fill("2020-01-01");
   await button(panel,"Add watch").click();
   await panel.getByText("0 present / 1 missing / 0 to review").waitFor();
+  const endpoint=base+"/api/v1/acquisition/collections/search";
+  const origin="http://127.0.0.1:"+shelfFixture.address().port;
+  const auth=(await (await admin.request.get(base+"/api/auth/token")).json()).token;
+  for(const [id,kind,url] of [[sourceId,"torznab",origin+"/feed"],[clientId,"deluge",origin]]){
+    const saved=await admin.request.put(base+"/api/v1/acquisition/connections/"+id,{
+      headers:{Authorization:"Bearer "+auth,"If-None-Match":"*"},
+      data:{name:"Fixture "+kind,url,kind,is_enabled:true,secret:"fixture"}
+    });
+    assert.equal(saved.status(),200);
+  }
+  assert.equal((await member.request.post(endpoint,{headers:{Authorization:"Bearer "+token},
+    data:{kind:"books",watch:1,revision:2,source_id:sourceId,client_id:clientId}})).status(),403);
+  const missing=panel.locator(".publication-row").filter({hasText:"Sunset"});
+  await missing.getByText("Find a release").click();
+  await choose(missing.getByRole("combobox",{name:"Collection indexer"}),sourceId);
+  await choose(missing.getByRole("combobox",{name:"Collection download client"}),clientId);
+  await button(missing,"Search this indexer").click();
+  await missing.getByText("Sunset Book PDF").waitFor();
+  assert.equal(uploads,0);
+  await button(missing,"Send to Deluge").click();
+  await missing.getByText(/Submitted. Follow the transfer/).waitFor();
+  assert.equal(uploads,1);
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("PASS: reviewed a missing ISBN, checked the verified torrent and sent it once with explicit approval");
   await button(panel,"Magazines").click();
   await panel.getByText("Issue schedules (0)").click();
   await panel.getByLabel("Magazine title").fill("Orbit");
@@ -320,6 +372,7 @@ try{
   console.log("PASS: watched new TV folders and refreshed file history without a manual scan, then disabled notifications");
   console.log("PASS: admin-only file history captured additions, missing and returned videos after restart, including unlabelled TV files at 360px");
 } finally {
+  shelfFixture.close();
   shutdown();
   await browser?.close();
 }

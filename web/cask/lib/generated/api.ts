@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/acquisition/collections/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a missing collection release or confirm a verified torrent */
+        post: operations["search-collection-releases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/acquisition/connections": {
         parameters: {
             query?: never;
@@ -7698,6 +7715,45 @@ export interface components {
             /** @description TMDB API Read Access Token; empty clears the saved token */
             token: string;
         };
+        ShelfCandidate: {
+            /** Format: int64 */
+            bytes: number;
+            selection: string;
+            title: string;
+        };
+        ShelfSearch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ShelfSearch.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            client_id: string;
+            /** Format: int64 */
+            issue?: number;
+            /** @enum {string} */
+            kind: "music" | "books" | "audiobooks" | "magazines" | "comics";
+            /** Format: int64 */
+            revision: number;
+            /** @description Leave empty to search only. Confirm one exact listing for submission to the named writable Deluge client. */
+            selection?: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: int64 */
+            watch: number;
+        };
+        ShelfSearchResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ShelfSearchResult.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ShelfCandidate"][];
+            /** @enum {string} */
+            status: "preview" | "submitted" | "needs_review" | "blocked";
+        };
         SkipGroup: {
             can_allow: boolean;
             /** Format: uuid */
@@ -8770,6 +8826,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryMapping"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "search-collection-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfSearch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfSearchResult"];
                 };
             };
             /** @description Bad Request */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { ShelfSearch } from "./shelf-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authenticatedApiClient } from "@/lib/api-client";
@@ -139,6 +140,8 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
             {scanned && !!incomplete && <small>{incomplete} incomplete</small>}
             {scanned && !!lossy && <small>{lossy} awaiting lossless audio</small>}
             {scanned && !!gaps?.length && <small>Missing {gaps.join(", ")}{(missing>gaps.length || (!!incomplete && gaps.length===12))?"...":""}</small>}
+            {scanned && !report.failed && watch.identifier && (missing > 0 || (music && watch.release_group && !!lossy)) &&
+              <ShelfSearch key={JSON.stringify([report.revision,index,gaps])} kind={kind} revision={report.revision} watch={index} issues={serial ? gaps ?? undefined : undefined}/>}
             {next_date && <small>Due {next_date}{next_issue ? " (#"+next_issue+")" : ""}</small>}
           </div>
           {serial && <Button variant="secondary" disabled={disabled} onClick={event=>{

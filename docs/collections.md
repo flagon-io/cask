@@ -52,6 +52,12 @@ Choose **calendar** for irregular issues. Set the first issue and date, then ent
 
 On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not query publisher catalogs or submit downloads for these shelves. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
 
+## Find a missing release
+
+An administrator can expand **Find a release** on a missing edition, album, volume or due magazine issue. A release group waiting for lossless audio also qualifies. Select a Torznab or torrent RSS source and a writable Deluge connection. **Search this indexer** sends the watched title to that source. The first 25 listings are checked for the title, an enclosure, a v1 hash and a positive size up to 8 GiB. Review the exact edition, language, label and size. A title match alone cannot verify a provider ID.
+
+**Send to Deluge** repeats the search, verifies that the listing and bindings are unchanged, checks the torrent hash, size, file layout and allowed extensions, and scans the library again before submission. No magnets, nested folders, unrelated attachments or read-only clients are accepted. A lossless watch checks extensions before submission and needs verified audio codecs at import. A changed watch, occupied identity or incomplete scan blocks submission. Check **Activity** before retrying an uncertain result. Cask retains the last 512 dispatch receipts across restarts. Deluge also checks for an existing swarm.
+
 ## Import watched releases
 
 An administrator can review completed local releases against a shelf's active watches. Use a lowercase shelf directory. Inside its hidden `.incoming` directory place one complete release per folder. The folder name becomes the destination inside the shelf. Ordinary scans ignore the inbox.
