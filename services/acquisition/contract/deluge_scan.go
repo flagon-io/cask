@@ -3,6 +3,7 @@ package contract
 // DelugeScan is private. A review narrows observations by normalized title
 // prefixes per client binding. Confirmation resolves just the opaque IDs.
 type DelugeScan struct {
+	Watch         bool                `json:"watch,omitempty"`
 	RequestTitles []string            `json:"request_titles,omitempty"`
 	Titles        map[string][]string `json:"titles,omitempty"`
 	After         string              `json:"after,omitempty"`
@@ -17,6 +18,7 @@ type DelugeSource struct {
 }
 
 type DelugePage struct {
+	QueueKey    string         `json:"queue_key,omitempty"`
 	Observed    int            `json:"observed"`
 	Sources     []DelugeSource `json:"sources"`
 	Next        string         `json:"next,omitempty"`

@@ -12,6 +12,8 @@ import (
 // A client cannot turn an ordinary match into a new monitor by adding a title.
 type delugeScope struct {
 	automatic     bool
+	watchSeasons  delugeSeasons
+	watchLineups  map[int][]int
 	namedEpisodes map[[2]int]map[string]contract.Episode
 	matchTitles   bool
 	matchDates    bool

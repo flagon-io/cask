@@ -96,7 +96,7 @@ func (d delugeBroadcast) episode(list contract.Season, m contract.Media) (contra
 
 // A series-wide request with a loose file has no season hint. Inspect
 // every regular season within the transfer review budget or skip it.
-func (s *Service) datedLineup(ctx context.Context, seasons delugeSeasons, lineups map[int][]int, m contract.Media, date string) (contract.Season, error) {
+func (s *Service) datedLineup(ctx context.Context, seasons, shared delugeSeasons, lineups map[int][]int, m contract.Media, date string) (contract.Season, error) {
 	var found contract.Season
 	numbers, cached := lineups[m.TMDBID]
 	if !cached {
@@ -112,7 +112,7 @@ func (s *Service) datedLineup(ctx context.Context, seasons delugeSeasons, lineup
 		lineups[m.TMDBID] = numbers
 	}
 	for _, n := range numbers {
-		list, err := s.delugeSeason(ctx, seasons, m.TMDBID, n)
+		list, err := s.delugeSeason(ctx, seasons, shared, m.TMDBID, n)
 		if err != nil {
 			return contract.Season{}, err
 		}
@@ -155,12 +155,12 @@ func (s *Service) datedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 	var list contract.Season
 	var err error
 	if n == 0 {
-		list, err = s.datedLineup(ctx, seasons, lineups, r.Media, d.date)
+		list, err = s.datedLineup(ctx, seasons, st.watchSeasons, lineups, r.Media, d.date)
 	} else {
 		if candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
 			return r, none, "", nil
 		}
-		list, err = s.delugeSeason(ctx, seasons, r.Media.TMDBID, n)
+		list, err = s.delugeSeason(ctx, seasons, st.watchSeasons, r.Media.TMDBID, n)
 	}
 	if err != nil || list.Number < 1 {
 		return r, none, "", err

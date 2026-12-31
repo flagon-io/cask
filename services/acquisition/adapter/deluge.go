@@ -239,24 +239,38 @@ func (s *delugeAdapter) completed(ctx context.Context, c Connection, hash string
 	if err != nil {
 		return unknown
 	}
-	var info struct {
-		Finished  *bool    `json:"is_finished"`
-		Progress  *float64 `json:"progress"`
-		Directory string   `json:"save_path"`
-		State     string   `json:"state"`
-		Files     []struct {
-			Path  string `json:"path"`
-			Size  int64  `json:"size"`
-			Index *int   `json:"index"`
-		} `json:"files"`
-		FileProgress   []float64 `json:"file_progress"`
-		FilePriorities []*int    `json:"file_priorities"`
+	var info delugeStatus
+	if call("core.get_torrent_status", []any{hash, delugeStatusKeys(selected)}, &info) != nil {
+		return unknown
 	}
+	return info.completion(c, target, selected)
+}
+
+type delugeStatus struct {
+	Finished  *bool    `json:"is_finished"`
+	Progress  *float64 `json:"progress"`
+	Directory string   `json:"save_path"`
+	State     string   `json:"state"`
+	Files     []struct {
+		Path  string `json:"path"`
+		Size  int64  `json:"size"`
+		Index *int   `json:"index"`
+	} `json:"files"`
+	FileProgress   []float64 `json:"file_progress"`
+	FilePriorities []*int    `json:"file_priorities"`
+}
+
+func delugeStatusKeys(selected bool) []string {
 	keys := []string{"is_finished", "progress", "save_path", "state", "files", "file_progress"}
 	if selected {
 		keys = append(keys, "file_priorities")
 	}
-	if call("core.get_torrent_status", []any{hash, keys}, &info) != nil || info.Finished == nil || info.State == "" {
+	return keys
+}
+
+func (info delugeStatus) completion(c Connection, target medianame.PackEpisode, selected bool) contract.TransferFile {
+	unknown := contract.TransferFile{Status: "unavailable"}
+	if info.Finished == nil || info.State == "" {
 		return unknown
 	}
 	if info.State == "Error" {

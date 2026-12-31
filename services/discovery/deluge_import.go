@@ -143,7 +143,10 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	now := time.Now().UTC()
 	candidates := st.candidates(lookup.ClientBinding, now)
 	seasons := delugeSeasons{}
-	lineups := map[int][]int{}
+	lineups := st.watchLineups
+	if lineups == nil {
+		lineups = map[int][]int{}
+	}
 	st.namedEpisodes = map[[2]int]map[string]contract.Episode{}
 	var out []delugeMatch
 	if len(videos) > 1 {

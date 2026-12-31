@@ -38,7 +38,7 @@ Each selected video gets a Wanted entry for import and recovery from the origina
 
 For monitored movies and episodes, use **Wanted > Find in Deluge** to review completed downloads across multiple torrents. First create individual monitors with library imports enabled on the corresponding Deluge client. Choose **Start paused** to avoid starting a new download during review.
 
-Cask checks active and paused monitors across all Wanted pages, regardless of the current filters. It looks for completed, seeding or paused torrents whose names begin with the monitored title. Each page inspects up to six potential transfers. **Check more transfers** keeps earlier matches. Each client reports up to 5,000 transfers. The review warns about unavailable clients and truncated queues. Use **Activity > Transfers > Import to Wanted** for a differently named torrent.
+Cask checks active and paused monitors across all Wanted pages, regardless of the current filters. It looks for completed, seeding or paused torrents whose names begin with the monitored title. Each page inspects up to six potential transfers. **Check more transfers** keeps earlier matches. The scan reads names, states and progress from the full queue, including transfers beyond the 5,000 shown in Activity. Check unavailable clients before approving a match. Use **Activity > Transfers > Import to Wanted** for a differently named torrent.
 
 Check the client, torrent, file, measured resolution and size. **Select unique matches** selects the first 12 requests or monitors with only one candidate in the loaded results. For multiple copies, select a specific file. An episode such as `The.Show.S02.COMPLETE/S02E03.mkv` or `The Show (2020)/Season 02/S02E03.mkv` can use the show name from inside the torrent. The download directory outside the torrent cannot supply the title. A conflicting title or season cannot supply a match.
 
@@ -62,7 +62,7 @@ Use a watch when another tool or person adds torrents to Deluge. An administrato
 
 Cask looks for completed torrents starting with the requested title. It checks filenames, measured resolution, the requested quality and episode dates. Whole-series watches exclude specials. Each check queues up to 12 files and rechecks the queue and ownership before import. A paused episode monitor or subscription still owns its scope. If a combined video overlaps individual copies, use **Find in Deluge** to choose between them. Video contents cannot establish the title or cut.
 
-A changed connection needs a new watch. An incomplete scan holds imports for review, including when more than 60 torrents match the title prefix, the queue exceeds 5,000 transfers, or an eligible file cannot be inspected. Each transfer supports up to 50 videos and 12 matching seasons. Use manual review for large collections, unlabelled files or archives.
+A changed connection needs a new watch. Watches inspect matching torrents in batches of up to 32. Cask checks for duplicate copies across the entire result before choosing a video and repeats the scan before queueing imports. A change to the matching list between pages, an incomplete batch or an unreadable video holds the import for a later check. Each Deluge response must fit within 8 MiB. The watch has one minute to finish and holds if it finds more than 5,000 eligible matches. Each transfer supports up to 50 videos and 12 matching seasons. Use manual review for large collections, unlabelled files or archives.
 
 ## Import a torrent already in Deluge
 

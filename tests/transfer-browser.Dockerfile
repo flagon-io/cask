@@ -214,7 +214,7 @@ FROM deluge AS deluge-parts-scan
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --scan-deluge && touch /tmp/deluge-parts-scan.ok
 
 FROM deluge AS deluge-watch
-RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --watch-queue && touch /tmp/deluge-watch.ok
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --watch-queue --large-watch && touch /tmp/deluge-watch.ok
 
 FROM deluge AS deluge-request-import
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import && touch /tmp/deluge-request-import.ok

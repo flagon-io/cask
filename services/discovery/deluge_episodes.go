@@ -57,7 +57,7 @@ func delugeSpan(name string) (medianame.Span, bool) {
 // so a changed air date or episode identity invalidates the administrator's review.
 type delugeSeasons map[[2]int]contract.Season
 
-func (s *Service) delugeSeason(ctx context.Context, seasons delugeSeasons, id, n int) (contract.Season, error) {
+func (s *Service) delugeSeason(ctx context.Context, seasons, shared delugeSeasons, id, n int) (contract.Season, error) {
 	key := [2]int{id, n}
 	if list, ok := seasons[key]; ok {
 		return list, nil
@@ -65,9 +65,16 @@ func (s *Service) delugeSeason(ctx context.Context, seasons delugeSeasons, id, n
 	if len(seasons) >= 12 {
 		return contract.Season{}, failure(409, "Too many matching seasons in this torrent. Select individual episodes in Wanted.")
 	}
+	if list, ok := shared[key]; ok {
+		seasons[key] = list
+		return list, nil
+	}
 	list, err := s.season(ctx, id, n)
 	if err == nil {
 		seasons[key] = list
+		if shared != nil && len(shared) < 100 {
+			shared[key] = list
+		}
 	}
 	return list, err
 }
@@ -86,7 +93,7 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st d
 	if !delugeFileMatch(r, relative, folder) || st.direct == nil && !st.untrackedEpisode(r, r.Media) {
 		return r, none, nil
 	}
-	list, err := s.delugeSeason(ctx, seasons, r.Media.TMDBID, season)
+	list, err := s.delugeSeason(ctx, seasons, st.watchSeasons, r.Media.TMDBID, season)
 	if err != nil {
 		return r, none, err
 	}

@@ -155,13 +155,22 @@ func (s *Service) followMatches(ctx context.Context, scope delugeScope, r contra
 	scope.automatic = true
 	scope.matchTitles = f.MatchTitles
 	scope.matchDates = f.MatchDates
-	scan := acquisition.DelugeScan{Titles: map[string][]string{f.Binding: {title}}}
+	// Share provider reads across torrents in one pass. Confirmation
+	// starts a new pass and fetches the season data again.
+	scope.watchSeasons = delugeSeasons{}
+	scope.watchLineups = map[int][]int{}
+	scan := acquisition.DelugeScan{Watch: true, Titles: map[string][]string{f.Binding: {title}}}
 	var matches []delugeMatch
-	for page := 0; page < 10; page++ {
+	var queueKey string
+	for ctx.Err() == nil {
 		rows, err := s.delugePage(ctx, scan)
 		if err != nil || rows.Observed != 1 || rows.Truncated || rows.Unavailable != 0 || rows.Skipped != 0 {
 			return nil, false
 		}
+		if !validBinding.MatchString(rows.QueueKey) || queueKey != "" && queueKey != rows.QueueKey {
+			return nil, false
+		}
+		queueKey = rows.QueueKey
 		for _, row := range rows.Sources {
 			if row.Snapshot.Lookup.ClientBinding != f.Binding {
 				return nil, false
@@ -170,12 +179,15 @@ func (s *Service) followMatches(ctx context.Context, scope delugeScope, r contra
 			if err != nil {
 				return nil, false
 			}
+			if len(candidates) > maxRequests-len(matches) {
+				return nil, false
+			}
 			matches = append(matches, candidates...)
 		}
 		if rows.Next == "" {
 			return matches, true
 		}
-		if rows.Next <= scan.After {
+		if !validBinding.MatchString(rows.Next) || rows.Next <= scan.After || len(rows.Sources) == 0 || rows.Next != rows.Sources[len(rows.Sources)-1].TransferID {
 			return nil, false
 		}
 		scan.After = rows.Next
