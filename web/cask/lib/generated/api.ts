@@ -8311,6 +8311,22 @@ export interface components {
             upgrade_score?: number;
             version_id: string;
         };
+        VideoGrowth: {
+            /**
+             * Format: int64
+             * @description Logical size of all present videos. Hardlinks count once per indexed path.
+             */
+            bytes: number;
+            /** Format: int64 */
+            change_bytes: number;
+            /**
+             * Format: int64
+             * @description Projected logical bytes in 30 days, when at least seven days of scan history are available.
+             */
+            projected_bytes?: number;
+            /** Format: date-time */
+            since: string;
+        };
         VideoIndexEntry: {
             /** Format: date-time */
             at: string;
@@ -8335,6 +8351,7 @@ export interface components {
             readonly $schema?: string;
             entries: components["schemas"]["VideoIndexEntry"][];
             failed: boolean;
+            growth?: components["schemas"]["VideoGrowth"];
             inspecting?: boolean;
             /** Format: int64 */
             issues: number;

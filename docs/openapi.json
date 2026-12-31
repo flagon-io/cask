@@ -15345,6 +15345,35 @@
         ],
         "type": "object"
       },
+      "VideoGrowth": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Logical size of all present videos. Hardlinks count once per indexed path.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "change_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "projected_bytes": {
+            "description": "Projected logical bytes in 30 days, when at least seven days of scan history are available.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bytes",
+          "since",
+          "change_bytes"
+        ],
+        "type": "object"
+      },
       "VideoIndexEntry": {
         "additionalProperties": false,
         "properties": {
@@ -15421,6 +15450,9 @@
           },
           "failed": {
             "type": "boolean"
+          },
+          "growth": {
+            "$ref": "#/components/schemas/VideoGrowth"
           },
           "inspecting": {
             "type": "boolean"

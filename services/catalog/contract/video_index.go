@@ -29,10 +29,18 @@ type VideoIndexEntry struct {
 	At     string `json:"at" format:"date-time"`
 }
 
+type VideoGrowth struct {
+	Bytes          int64  `json:"bytes" doc:"Logical size of all present videos. Hardlinks count once per indexed path."`
+	Since          string `json:"since" format:"date-time"`
+	ChangeBytes    int64  `json:"change_bytes"`
+	ProjectedBytes *int64 `json:"projected_bytes,omitempty" doc:"Projected logical bytes in 30 days, when at least seven days of scan history are available."`
+}
+
 type VideoIndexPage struct {
-	Unchecked      int  `json:"unchecked" doc:"Present videos without an inspection matching their indexed file identity."`
-	StreamWarnings int  `json:"stream_warnings"`
-	Inspecting     bool `json:"inspecting,omitempty"`
+	Growth         *VideoGrowth `json:"growth,omitempty"`
+	Unchecked      int          `json:"unchecked" doc:"Present videos without an inspection matching their indexed file identity."`
+	StreamWarnings int          `json:"stream_warnings"`
+	Inspecting     bool         `json:"inspecting,omitempty"`
 
 	WatchStatus string             `json:"watch_status,omitempty" enum:"starting,active,fallback" doc:"Fallback means directory notifications are unavailable and a periodic scan will retry."`
 	Settings    VideoIndexSettings `json:"settings"`

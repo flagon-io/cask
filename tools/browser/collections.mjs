@@ -233,6 +233,10 @@ try{
   };
   const baseline=await scanFiles();
   assert.equal(baseline.present,1);
+  assert.equal(baseline.growth.bytes,video.length);
+  assert.equal(baseline.growth.change_bytes,0);
+  await files.getByText("Video storage trend").click();
+  await files.getByText(/Scan over at least seven days/).waitFor();
   assert.equal(baseline.unchecked,1);
   assert.equal((await member.request.post(indexURL+"/streams",{headers:{Authorization:"Bearer "+token}})).status(),403);
   await button(files,"Unchecked").click();
