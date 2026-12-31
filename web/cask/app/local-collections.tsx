@@ -31,6 +31,7 @@ function EmbeddedDetails({item}: {item: Page["items"][number]}) {
   ].filter(Boolean);
   return <>
     {!!tags.length && <small>{tags.join(" / ")}</small>}
+    {m.album_artist_ids?.map(id => <small key={id}>Album artist {id}</small>)}
     {m.album_artist_id && <small>Album artist {m.album_artist_id}</small>}
     {m.release_group && <small>MusicBrainz release group {m.release_group}</small>}
     {!!m.chapters && (m.chapter_titles?.length ? <details>
