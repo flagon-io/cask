@@ -257,7 +257,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set author, edition or magazine watches for local scans */
+        /** Set local music, book, audiobook, comic and magazine watches */
         put: operations["set-publication-watches"];
         post?: never;
         delete?: never;
@@ -6024,6 +6024,10 @@ export interface components {
             conflicts: number;
             gaps?: string[] | null;
             /** Format: int64 */
+            incomplete?: number;
+            /** Format: int64 */
+            lossy?: number;
+            /** Format: int64 */
             missing: number;
             /** Format: date */
             next_date?: string;
@@ -6041,8 +6045,12 @@ export interface components {
             first_issue?: number;
             /** @enum {string} */
             frequency?: "weekly" | "monthly" | "quarterly" | "yearly";
-            /** @description ISBN for an edition or ISSN for a periodical. */
+            /** @description ISBN, ISSN, MusicBrainz release or release group UUID, or numeric Comic Vine volume ID. */
             identifier?: string;
+            /** @description Match any edition of this MusicBrainz release group. */
+            release_group?: boolean;
+            /** @description Flag music encoded in a lossy format. */
+            require_lossless?: boolean;
             title?: string;
         };
         QualityLimits: {
@@ -10179,7 +10187,7 @@ export interface operations {
     "set-publication-watches": {
         parameters: {
             query: {
-                kind: "books" | "magazines";
+                kind: "books" | "audiobooks" | "music" | "comics" | "magazines";
             };
             header?: never;
             path?: never;

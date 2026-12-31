@@ -84,7 +84,7 @@ func (s *Service) RunPublicationChecks(ctx context.Context) {
 		// A deployment that never used the catalog store has no watches.
 		// Do not create playback.sqlite just to check for them.
 		if _, err := os.Stat(filepath.Join(filepath.Dir(s.configPath), "playback.sqlite")); !errors.Is(err, os.ErrNotExist) {
-			for _, kind := range []string{"books", "magazines"} {
+			for _, kind := range watchedShelves {
 				if err := s.checkPublications(ctx, kind); err != nil && ctx.Err() == nil {
 					slog.Warn("Could not refresh publication inventory", "collection", kind)
 				}

@@ -1,14 +1,15 @@
 package contract
 
-// A watch targets an author directory, a particular ISBN edition or a
-// numbered run of one serial. The publication date is a UTC calendar date.
+// A watch belongs to one shelf. Dates use UTC calendar days.
 type PublicationWatch struct {
-	Author     string `json:"author,omitempty" maxLength:"160"`
-	Title      string `json:"title,omitempty" maxLength:"160"`
-	Identifier string `json:"identifier,omitempty" maxLength:"24" doc:"ISBN for an edition or ISSN for a periodical."`
-	FirstDate  string `json:"first_date,omitempty" format:"date"`
-	FirstIssue int    `json:"first_issue,omitempty" minimum:"0" maximum:"99999"`
-	Frequency  string `json:"frequency,omitempty" enum:"weekly,monthly,quarterly,yearly"`
+	ReleaseGroup    bool   `json:"release_group,omitempty" doc:"Match any edition of this MusicBrainz release group."`
+	RequireLossless bool   `json:"require_lossless,omitempty" doc:"Flag music encoded in a lossy format."`
+	Author          string `json:"author,omitempty" maxLength:"160"`
+	Title           string `json:"title,omitempty" maxLength:"160"`
+	Identifier      string `json:"identifier,omitempty" maxLength:"36" doc:"ISBN, ISSN, MusicBrainz release or release group UUID, or numeric Comic Vine volume ID."`
+	FirstDate       string `json:"first_date,omitempty" format:"date"`
+	FirstIssue      int    `json:"first_issue,omitempty" minimum:"0" maximum:"99999"`
+	Frequency       string `json:"frequency,omitempty" enum:"weekly,monthly,quarterly,yearly"`
 }
 
 type PublicationSettings struct {
@@ -17,13 +18,15 @@ type PublicationSettings struct {
 }
 
 type PublicationStatus struct {
-	Watch     PublicationWatch `json:"watch"`
-	Present   int              `json:"present"`
-	Conflicts int              `json:"conflicts"`
-	Missing   int              `json:"missing"`
-	Gaps      []string         `json:"gaps,omitempty" maxItems:"12"`
-	NextDate  string           `json:"next_date,omitempty" format:"date"`
-	NextIssue int              `json:"next_issue,omitempty"`
+	Lossy      int              `json:"lossy,omitempty"`
+	Incomplete int              `json:"incomplete,omitempty"`
+	Watch      PublicationWatch `json:"watch"`
+	Present    int              `json:"present"`
+	Conflicts  int              `json:"conflicts"`
+	Missing    int              `json:"missing"`
+	Gaps       []string         `json:"gaps,omitempty" maxItems:"12"`
+	NextDate   string           `json:"next_date,omitempty" format:"date"`
+	NextIssue  int              `json:"next_issue,omitempty"`
 }
 
 type PublicationReport struct {

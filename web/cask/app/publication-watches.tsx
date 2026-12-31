@@ -9,7 +9,7 @@ import type { components } from "@/lib/generated/api";
 type Watch = components["schemas"]["PublicationWatch"];
 type Report = components["schemas"]["PublicationReport"];
 type Props = {
-  kind: "books" | "magazines";
+  kind: components["schemas"]["CollectionPage"]["kind"];
   report: Report;
   scanned: boolean;
   busy: boolean;
@@ -21,6 +21,10 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const serial = kind === "magazines";
+  const music = kind === "music";
+  const comics = kind === "comics";
+  const heading = {music:"Artists and releases", comics:"Series and volumes", books:"Authors and editions",
+    audiobooks:"Authors and audio editions", magazines:"Issue schedules"}[kind];
   const watches = report.items.map(item => item.watch);
   const disabled = busy || saving;
   async function save(next: Watch[], form?: HTMLFormElement) {
@@ -61,23 +65,30 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
       watch.identifier = value("identifier");
       watch.first_date = value("date");
     }
+    if (music) {
+      watch.require_lossless = fields.has("lossless") || undefined;
+      watch.release_group = edition && fields.has("group") || undefined;
+    }
     void save([...watches, watch], event.currentTarget);
   }
   return <section className="publication-watches">
     {report.failed && <p role="alert">Scheduled scan failed. Check the folder and scan again. Previous results are shown.</p>}
     <details>
-      <summary>{serial ? "Issue schedules" : "Authors and editions"} ({watches.length})</summary>
+      <summary>{heading} ({watches.length})</summary>
       <p>Follow local arrivals every 15 minutes. Scan the folder for an immediate check. Files stay in place.</p>
       <form onSubmit={add}>
         {!serial && <>
-          <label>Author folder<Input name="author" required maxLength={160}/></label>
+          <label>{music ? "Artist or folder" : comics ? "Series folder" : "Author folder"}<Input name="author" required maxLength={160}/></label>
           <label className="publication-edition"><input type="checkbox" checked={edition}
-            onChange={event=>setEdition(event.target.checked)}/> Specific edition</label>
+            onChange={event=>setEdition(event.target.checked)}/> {music ? "Specific album" : comics ? "Specific volume" : "Specific edition"}</label>
+          {music && <label className="publication-edition"><input type="checkbox" name="lossless"/> Require lossless audio</label>}
         </>}
         {(serial || edition) && <>
-          <label>{serial ? "Magazine title" : "Book title"}<Input name="title" required maxLength={160}/></label>
-          <label>{serial ? "ISSN" : "ISBN"}<Input name="identifier" required maxLength={24}/></label>
-          <label>{serial ? "First issue date" : "Publication date"}<Input type="date" name="date" required min="1900-01-01" max="9998-12-31"/></label>
+          <label>{serial ? "Magazine title" : music ? "Album title" : comics ? "Volume title" : "Book title"}<Input name="title" required maxLength={160}/></label>
+          <label>{serial ? "ISSN" : music ? "MusicBrainz UUID" : comics ? "Comic Vine volume ID" : "ISBN"}
+            <Input name="identifier" required maxLength={music ? 36 : 24}/></label>
+          {music && <label className="publication-edition"><input type="checkbox" name="group"/> Use a release group ID and accept any edition</label>}
+          <label>{serial ? "First issue date" : music ? "Release date" : "Publication date"}<Input type="date" name="date" required min="1900-01-01" max="9998-12-31"/></label>
         </>}
         {serial && <>
           <label>First issue number<Input name="issue" type="number" min={1} max={99999} defaultValue={1} required/></label>
@@ -92,13 +103,16 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
       {error && <p role="alert">{error}</p>}
     </details>
     <div aria-live="polite">
-      {report.items.map(({watch, present, missing, conflicts, gaps, next_date, next_issue}, index) =>
-        <div className="publication-row" key={watch.identifier || watch.author}>
+      {report.items.map(({watch, present, missing, conflicts, incomplete, lossy, gaps, next_date, next_issue}, index) =>
+        <div className="publication-row" key={watch.identifier ? (watch.release_group ? "group:" : "edition:") + watch.identifier : "creator:" + watch.author}>
           <div>
             <strong>{watch.title || watch.author}</strong>
-            {watch.identifier && <small>{[watch.author, watch.identifier, watch.frequency, watch.first_date].filter(Boolean).join(" / ")}</small>}
+            {watch.identifier && <small>{[watch.author, watch.release_group && "Release group", watch.identifier, watch.frequency, watch.first_date].filter(Boolean).join(" / ")}</small>}
+            {watch.require_lossless && <small>Lossless required</small>}
             <small>{scanned ? present+" present / "+missing+" missing / "+conflicts+" to review" : "Waiting for first scan"}</small>
-            {scanned && !!gaps?.length && <small>Missing {gaps.join(", ")}{missing>gaps.length?"...":""}</small>}
+            {scanned && !!incomplete && <small>{incomplete} incomplete</small>}
+            {scanned && !!lossy && <small>{lossy} awaiting lossless audio</small>}
+            {scanned && !!gaps?.length && <small>Missing {gaps.join(", ")}{(missing>gaps.length || (!!incomplete && gaps.length===12))?"...":""}</small>}
             {next_date && <small>Due {next_date}{next_issue ? " (#"+next_issue+")" : ""}</small>}
           </div>
           <Button variant="secondary" disabled={disabled} onClick={()=>save(watches.filter((_, i)=>i!==index))}>Unfollow</Button>

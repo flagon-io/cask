@@ -3,6 +3,7 @@ package catalog
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,8 +55,31 @@ func magazineIssue(folder, stem string) *collectionGroup {
 	return g
 }
 
+var watchedShelves = []string{"books", "audiobooks", "music", "comics", "magazines"}
+
+func watchable(kind string) bool { return slices.Contains(watchedShelves, kind) }
+
+func watchKey(kind string, w contract.PublicationWatch) string {
+	if w.Identifier == "" {
+		return "creator:" + strings.ToLower(w.Author)
+	}
+	switch kind {
+	case "music":
+		if w.ReleaseGroup {
+			return "group:" + strings.ToLower(w.Identifier)
+		}
+		return "mbid:" + strings.ToLower(w.Identifier)
+	case "comics":
+		return "comicvine:" + w.Identifier
+	case "magazines":
+		return "issn:" + publicationID(w.Identifier)
+	default:
+		return "isbn:" + publicationID(w.Identifier)
+	}
+}
+
 func validWatches(kind string, settings contract.PublicationSettings) bool {
-	if kind != "books" && kind != "magazines" || settings.Revision < 0 || settings.Watches == nil || len(settings.Watches) > 100 {
+	if !watchable(kind) || settings.Revision < 0 || settings.Watches == nil || len(settings.Watches) > 100 {
 		return false
 	}
 	seen := map[string]bool{}
@@ -65,7 +89,7 @@ func validWatches(kind string, settings contract.PublicationSettings) bool {
 				return false
 			}
 		}
-		if len(w.Identifier) > 24 {
+		if len(w.Identifier) > 36 || kind != "music" && (len(w.Identifier) > 24 || w.RequireLossless || w.ReleaseGroup) {
 			return false
 		}
 		id := publicationID(w.Identifier)
@@ -85,14 +109,31 @@ func validWatches(kind string, settings contract.PublicationSettings) bool {
 				return false
 			}
 			if w.Identifier == "" {
-				if w.Title != "" || w.FirstDate != "" {
+				if w.Title != "" || w.FirstDate != "" || w.ReleaseGroup {
 					return false
 				}
-				id = "author:" + strings.ToLower(w.Author)
-			} else if !validISBN(id) || !dated || w.Title == "" {
-				return false
+			} else {
+				if !dated || w.Title == "" {
+					return false
+				}
+				switch kind {
+				case "music":
+					if !releaseUUID.MatchString(w.Identifier) {
+						return false
+					}
+				case "comics":
+					n, err := strconv.Atoi(w.Identifier)
+					if err != nil || n <= 0 || strconv.Itoa(n) != w.Identifier {
+						return false
+					}
+				default:
+					if !validISBN(id) {
+						return false
+					}
+				}
 			}
 		}
+		id = watchKey(kind, w)
 		if seen[id] {
 			return false
 		}
@@ -118,45 +159,57 @@ func issueDate(first time.Time, frequency string, index int) time.Time {
 	return month.AddDate(0, 0, min(last, first.Day())-1)
 }
 
-func publicationReport(settings contract.PublicationSettings, items []contract.CollectionEntry, now time.Time) *contract.PublicationReport {
+func publicationReport(kind string, settings contract.PublicationSettings, items []contract.CollectionEntry, now time.Time) *contract.PublicationReport {
 	report := &contract.PublicationReport{Revision: settings.Revision, Items: []contract.PublicationStatus{}}
-	ids := map[string]string{}
-	authors := map[string][2]int{}
-	for _, item := range items {
+	index := map[string][]*contract.CollectionEntry{}
+	add := func(id string, item *contract.CollectionEntry) { index[id] = append(index[id], item) }
+	for i := range items {
+		item := &items[i]
 		if item.ProviderID != "" {
-			ids[item.ProviderID] = item.State
+			add(item.ProviderID, item)
 		}
-		author := strings.ToLower(item.Creator)
-		counts := authors[author]
-		if item.State == "complete" {
-			counts[0]++
-		} else {
-			counts[1]++
+		add("creator:"+strings.ToLower(item.Creator), item)
+		if kind == "music" && item.Metadata != nil {
+			m := item.Metadata
+			if m.ReleaseGroup != "" {
+				add("group:"+m.ReleaseGroup, item)
+			}
+			if m.Creator != "" && !strings.EqualFold(m.Creator, item.Creator) {
+				add("creator:"+strings.ToLower(m.Creator), item)
+			}
 		}
-		authors[author] = counts
 	}
 	for _, w := range settings.Watches {
 		status := contract.PublicationStatus{Watch: w}
-		id := publicationID(w.Identifier)
+		key := watchKey(kind, w)
 		first, _ := time.Parse(time.DateOnly, w.FirstDate)
-		switch {
-		case id == "":
-			counts := authors[strings.ToLower(w.Author)]
-			status.Present, status.Conflicts = counts[0], counts[1]
-		case w.FirstIssue == 0:
-			switch ids["isbn:"+id] {
-			case "complete":
-				status.Present++
-			case "":
+		if w.FirstIssue == 0 {
+			matches := index[key]
+			for _, item := range matches {
+				statusForItem(&status, item)
+			}
+			if w.ReleaseGroup && len(matches) > 1 {
+				// One complete, qualifying edition satisfies the group.
+				status.Gaps = nil
+				switch {
+				case status.Present > 0:
+					status = contract.PublicationStatus{Watch: w, Present: 1}
+				case status.Lossy > 0:
+					status = contract.PublicationStatus{Watch: w, Lossy: 1}
+				case status.Incomplete > 0:
+					status = contract.PublicationStatus{Watch: w, Incomplete: 1}
+				default:
+					status.Conflicts = 1
+				}
+			}
+			if w.Identifier != "" && len(matches) == 0 {
 				if first.After(now) {
 					status.NextDate = w.FirstDate
 				} else {
-					status.Missing++
+					status.Missing = 1
 				}
-			default:
-				status.Conflicts++
 			}
-		default:
+		} else {
 			for n := w.FirstIssue; n <= 99999; n++ {
 				date := issueDate(first, w.Frequency, n-w.FirstIssue)
 				if date.After(now) {
@@ -165,7 +218,11 @@ func publicationReport(settings contract.PublicationSettings, items []contract.C
 					break
 				}
 				number := strconv.Itoa(n)
-				switch ids["issn:"+id+"#"+number] {
+				state := ""
+				if found := index[key+"#"+number]; len(found) > 0 {
+					state = found[0].State
+				}
+				switch state {
 				case "complete":
 					status.Present++
 				case "":
@@ -181,4 +238,42 @@ func publicationReport(settings contract.PublicationSettings, items []contract.C
 		report.Items = append(report.Items, status)
 	}
 	return report
+}
+
+func statusForItem(status *contract.PublicationStatus, item *contract.CollectionEntry) {
+	switch item.State {
+	case "incomplete":
+		status.Incomplete++
+		if status.Watch.Identifier != "" {
+			status.Gaps = item.Gaps[:min(len(item.Gaps), 12)]
+		}
+	case "complete":
+		if !status.Watch.RequireLossless {
+			status.Present++
+			return
+		}
+		m := item.Metadata
+		if m == nil || m.Unreadable > 0 || m.Pending > 0 || len(m.Codecs) == 0 {
+			status.Conflicts++
+			return
+		}
+		lossy := false
+		for _, codec := range m.Codecs {
+			switch codec {
+			case "flac", "alac", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_s16be", "pcm_s24be", "pcm_s32be", "pcm_f32le", "pcm_f64le":
+			case "mp3", "aac", "opus", "vorbis", "mp2":
+				lossy = true
+			default:
+				status.Conflicts++
+				return
+			}
+		}
+		if lossy {
+			status.Lossy++
+		} else {
+			status.Present++
+		}
+	default:
+		status.Conflicts++
+	}
 }

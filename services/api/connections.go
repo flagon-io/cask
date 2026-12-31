@@ -31,7 +31,7 @@ type RestrictedWatchInput struct {
 }
 type PublicationInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
-	Kind          string `query:"kind" required:"true" enum:"books,magazines"`
+	Kind          string `query:"kind" required:"true" enum:"books,audiobooks,music,comics,magazines"`
 	Body          contract.PublicationSettings
 }
 type LocalCollectionInput struct {
@@ -247,7 +247,7 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 		}
 		return requestService[contract.RestrictedRevision](ctx, client, cfg, catalog.JoinPath("v1", "restricted", "watches"), "PUT", i.Body, h, "Catalog")
 	})
-	huma.Register(hapi, huma.Operation{OperationID: "set-publication-watches", Method: "PUT", Path: "/api/v1/catalog/collections/watches", Summary: "Set author, edition or magazine watches for local scans", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}}, func(ctx context.Context, i *PublicationInput) (*connectionOutput[contract.PublicationSettings], error) {
+	huma.Register(hapi, huma.Operation{OperationID: "set-publication-watches", Method: "PUT", Path: "/api/v1/catalog/collections/watches", Summary: "Set local music, book, audiobook, comic and magazine watches", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}}, func(ctx context.Context, i *PublicationInput) (*connectionOutput[contract.PublicationSettings], error) {
 		p, err := verifier.Verify(ctx, i.Authorization)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")

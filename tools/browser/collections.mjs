@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {button,session,startCask,shutdown,run} from "./transfer-setup.mjs";
 
@@ -34,10 +34,12 @@ try{
       assert.equal(res.status(),403);
     }
   }
-  const denied=await member.request.put(base+"/api/v1/catalog/collections/watches?kind=books",{
-    headers:{Authorization:"Bearer "+token},data:{revision:0,watches:[]}
-  });
-  assert.equal(denied.status(),403);
+  for(const kind of ["books","audiobooks","music","comics","magazines"]){
+    const denied=await member.request.put(base+"/api/v1/catalog/collections/watches?kind="+kind,{
+      headers:{Authorization:"Bearer "+token},data:{revision:0,watches:[]}
+    });
+    assert.equal(denied.status(),403);
+  }
   await admin.bringToFront();
   await admin.setViewportSize({width:360,height:740});
   await button(admin,"Library").click();
@@ -62,8 +64,26 @@ try{
   await button(panel,"Scan folder").click();
   await item.getByText("Complete",{exact:true}).waitFor();
   await panel.getByText("Scan history (2)").click();
+  await button(panel,"Comics").click();
+  await panel.getByText("Series and volumes (0)").click();
+  await panel.getByLabel("Series folder").fill("Volume 2");
+  await panel.getByLabel("Specific volume").check();
+  await panel.getByLabel("Volume title").fill("Sunrise");
+  await panel.getByLabel("Comic Vine volume ID").fill("1200");
+  await panel.getByLabel("Publication date").fill("2020-01-01");
+  await button(panel,"Add watch").click();
+  await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
   await button(panel,"Audiobooks").click();
   await item.getByText("Missing (1)",{exact:true}).waitFor();
+  await panel.getByText("Authors and audio editions (0)").click();
+  await panel.getByLabel("Author folder").fill("Author");
+  await panel.getByLabel("Specific edition").check();
+  await panel.getByLabel("Book title").fill("Sunrise");
+  await panel.getByLabel("ISBN").fill("9780306406157");
+  await panel.getByLabel("Publication date").fill("2020-01-01");
+  await button(panel,"Add watch").click();
+  await panel.getByText("1 incomplete",{exact:true}).waitFor();
+  await panel.getByText("Missing 2",{exact:true}).waitFor();
   await panel.getByText("Scan history (1)").waitFor();
   await button(panel,"Books").click();
   await panel.getByText("Authors and editions (0)").click();
@@ -102,7 +122,9 @@ try{
   await mkdir(music,{recursive:true});
   await mkdir(audio,{recursive:true});
   const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
-  for(const n of [1,3])silence(music+"/untitled-"+n+".flac","-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3");
+  const group="00000000-0000-4000-8000-000000000029";
+  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group);
+  for(const n of [1,3])track(n,"flac");
   await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
   silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
   await button(panel,"Music").click();
@@ -113,6 +135,26 @@ try{
   await panel.getByRole("searchbox").fill("North");
   await panel.getByText("1-1 of 1",{exact:true}).waitFor();
   assert.ok((await tagged.innerText()).includes("FLAC"));
+  await panel.getByText("Artists and releases (0)").click();
+  await panel.getByLabel("Artist or folder").fill("North");
+  await panel.getByLabel("Specific album").check();
+  await panel.getByLabel("Require lossless audio").check();
+  await panel.getByLabel("Album title").fill("Open Sky");
+  await panel.getByLabel("MusicBrainz UUID").fill(group);
+  await panel.getByLabel(/Use a release group ID/).check();
+  await panel.getByLabel("Release date").fill("2020-01-01");
+  await button(panel,"Add watch").click();
+  await panel.getByText("1 incomplete",{exact:true}).waitFor();
+  await panel.getByText("Missing 2",{exact:true}).waitFor();
+  track(2,"mp3");
+  await button(panel,"Scan folder").click();
+  await panel.getByText("1 awaiting lossless audio").waitFor();
+  await rename(music+"/untitled-2.mp3","/data/original-track.mp3");
+  track(2,"flac");
+  await button(panel,"Scan folder").click();
+  await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("PASS: per-shelf watches, comic volume, independent audiobook, missing track, lossy copy, lossless completion");
   await button(panel,"Audiobooks").click();
   await button(panel,"Scan folder").click();
   await panel.getByText("2 embedded chapters").click();

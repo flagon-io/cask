@@ -63,7 +63,7 @@ func TestEmbeddedBookIdentityAndCache(t *testing.T) {
 	if item.ProviderID != "isbn:9780306406157" || item.Title != "volume" || item.Creator != "Shelf" || item.Metadata.Title != "Morning" || item.Metadata.Creator != "Lane" || item.Metadata.Language != "en" {
 		t.Fatal(item, item.Metadata)
 	}
-	report := publicationReport(contract.PublicationSettings{Watches: []contract.PublicationWatch{{Identifier: "9780306406157"}}}, []contract.CollectionEntry{item}, time.Now())
+	report := publicationReport("books", contract.PublicationSettings{Watches: []contract.PublicationWatch{{Identifier: "9780306406157"}}}, []contract.CollectionEntry{item}, time.Now())
 	if report.Items[0].Present != 1 {
 		t.Fatal(report)
 	}

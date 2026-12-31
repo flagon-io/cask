@@ -20,21 +20,33 @@ Use one folder per album. Give each disc its own subfolder for a multi-disc rele
 
 Cask also reads embedded album and artist names, codecs, MusicBrainz release and release group IDs, track positions and disc totals. A file tagged as track 3 of 12 can fill position 3 even if its filename has no number. A conflict between the track tag and filename needs review. If disc totals are missing, add them to the folder name to make missing tracks visible. Search by album, artist, local ID or codec. Cask does not contact MusicBrainz.
 
+### Follow an artist or album
+
+Open **Artists and releases**. Enter an artist from the album tags or the name of the parent folder. To track a single edition, check **Specific album** and enter its title, release date and MusicBrainz release UUID. To accept any edition, use the release group UUID instead and check **Use a release group ID**. One complete edition satisfies that watch. Cask keeps the tracks from separate editions apart.
+
+**Require lossless audio** flags complete albums containing MP3, AAC, MP2, Vorbis or Opus. Cask accepts FLAC, ALAC and supported PCM codecs. Unknown codecs and unfinished probes need review. A codec label cannot establish the quality of the original recording. The watch reports gaps or a missing lossless copy and leaves every file in place.
+
 ## Books and audiobooks
 
 An EPUB can supply its title, author, language, publisher and a labelled ISBN. Cask reads the EPUB package document locally and leaves the file in place. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author folder watches still follow the folder name.
 
 For an audiobook split into files, use one numbered file per part. For a single file with chapter markers, Cask checks for positive, ordered, non-overlapping time ranges within the recording duration. Expand the chapter count to see the first 12 titles. The optional `[chapters-12]` label checks the count against the expected 12. Without that label, valid timings alone cannot reveal an omitted chapter. Language, publisher and narrator appear when tagged. An ebook and its spoken edition have independent availability.
 
+Under **Audiobooks**, open **Authors and audio editions** to watch an author folder or a specific ISBN and publication date. An incomplete edition shows missing chapter file positions. Adding the ebook with that ISBN does not fill the audiobook watch.
+
 ## Comics
 
 Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Numbers start at one. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+
+Under **Series and volumes**, follow a parent folder or choose **Specific volume** and enter a numeric Comic Vine volume ID and publication date. Add an issue count to the volume folder to identify gaps in that edition. Without an expected total, the volume needs review.
 
 ## Authors and magazines
 
 Under **Books**, open **Authors and editions** to follow an author folder by name or enter a specific ISBN and publication date. The folder count includes all titles in folders of that name. An edition matches by ISBN across the books library. Under **Magazines**, open **Issue schedules** and enter the title, ISSN, first expected number, date and frequency. Cask checks ISSN digits and groups copies by ISSN and number. For example, `#012` and `#12` produce one issue flagged for review. Both files are preserved.
 
-A watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not look up publisher catalogs or acquire books and magazines. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+## Scheduled checks
+
+On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not look up publisher catalogs or acquire books and magazines. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
 
 ## Scan history
 
