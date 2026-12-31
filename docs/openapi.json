@@ -6245,9 +6245,61 @@
         },
         "type": "object"
       },
+      "ManagerFormat": {
+        "additionalProperties": false,
+        "properties": {
+          "issue": {
+            "description": "Why the scored format needs manual review.",
+            "enum": [
+              "unavailable",
+              "identity",
+              "unsupported",
+              "expression",
+              "score"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pattern": {
+            "description": "Case-insensitive Go expression for the normalized release suffix. Test locally before saving.",
+            "type": "string"
+          },
+          "points": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "points"
+        ],
+        "type": "object"
+      },
       "ManagerQualityOrder": {
         "additionalProperties": false,
         "properties": {
+          "formats": {
+            "description": "Nonzero release scores with proposed rules or review reasons.",
+            "items": {
+              "$ref": "#/components/schemas/ManagerFormat"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "formats_omitted": {
+            "description": "Additional scored formats beyond the preview limit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "minimum_score": {
+            "description": "Source minimum release score.",
+            "format": "int64",
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
@@ -6274,6 +6326,16 @@
           },
           "unsupported": {
             "description": "Enabled qualities omitted because Cask cannot match them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "upgrade_gain": {
+            "description": "Source minimum upgrade score gain.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "upgrade_score": {
+            "description": "Source score cutoff for upgrades. Informational only.",
             "format": "int64",
             "type": "integer"
           }

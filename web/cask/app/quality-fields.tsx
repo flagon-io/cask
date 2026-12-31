@@ -534,7 +534,7 @@ export function QualityFields({
           <SelectItem value="series">Sonarr</SelectItem>
         </SelectField>
       </Label>}
-      {allowSourceOrder && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} edit={edit}/>}
+      {allowSourceOrder && <ManagerQuality key={managerSeries ? "series" : "movie"} series={managerSeries} limits={v} edit={edit}/>}
       {allowSourceOrder && <SourceOrder value={v} edit={edit}/>}
       {!!v.quality_tiers?.length && <div>
         <p><strong>Allowed releases, best first</strong></p>

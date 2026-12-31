@@ -23,7 +23,18 @@ export async function managers(partial,acrossSeasons){
     ]},
     {quality:{name:"Bluray-1080p"},allowed:false},
   ]}];
+  const formats=[
+    {id:7,name:"Preferred web",specifications:["\\bweb\\b","\\bweb dl\\b"].map(value=>({
+      implementation:"ReleaseTitleSpecification",required:false,negate:false,fields:[{name:"value",value}],
+    }))},
+    {id:9,name:"Avoid dubbed",specifications:[{implementation:"ReleaseTitleSpecification",required:true,negate:false,fields:[{name:"value",value:"\\bdubbed\\b"}]}]},
+  ];
+  Object.assign(orders[0],{minFormatScore:25,minUpgradeFormatScore:5,cutoffFormatScore:70,formatItems:[
+    {format:7,name:"Preferred web",score:35},{format:9,name:"Avoid dubbed",score:-50},
+  ]});
   const routes={
+    "/movies/api/v3/customformat":formats,
+    "/shows/api/v3/customformat":formats,
     "/movies/api/v3/qualityprofile":orders,
     "/shows/api/v3/qualityprofile":orders,
     "/movies/api/v3/movie":[
@@ -113,7 +124,23 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
     if(!gap){
       await button(controls,"Read "+(kind==="Movie"?"Radarr":"Sonarr")+" quality orders").click();
       await controls.getByRole("alert").filter({hasText:"omits 1 unsupported"}).waitFor();
-      await button(controls,"Use quality order").click();
+      const scores=controls.getByRole("group",{name:"Custom format scores"});
+      const prefer=scores.getByRole("checkbox",{name:/Preferred web/});
+      assert.equal(await prefer.isChecked(),false);
+      await prefer.check();
+      await scores.getByRole("checkbox",{name:/Avoid dubbed/}).check();
+      await scores.getByRole("checkbox",{name:/Replace the local minimum/}).check();
+      await button(controls,"Use quality order and selected scores").click();
+      const sample=controls.locator("details").filter({has:owner.locator("summary").filter({hasText:"Test release labels"})}).last();
+      await sample.locator("summary").first().click();
+      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL");
+      await button(sample,"Test labels").click();
+      await sample.getByText(/Label checks passed.*35 points/).waitFor();
+      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL.Dubbed");
+      await button(sample,"Test labels").click();
+      await sample.getByText(/Below minimum score.*-15 points/).waitFor();
+      await sample.locator("summary").first().click();
+      console.log("PASS: "+kind+" imported both manager formats, matched alternatives only once and applied the negative score");
       await controls.getByText(/Only listed sources/).waitFor();
     }
     await controls.getByLabel("Min MiB",{exact:true}).fill("1");
@@ -149,6 +176,9 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   if(!gap){
     for(const rule of [body.movie_rule,body.series_rule]){
       assert.equal(rule.quality_cutoff,1);
+      assert.deepEqual(rule.formats.map(f=>[f.name,f.points,f.mode,f.regex]),[["Preferred web",35,"score",true],["Avoid dubbed",-50,"score",true]]);
+      assert.equal(rule.score_minimum,25);
+      assert.equal(rule.upgrade_delta,5);
       assert.deepEqual(rule.quality_tiers,["WEBRip-1080p,WEBDL-1080p","HDTV-1080p"]);
     }
     const {token}=await (await member.request.get(base+"/api/auth/token")).json();
@@ -174,7 +204,7 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
     }
   }else assert.equal((await post(owner,{...body,items:body.items.map(i=>({...i,tmdb_id:1001}))})).status(),409);
   assert.equal((await (await post(owner,body)).json()).count,0);
-  assert.equal(fixture.reads.size,4);
+  assert.equal(fixture.reads.size,gap?4:6);
   if(chooseFile){
     const episodes=Array.from({length:250},(_,i)=>({
       season:3,episode:i+3,sonarr_id:100+i,air_date_utc:new Date(Date.UTC(2030,0,i+3)).toISOString().replace(".000Z","Z"),

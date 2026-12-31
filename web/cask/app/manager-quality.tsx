@@ -10,7 +10,16 @@ import type { Limits } from "./quality-fields";
 
 type Orders = components["schemas"]["ManagerQualityOrders"];
 
-export function ManagerQuality({ series, edit }: {
+const reasons = {
+  unavailable: "Could not read format definitions. Retry the connection.",
+  identity: "Check the name, length and format ID in the manager.",
+  unsupported: "Recreate these conditions locally.",
+  expression: "The pattern cannot run in Cask.",
+  score: "Choose a local score between -1000 and 1000.",
+};
+
+export function ManagerQuality({ series, limits, edit }: {
+  limits: Limits;
   series: boolean;
   edit: (changes: Partial<Limits>) => void;
 }) {
@@ -20,6 +29,44 @@ export function ManagerQuality({ series, edit }: {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const profile = orders?.items[Number(choice)];
+
+  const [selected, setSelected] = useState<number[]>([]);
+  const [thresholds, setThresholds] = useState(false);
+  const local = limits.formats ?? [];
+  const formats = profile?.formats ?? [];
+  const available = (name: string) => !local.some(f => f.name.toLowerCase() === name.toLowerCase());
+  const chosen = formats.filter((f, i) => selected.includes(i) && available(f.name) && !f.issue && !!f.pattern);
+  const minimum = profile?.minimum_score ?? 0;
+  const gain = profile?.upgrade_gain ?? 0;
+  const canCopyThresholds = !profile?.formats_omitted && chosen.length === formats.length &&
+    Math.abs(minimum) <= 1000 && gain >= 0 && gain <= 1000;
+  const fits = local.length + chosen.length <= 8;
+
+  function changeProfile(id: string) {
+    select(id);
+    setSelected([]);
+    setThresholds(false);
+  }
+
+  function apply(order: boolean) {
+    if (!profile || !fits) return;
+    const changes: Partial<Limits> = {};
+    if (order) {
+      const [quality, fallback, last_choice] = profile.resolutions as Limits["quality"][];
+      Object.assign(changes, { quality, fallback, last_choice, quality_tiers: profile.quality_tiers, quality_cutoff: profile.quality_cutoff });
+    }
+    if (chosen.length) {
+      changes.formats = [...local, ...chosen.map(f => ({
+        name: f.name, labels: f.pattern!, regex: true, mode: "score" as const, points: f.points,
+      }))];
+      if (thresholds && canCopyThresholds) {
+        changes.score_minimum = minimum;
+        changes.upgrade_delta = gain;
+      }
+    }
+    edit(changes);
+    setOrders(undefined);
+  }
 
   async function load() {
     setLoading(true);
@@ -32,7 +79,7 @@ export function ManagerQuality({ series, edit }: {
         cache: "no-store",
       });
       if (!data) throw new Error();
-      select("0");
+      changeProfile("0");
       setOrders(data);
     } catch {
       setFailed(true);
@@ -52,23 +99,47 @@ export function ManagerQuality({ series, edit }: {
       <div className="profile-bar">
         <Label>
           {manager} profile
-          <SelectField value={choice} onValueChange={select}>
+          <SelectField value={choice} onValueChange={changeProfile}>
             {orders?.items.map((p, i) =>
               <SelectItem key={i} value={String(i)}>{p.source_name} / {p.name}</SelectItem>)}
           </SelectField>
         </Label>
       </div>
-      <p>Best first. Formats on the same line tie. Your Cask scores, language and size limits stay in effect. Automatic upgrades still require a separate opt-in.</p>
+      <p>Best first. Formats on the same line tie. Existing formats, language and size limits stay in place. Automatic upgrades require a separate opt-in.</p>
       <ol className="quality-order">
         {profile.quality_tiers.map(tier => <li key={tier}>{tier.split(",").join(" / ")}{profile.quality_tiers.indexOf(tier) + 1 === profile.quality_cutoff && " (upgrade cutoff)"}</li>)}
       </ol>
       {!profile.quality_cutoff && !!profile.quality_tiers.length && <p>No matching cutoff. The first group is the default target. You can change it before saving.</p>}
       {!!profile.unsupported && <p role="alert">This order omits {profile.unsupported} unsupported {profile.unsupported === 1 ? "quality" : "qualities"} enabled in {manager}.</p>}
-      {profile.quality_tiers.length ? <Button type="button" onClick={() => {
-        const [quality, fallback, last_choice] = profile.resolutions as Limits["quality"][];
-        edit({ quality, fallback, last_choice, quality_tiers: profile.quality_tiers, quality_cutoff: profile.quality_cutoff });
-        setOrders(undefined);
-      }}>Use quality order</Button> : <p role="alert">No enabled qualities can be matched by Cask.</p>}
+      {!!formats.length && <fieldset className="min-w-0 grid gap-2">
+        <legend>Custom format scores</legend>
+        <p>Add up to {Math.max(0,8-local.length)} rules to this draft. Cask checks normalized text after the year or episode number. Use Test release labels before saving.</p>
+        {formats.map((f,i) => {
+          const checked = chosen.includes(f);
+          const reason = f.issue ? reasons[f.issue] : !available(f.name) ? "Name already in this draft." : undefined;
+          return <label className="monitor-check" key={i}>
+            <input type="checkbox" checked={checked} disabled={!!reason || !f.pattern || (!checked && local.length + chosen.length >= 8)}
+              onChange={() => {
+                setSelected(checked ? selected.filter(n => n !== i) : [...selected,i]);
+                setThresholds(false);
+              }}/>
+            <span style={{minWidth:0, overflowWrap:"anywhere"}}>
+              <strong>{f.name}</strong> ({f.points > 0 ? "+" : ""}{f.points})
+              {reason ? <small className="block">{reason}</small> : <code className="block">{f.pattern}</code>}
+            </span>
+          </label>;
+        })}
+        {!!profile.formats_omitted && <p role="alert">{profile.formats_omitted} additional scores exceed the preview limit.</p>}
+        <p>{manager} minimum {minimum}, upgrade gain {gain}, score cutoff {profile.upgrade_score ?? 0}. Set the cutoff separately when enabling upgrades.</p>
+        {canCopyThresholds ? <label className="monitor-check">
+          <input type="checkbox" checked={thresholds} onChange={e => setThresholds(e.target.checked)}/>
+          Replace the local minimum score ({limits.score_minimum ?? 0}) and upgrade gain ({limits.upgrade_delta ?? 0})
+        </label> : <small>Local thresholds stay in effect unless all scores are selected and the thresholds fit Cask.</small>}
+        {!!chosen.length && <Button type="button" variant="secondary" disabled={!fits} onClick={() => apply(false)}>Add selected scores only</Button>}
+      </fieldset>}
+      {profile.quality_tiers.length ? <Button type="button" disabled={!fits} onClick={() => apply(true)}>
+        {chosen.length ? "Use quality order and selected scores" : "Use quality order"}
+      </Button> : <p role="alert">No enabled qualities can be matched by Cask.</p>}
     </>}
   </div>;
 }
