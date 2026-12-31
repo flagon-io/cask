@@ -170,7 +170,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
         <small>Disable Deluge's ratio stop and removal rules for new Cask downloads. They can keep using disk space and upload bandwidth until you stop them. Existing torrents keep their settings.</small>
         <Label htmlFor="archive-limit">Maximum unpacked video size (GiB)</Label>
         <Input id="archive-limit" type="number" min={0} max={128} step={1} value={body.archive_limit_gib??0} onChange={e=>setBody({...body,archive_limit_gib:Number(e.target.value)})}/>
-        <small>Set 1 to 128 GiB to import videos from one ZIP or RAR set. Cask uses temporary library space and keeps the archive for seeding. Zero disables unpacking.</small>
+        <small>Set 1 to 128 GiB to import videos from one ZIP or RAR set. Cask uses temporary library space and keeps the archive for seeding. For a protected archive, put its password in /config/discovery/archive-passwords/ under the lowercase torrent hash. Zero disables unpacking.</small>
       </div>}
       {optIn&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</Label>

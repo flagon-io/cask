@@ -19,6 +19,7 @@ const qualityRequest=process.argv.includes("--household-quality");
 const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB";
 const solidSeason=process.argv.includes("--solid-season");
 const archive=solidSeason||process.argv.includes("--archive");
+const lockedZIP=process.argv.includes("--zip-password");
 const packExtension=solidSeason?".rar":".zip";
 const volumes=process.argv.includes("--rar-parts");
 // Stored RAR4 blocks with a continuation across two torrent files.
@@ -54,11 +55,21 @@ function rarMovie(){
 function archived(name,files){
   // Package only generated fixture videos. Deluge still fetches every piece.
   const bytes=execFileSync("python3",["-c",`
-import json,sys,zipfile
-with zipfile.ZipFile(sys.stdout.buffer,"w",zipfile.ZIP_DEFLATED) as out:
-    for source,member in json.loads(sys.argv[1]):
-        out.write("/tmp/"+source,member)
-`,JSON.stringify(files)],{maxBuffer:32<<20});
+import json,sys,zipfile,subprocess,pathlib,tempfile
+files=json.loads(sys.argv[1])
+if sys.argv[2]=="locked":
+    with tempfile.TemporaryDirectory() as folder:
+        for source,member in files:
+            path=pathlib.Path(folder,member)
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(pathlib.Path("/tmp",source).read_bytes())
+        subprocess.run(["7zz","a","-tzip","-mem=AES256","-pfixture","show.zip",*[member for _,member in files]],cwd=folder,stdout=subprocess.DEVNULL,check=True)
+        sys.stdout.buffer.write(pathlib.Path(folder,"show.zip").read_bytes())
+else:
+    with zipfile.ZipFile(sys.stdout.buffer,"w",zipfile.ZIP_DEFLATED) as out:
+        for source,member in files:
+            out.write("/tmp/"+source,member)
+`,JSON.stringify(files),lockedZIP?"locked":"plain"],{maxBuffer:32<<20});
   return torrent(name+".zip",[{bytes}]);
 }
 async function checkArchive(file,release){
@@ -107,7 +118,7 @@ if(box){
   }
 }
 const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(solidSeason?torrent(packTitle+packExtension,[{bytes:await readFile("/tmp/season.rar")}]):archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
-if(solidSeason){
+if(solidSeason||(lockedZIP&&series)){
   assert.ok(series&&process.argv.includes("--series-rule"));
   const folder="/config/discovery/archive-passwords";
   await mkdir(folder,{recursive:true,mode:0o700});
@@ -2760,6 +2771,17 @@ async function test(){
     console.log("PASS: Deluge restored the same partially downloaded magnet after a daemon restart");
   }
   peer.finish();
+  if(lockedZIP){
+    await row(owner).getByText(/Could not unlock or verify the archive/).waitFor({timeout:85000});
+    await assert.rejects(stat(target),{code:"ENOENT"});
+    await checkArchive(downloadRoot+"/"+title+".zip",movie);
+    const folder="/config/discovery/archive-passwords";
+    await mkdir(folder,{recursive:true,mode:0o700});
+    await writeFile(folder+"/"+movie.hash,"fixture\n",{mode:0o600,flag:"wx"});
+    await button(row(owner),"Retry import").click();
+    await button(owner.getByRole("dialog",{name:"Import movie"}),"Queue import").click();
+    console.log("PASS: missing ZIP password preserved the archive and allowed retry of the same Deluge transfer");
+  }
   if(chooseVideo)await chooseTorrentVideo(member,movie,row(owner));
   await member.bringToFront();
   await member.reload();

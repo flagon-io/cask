@@ -277,13 +277,13 @@ FROM deluge-episode-fixture AS deluge-episode-upgrade
 RUN --network=none timeout 360s node transmission.mjs --deluge --series --upgrade-episode && touch /tmp/deluge-episode-upgrade.ok
 
 FROM deluge AS deluge-archive
-RUN --network=none timeout 420s node transmission.mjs --deluge --archive && touch /tmp/deluge-archive.ok
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --zip-password && touch /tmp/deluge-archive.ok
 
 FROM deluge AS deluge-rar
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --household --protect-seeding --archive --rar-parts && touch /tmp/deluge-rar.ok
 
 FROM deluge AS deluge-archive-pack
-RUN --network=none timeout 420s node transmission.mjs --deluge --archive --series --series-rule && touch /tmp/deluge-archive-pack.ok
+RUN --network=none timeout 420s node transmission.mjs --deluge --archive --zip-password --series --series-rule && touch /tmp/deluge-archive-pack.ok
 
 # Optional test target only. The application and the standard CI suite use
 # the Go decoder and do not install or redistribute the RAR encoder.
