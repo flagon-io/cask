@@ -787,6 +787,9 @@ func validFulfillmentState(st state) bool {
 		if j.DispatchID != "" && (!ident.ValidV7(j.DispatchID) || j.Selection == nil || j.Display.Status != "dispatching") {
 			return false
 		}
+		if p := j.Published; p != nil && p.SelectedDeluge && (p.Usenet || p.SeasonPack || p.Download.Sample == "") {
+			return false
+		}
 		if p := j.Published; p != nil && p.ManualIdentity != "" && (p.Usenet || p.Download.Sample == "" || !validBinding.MatchString(p.ManualIdentity)) {
 			return false
 		}

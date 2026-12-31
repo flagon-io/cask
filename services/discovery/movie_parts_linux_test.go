@@ -23,9 +23,10 @@ func TestReviewMovieParts(t *testing.T) {
 	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: "client", ClientRevision: 1}
 	j.Display.Native, j.Hash, j.ImportMode = true, strings.Repeat("a", 40), "copy"
 	r := contract.Request{Media: contract.Media{Title: "Film", Kind: "movie", Year: "2024", TMDBID: 42}}
+	skipped := false
 	choice := func(names ...string) []videoCandidate {
 		t.Helper()
-		f := acquisition.TransferFile{Status: "ambiguous", Directory: "/remote"}
+		f := acquisition.TransferFile{Status: "ambiguous", Directory: "/remote", SkippedVideos: skipped}
 		for _, name := range names {
 			p := filepath.Join(root, name)
 			if _, err := os.Stat(p); os.IsNotExist(err) {
@@ -45,6 +46,11 @@ func TestReviewMovieParts(t *testing.T) {
 	if len(options) != 1 || len(options[0].parts) != 2 || options[0].parts[0].Path != a || options[0].option.Size != 8 {
 		t.Fatal(options)
 	}
+	skipped = true
+	if got := choice(a, b); len(got) != 0 {
+		t.Fatal("accepted a subset of the movie discs")
+	}
+	skipped = false
 	key := options[0].option.Key
 	if got := choice(a, b); len(got) != 1 || got[0].option.Key != key {
 		t.Fatal("client order affected review")

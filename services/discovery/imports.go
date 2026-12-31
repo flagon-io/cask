@@ -679,7 +679,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.linkedRecovery() && j.LinkedMovie && movieFileKey(j.Published.Library) == movieFileKey(receipt) {
 			proof = j.Published.MovieRecoveryProof
 		}
-		j.Published = &publication{MovieRecoveryProof: proof, RecoveredLink: j.linkedRecovery(), ManualIdentity: assignment, SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
+		j.Published = &publication{SelectedDeluge: lookup.SelectedDeluge, MovieRecoveryProof: proof, RecoveredLink: j.linkedRecovery(), ManualIdentity: assignment, SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
 		j.Restoring = false
 		if j.ReacquireFolder != 0 {
 			j.ReacquireFolder = 0
@@ -808,9 +808,10 @@ func (j fulfillmentJob) fromSeasonPack() bool {
 
 func importTransfer(r contract.Request, j fulfillmentJob) acquisition.TransferLookup {
 	lookup := acquisition.TransferLookup{ClientBinding: j.ClientBinding, Hash: j.Hash, ClientID: j.Selection.ClientID, ClientRevision: j.Selection.ClientRevision}
+	lookup.SelectedDeluge = j.ManualSource != nil || j.Restoring && j.Published != nil && j.Published.SelectedDeluge
 	// Manual reviews bind to the original list of files. Do not narrow
 	// it to one edition before verifying the operator's video key.
-	if assigned, _ := j.assignedVideo(); r.Media.Kind == "movie" && j.ManualSource == nil && len(j.MovieSources) == 0 && assigned == "" {
+	if assigned, _ := j.assignedVideo(); r.Media.Kind == "movie" && !lookup.SelectedDeluge && len(j.MovieSources) == 0 && assigned == "" {
 		lookup.MovieEdition, lookup.MovieTitle, lookup.MovieYear = r.Media.MovieEdition, r.Media.Title, r.Media.Year
 	}
 	if j.fromSeasonPack() {

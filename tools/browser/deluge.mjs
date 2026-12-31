@@ -102,10 +102,22 @@ export async function deluge(){
     throw new Error("Fixture torrent was not retired");
   }
   // The fixture seeds pre-existing data before the application is started.
-  async function addExisting(release,download_location){
-    const id=await rpc("core.add_torrent_file",release.title+".torrent",release.metainfo.toString("base64"),{download_location,move_completed:false});
+  async function verifySelection(id){
+    const t=await rpc("core.get_torrent_status",id,["file_priorities","file_progress","progress","is_finished","state"]);
+    assert.equal(t.is_finished,true);
+    assert.equal(t.progress,100);
+    assert.equal(t.state,"Seeding");
+    assert.deepEqual(t.file_priorities,[1,1,1,0]);
+    assert.deepEqual(t.file_progress.slice(0,3),[1,1,1]);
+    assert.ok(t.file_progress[3]<1);
+  }
+  async function addExisting(release,download_location,selective=false){
+    const options={download_location,move_completed:false};
+    if(selective)options.file_priorities=[1,1,1,0];
+    const id=await rpc("core.add_torrent_file",release.title+".torrent",release.metainfo.toString("base64"),options);
     assert.equal(id,release.hash);
     await ready(daemon,async()=>(await transfers()).some(t=>t.hashString===id&&t.status===6));
+    if(selective)await verifySelection(id);
   }
-  return {transfers,restart,label,populate,verifyRatioDefaults,retire,addExisting};
+  return {transfers,restart,label,populate,verifyRatioDefaults,retire,addExisting,verifySelection};
 }

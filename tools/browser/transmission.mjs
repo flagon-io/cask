@@ -117,6 +117,8 @@ if(nestedSeason){
   if(matchTitles)episodes[0].name="01 - Return.webm";
   for(const ep of episodes)ep.name="Season 02/"+ep.name;
 }
+const selective=process.argv.includes("--selective");
+if(selective)episodes.push({name:"Fixture.Discovery.Series.S02E02.Alternate.webm",bytes:video});
 const combinedRequest=process.argv.includes("--combined-request");
 if(combinedRequest)episodes.push({name:"Fixture.Discovery.Series.S02E01-E02.webm",bytes:await readFile("/tmp/fallback.webm")});
 if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:await readFile("/tmp/fallback.webm")});
@@ -2287,10 +2289,10 @@ async function checkExistingDeluge(app,member){
   const files=existingParts?[]:[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",originalVideo]];
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
-    if(i===2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
+    if(i>=2){await assert.rejects(stat(dst),{code:"ENOENT"});continue;}
     files.push([dst,prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes]);
   }
-  if(assignFiles){
+  if(assignFiles||selective){
     // Remove only the disposable library links. Recovery must reuse the
     // reviewed identities even after the in-memory review has gone away.
     await unlink(files[0][0]);
@@ -2302,7 +2304,10 @@ async function checkExistingDeluge(app,member){
       await button(row,"Confirm restore").click();
       await row.getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
     }
-    console.log("PASS: restored the assigned edition and episode from Deluge after restart");
+    if(selective){
+      await observe.verifySelection(pack.hash);
+      console.log("PASS: imported and restored selected episodes without changing the skipped alternative in Deluge");
+    }else console.log("PASS: restored the assigned edition and episode from Deluge after restart");
   }
   for(const [dst,src,bytes] of files){
     assert.equal((await stat(dst,{bigint:true})).ino,(await stat(src,{bigint:true})).ino);
@@ -3136,9 +3141,13 @@ async function test(){
       await mkdir(preMovieDir+"/"+movie.title,{recursive:true});
       for(const file of movieFiles)await writeFile(preMovieDir+"/"+movie.title+"/"+file.name,file.bytes,{flag:"wx"});
     }else await writeFile(preMovieDir+"/"+movie.title+".webm",originalVideo,{flag:"wx"});
-    for(const ep of episodes)await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes,{flag:"wx"});
+    for(const [i,ep] of episodes.entries()){
+      // Supply the boundary piece shared with the last selected video.
+      const bytes=selective&&i===3?ep.bytes.subarray(0,65536):ep.bytes;
+      await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,bytes,{flag:"wx"});
+    }
     await observe.addExisting(movie,mapping.remote+"/"+mapping.movies);
-    if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
+    if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv,selective);
   }
   if(libraryRecovery){
     await mkdir(watchedDir,{recursive:true});

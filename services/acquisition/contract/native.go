@@ -131,6 +131,7 @@ type DelugeSnapshot struct {
 // TransferLookup and TransferFile are private service messages. Never expose
 // hashes or download paths in browser responses or job status.
 type TransferLookup struct {
+	SelectedDeluge bool   `json:"selected_deluge,omitempty"`
 	BoxTitleKey    string `json:"box_title_key,omitempty"`
 	MovieTitle     string `json:"movie_title,omitempty"`
 	MovieYear      string `json:"movie_year,omitempty"`
@@ -159,6 +160,7 @@ type TorrentVideo struct {
 }
 
 type TransferFile struct {
+	SkippedVideos    bool           `json:"skipped_videos,omitempty"`
 	ArchivePartSizes []int64        `json:"archive_part_sizes,omitempty"`
 	ArchiveLimitGiB  int            `json:"archive_limit_gib,omitempty"`
 	Videos           []TorrentVideo `json:"videos,omitempty"`
