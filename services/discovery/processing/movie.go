@@ -561,7 +561,7 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 		if err == nil && m.KeepSubtitles && !sameSubtitles(source.Streams, converted.Streams) {
 			return ErrSubtitleCopy
 		}
-		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) || !decodesCleanly(ctx, out) {
+		if err != nil || !validConversion(source.Streams, converted.Streams, m.KeepSubtitles) || !decodesCleanly(ctx, out, positiveNumber(source.Format.Duration)) {
 			return ErrConversionCheck
 		}
 	} else {
@@ -773,16 +773,29 @@ func (m Movie) destination() (string, string, error) {
 // Probe metadata alone cannot establish that the encoded packets decode.
 // Use the same pinned descriptor and reject decoder diagnostics even when
 // ffmpeg exits successfully. Do not retain or expose decoder output.
-func decodesCleanly(ctx context.Context, file *os.File) bool {
+func decodesCleanly(ctx context.Context, file *os.File, duration float64) bool {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return false
 	}
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-protocol_whitelist", "file", "-f", "matroska", "-threads", "2", "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-")
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode", "-nostats", "-progress", "pipe:1", "-protocol_whitelist", "file", "-f", "matroska", "-threads", "2", "-i", "/proc/self/fd/3", "-map", "0:V:0", "-map", "0:a?", "-f", "null", "-")
 	cmd.Env = []string{"LANG=C"}
 	cmd.ExtraFiles = []*os.File{file}
 	var diagnostics decodeDiagnostics
 	cmd.Stderr = &diagnostics
-	return cmd.Run() == nil && !bool(diagnostics)
+	// A cleanly finalized prefix can decode without errors. Streamed MKV
+	// files may omit duration, so measure the decoded timeline instead.
+	var seconds float64
+	cmd.Stdout = &progressWriter{report: func(v Progress) { seconds = v.Seconds }}
+	return cmd.Run() == nil && !bool(diagnostics) && coversDuration(duration, seconds)
+}
+
+func coversDuration(source, decoded float64) bool {
+	if source == 0 {
+		return true // No source duration to compare on this input.
+	}
+	// Allow frame rounding and codec delay, capped at two seconds.
+	tolerance := min(2.0, max(0.5, source*0.001))
+	return decoded > 0 && decoded >= source-tolerance
 }
 
 type decodeDiagnostics bool
