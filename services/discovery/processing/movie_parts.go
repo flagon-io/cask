@@ -2,10 +2,15 @@ package processing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/flagon-io/cask/pkg/ident"
 )
@@ -131,5 +136,153 @@ func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, p
 		return ErrOutput
 	}
 	published = true
+	if m.Set != nil {
+		for i := range staged {
+			staged[i].Path = filepath.Join(dir, filepath.Base(staged[i].Path))
+		}
+		_, inode := identity(pinned)
+		*m.Set = MovieSet{SourceKey: movieSourcesKey(parts), Folder: inode, Files: staged, Shared: m.Shared}
+	}
 	return nil
+}
+
+// Two downloads can have the same size and sample, especially when copied.
+// Bind their original paths and identities to their disc numbers as well.
+func movieSourcesKey(parts []Receipt) string {
+	data, _ := json.Marshal(parts)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+type MovieSet struct {
+	SourceKey string    `json:"source_key"`
+	Folder    uint64    `json:"folder_inode"`
+	Files     []Receipt `json:"files"`
+	Shared    bool      `json:"shared"`
+}
+
+func (set MovieSet) Valid(parts []Receipt) bool {
+	if len(set.Files) < 2 || len(set.Files) > 12 || len(parts) != len(set.Files) || set.Folder == 0 || set.SourceKey != movieSourcesKey(parts) {
+		return false
+	}
+	for i, f := range set.Files {
+		src := parts[i]
+		if !filepath.IsLocal(f.Path) || filepath.Clean(f.Path) != f.Path || f.Inode == 0 || f.Size != src.Size || f.Sample == "" || f.Sample != src.Sample ||
+			f.Device != set.Files[0].Device || filepath.Dir(f.Path) != filepath.Dir(set.Files[0].Path) ||
+			set.Shared && (f.Device != src.Device || f.Inode != src.Inode || f.Modified != src.Modified) {
+			return false
+		}
+		for _, prev := range set.Files[:i] {
+			if prev.Inode == f.Inode || prev.Path == f.Path {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Survivors returns only the verified members of the original folder.
+// Unrecognized videos, subdirectories and symlinks require manual review.
+func (set MovieSet) Survivors(library string) ([]Receipt, bool) {
+	if len(set.Files) < 2 || set.Folder == 0 {
+		return nil, false
+	}
+	root, err := os.OpenRoot(library)
+	if err != nil {
+		return nil, false
+	}
+	defer root.Close()
+	dir := filepath.Dir(set.Files[0].Path)
+	folder, err := root.Open(dir)
+	if err != nil {
+		return nil, false
+	}
+	defer folder.Close()
+	info, err := folder.Stat()
+	if err != nil || !info.IsDir() {
+		return nil, false
+	}
+	dev, ino := identity(info)
+	if dev != set.Files[0].Device || ino != set.Folder {
+		return nil, false
+	}
+	var present []Receipt
+	known := map[string]bool{}
+	for _, f := range set.Files {
+		switch f.Health(library) {
+		case "verified":
+			present = append(present, f)
+			known[filepath.Base(f.Path)] = true
+		case "missing":
+		default:
+			return nil, false
+		}
+	}
+	entries, err := folder.ReadDir(513)
+	if err != nil && err != io.EOF || len(entries) > 512 {
+		return nil, false
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.Type().IsRegular() {
+			return nil, false
+		}
+		if known[name] {
+			delete(known, name)
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".srt", ".vtt", ".sub", ".idx", ".ass", ".ssa", ".nfo", ".jpg", ".png", ".webp":
+		case ".partial":
+			if !strings.HasPrefix(name, ".cask-") {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+	}
+	return present, len(known) == 0
+}
+
+func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Movie, parts []Receipt, number int) (MovieSet, error) {
+	if !set.Valid(parts) || number < 1 || number > len(parts) || m.Shared != set.Shared || m.BeforePublish == nil ||
+		m.VerifiedQuality == "" || m.Transcode || m.Previous != nil || m.Restore != nil || m.StageID != "" || m.Archive != nil ||
+		m.LinkedMovie || m.MovieEdition != "" || m.Episode != 0 || m.Season != 0 {
+		return set, ErrSource
+	}
+	dir, name, err := m.destination()
+	if err != nil {
+		return set, err
+	}
+	for i, src := range parts {
+		ext := strings.ToLower(filepath.Ext(src.Path))
+		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, fmt.Sprintf("%s - Disc %d of %d%s", name, i+1, len(parts), ext)) {
+			return set, ErrChanged
+		}
+	}
+	prior, ok := set.Survivors(library)
+	missing, src := set.Files[number-1], parts[number-1]
+	if !ok || missing.Health(library) != "missing" {
+		return set, ErrChanged
+	}
+	check := m.BeforePublish
+	m.BeforePublish = func() bool {
+		if !check() {
+			return false
+		}
+		current, ok := set.Survivors(library)
+		return ok && slices.Equal(current, prior)
+	}
+	var result Receipt
+	folder := set.Folder
+	m.MovieFolderInode = &folder
+	m.Path, m.Size, m.ReviewedSource, m.Receipt = src.Path, src.Size, &src, &result
+	if !m.Shared {
+		m.copyModified = &missing.Modified
+	}
+	if err := importVideo(ctx, downloads, library, m, dir, fmt.Sprintf(" - Disc %d of %d", number, len(parts))); err != nil {
+		return set, err
+	}
+	set.Files = slices.Clone(set.Files)
+	set.Files[number-1] = result
+	return set, nil
 }

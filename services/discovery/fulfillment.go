@@ -37,6 +37,8 @@ type pendingExtension struct {
 type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
 	ManualIdentity    string                      `json:"manual_identity,omitempty"`
+	MovieSet          *processing.MovieSet        `json:"movie_set,omitempty"`
+	RepairPart        int                         `json:"repair_part,omitempty"`
 	MovieSources      []processing.Receipt        `json:"movie_sources,omitempty"`
 	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
 	VideoKey          string                      `json:"video_key,omitempty"`
@@ -340,7 +342,10 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		j.Display.HardlinkImports = s.roots.shared
 		j.Display.CanCheckFile = j.requestFileRecorded()
 		j.Display.CanFollowTorrent = j.canFollowTorrent()
-		j.Display.CanImport = j.ReacquireFolder == 0 && !j.Restoring && s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
+		if j.MovieSet != nil && (j.Display.Status == "imported" || j.Display.Status == "import_failed") {
+			j.Display.MovieParts = len(j.MovieSet.Files)
+		}
+		j.Display.CanImport = j.MovieSet == nil && j.ReacquireFolder == 0 && !j.Restoring && s.roots.remote != "" && j.Selection != nil && j.Hash != "" && (j.Display.Status == "submitted" || j.Display.Status == "import_failed")
 		r.Fulfillment = &j.Display
 	} else {
 		r.Fulfillment = nil
@@ -378,6 +383,8 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	}
 	if j.Hash == "" || status == "dispatching" {
 		j.MovieSources = nil
+		j.MovieSet = nil
+		j.RepairPart = 0
 		j.VideoKey = ""
 	}
 	if status != "needs_review" {
@@ -778,6 +785,9 @@ func validFulfillmentState(st state) bool {
 			return false
 		}
 		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
+			return false
+		}
+		if j.MovieSet != nil && !j.MovieSet.Valid(j.MovieSources) || j.RepairPart != 0 && (j.MovieSet == nil || j.RepairPart < 1 || j.RepairPart > len(j.MovieSources)) {
 			return false
 		}
 		if len(j.MovieSources) > 0 && !j.validMovieSources(requests[id]) {

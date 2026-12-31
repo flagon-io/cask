@@ -18,7 +18,7 @@ Keep the files together in one movie folder. Give each file the same name up to 
 
 Cask orders parts numerically starting at 1. Include the total on each file to catch a missing final disc. With a complete sequence of 2 to 99 supported files, you can choose a part, cancel the countdown between parts or resume from **Continue watching**. Cask saves each viewer's position separately for each file. Use subtitles timed for each part. Whole-movie subtitle searches are disabled for these files.
 
-If numbering conflicts, files repeat or a container is unsupported, you can select individual playable files. Check **Library > File history > Needs review** for numbering problems. Changing a file in a manually matched set requires reviewing the match again. Automatic replacement and upgrades of a split movie are unavailable.
+If numbering conflicts, files repeat or a container is unsupported, you can select individual playable files. Check **Library > File history > Needs review** for numbering problems. Changing a file in a manually matched set requires reviewing the match again. For sets imported with recorded disc identities, an administrator can [restore a missing part](clients.md#restore-a-missing-movie-disc) from the complete torrent and keep each viewer's place. Automatic replacement and upgrades of a split movie are unavailable.
 
 ## Open a title in your player
 

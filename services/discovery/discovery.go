@@ -1031,6 +1031,24 @@ func (s *Service) Handler(token string) http.Handler {
 		v, err := s.chooseVideo(r.Context(), r.PathValue("id"), in)
 		response(w, v, err)
 	})
+	register("GET /v1/fulfillments/{id}/movie-parts", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		revision, err := param(r, "revision", 0, 1, 2147483647)
+		if err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.reviewMovieParts(r.Context(), r.PathValue("id"), revision)
+		response(w, v, err)
+	})
+	register("PUT /v1/fulfillments/{id}/movie-parts", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.MoviePartWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		v, err := s.queueMoviePart(r.Context(), r.PathValue("id"), in)
+		response(w, v, err)
+	})
 	register("PUT /v1/fulfillments/{id}/follow-torrent", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.FulfillmentAction
 		if err := decode(w, r, &in); err != nil {

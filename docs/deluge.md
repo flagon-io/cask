@@ -40,7 +40,7 @@ Use **Find in Deluge** for approved requests and Wanted monitors, or **Activity 
 
 The transfer must contain 2 to 12 main videos in one directory. Match the movie title and year, use a common release name and [number the files consecutively](clients.md#import-a-split-movie-from-deluge). All parts must have the same measured resolution. Cask rechecks every source and library ownership before adding the complete folder. Existing folders, edition requests and upgrade monitors are ineligible. A failed verification leaves the originals in Deluge.
 
-**Watch Deluge** also supports split movies when every file declares the total, such as `Film.2024.Disc.1.of.2.mkv` and `Film.2024.Disc.2.of.2.mkv`. For files named only `CD1` and `CD2`, confirm the set manually. Automatic repair and upgrades of split movies remain unavailable.
+**Watch Deluge** also supports split movies when every file declares the total, such as `Film.2024.Disc.1.of.2.mkv` and `Film.2024.Disc.2.of.2.mkv`. For files named only `CD1` and `CD2`, confirm the set manually. For a missing library disc, [restore it from the original torrent](clients.md#restore-a-missing-movie-disc). Repairs require administrator review. Split movie upgrades remain unavailable.
 
 ## Watch Deluge for approved requests
 

@@ -83,6 +83,10 @@ type FollowTorrentInput struct {
 	ID            string `path:"id" format:"uuid"`
 	IfMatch       string `header:"If-Match" required:"false"`
 }
+type RestoreMoviePartInput struct {
+	FollowTorrentInput
+	Body contract.MoviePartChoice
+}
 type ChooseTorrentVideoInput struct {
 	FollowTorrentInput
 	Body contract.TorrentVideoChoice
@@ -281,6 +285,28 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 			return nil, err
 		}
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillments", i.ID, "videos"), "PUT", i.Authorization, contract.TorrentVideoWrite{Revision: revision, TorrentVideoChoice: i.Body}, true)
+	})
+	huma.Register(hapi, op("review-movie-parts", "GET", "/api/v1/fulfillments/{id}/movie-parts", "Check library and original torrent files for a split movie"), func(ctx context.Context, i *FollowTorrentInput) (*connectionOutput[contract.MoviePartReview], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		target := discoveryBase.JoinPath("v1", "fulfillments", i.ID, "movie-parts")
+		target.RawQuery = "revision=" + strconv.Itoa(revision)
+		return discoveryCall[contract.MoviePartReview](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("restore-movie-part", "PUT", "/api/v1/fulfillments/{id}/movie-parts", "Restore one missing disc from the original torrent"), func(ctx context.Context, i *RestoreMoviePartInput) (*connectionOutput[contract.MonitorResult], error) {
+		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
+			return nil, err
+		}
+		revision, err := fulfillmentRevision(i.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "fulfillments", i.ID, "movie-parts"), "PUT", i.Authorization, contract.MoviePartWrite{Revision: revision, MoviePartChoice: i.Body}, true)
 	})
 	huma.Register(hapi, op("follow-torrent", "PUT", "/api/v1/fulfillments/{id}/follow-torrent", "Verify and follow an unconfirmed torrent without submitting another download"), func(ctx context.Context, i *FollowTorrentInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

@@ -148,7 +148,7 @@ func (s *Service) queueImport(id string, in contract.ImportAction) (contract.Req
 			}
 			return contract.Request{}, failure(412, "Refresh this request before importing")
 		}
-		if j.Restoring || j.ReacquireFolder != 0 {
+		if j.MovieSet != nil || j.Restoring || j.ReacquireFolder != 0 {
 			return contract.Request{}, failure(409, "Review the recorded movie before retrying restoration.")
 		}
 		if j.Display.Status != "submitted" && j.Display.Status != "import_failed" {
@@ -231,7 +231,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
-	if status == "imported" && !j.Independent && !previous.Restoring && previous.ReacquireFolder == 0 {
+	if status == "imported" && !j.Independent && previous.MovieSet == nil && !previous.Restoring && previous.ReacquireFolder == 0 {
 		for _, request := range next.Requests {
 			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
 				if j.wantsMovieUpgrades() {
@@ -286,6 +286,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("The selected video does not match the requested quality.")
 	}
 	j.SpaceHold = false
+	if j.MovieSet != nil {
+		return s.repairMoviePart(ctx, r, j)
+	}
 	lookup := importTransfer(r, j)
 	var file acquisition.TransferFile
 	lookupErr := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", lookup, &file)

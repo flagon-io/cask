@@ -20,6 +20,16 @@ func validLookup(q contract.AvailabilityQuery) bool {
 	if len(q.Items) == 0 || len(q.Items) > maxAvailabilityItems {
 		return false
 	}
+	if keys := q.RecoverParts; keys != nil {
+		if q.RecoverSeries != nil || len(keys) < 1 || len(keys) > 11 || len(q.Items) != 1 || q.Items[0].Kind != "movie" || q.Items[0].MovieEdition != "" {
+			return false
+		}
+		for i, key := range keys {
+			if !digest.MatchString(key) || i > 0 && key <= keys[i-1] {
+				return false
+			}
+		}
+	}
 	if r := q.RecoverSeries; r != nil {
 		if !matchKey.MatchString(r.ItemID) || r.Inode == 0 || len(q.Items) > 8 {
 			return false
@@ -201,6 +211,20 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	}
 	return out
 }
+
+// Exclude only the exact surviving discs from this fresh scan. Other
+// copies, management claims and unhealthy sources still block restoration.
+func excludeMovieParts(data *snapshot, id int, keys []string) bool {
+	for i, item := range data.items {
+		if item.SourceID == localID && item.Kind == "movie" && item.TMDBID == id && item.MoviePartIssue &&
+			item.FileCount != nil && *item.FileCount == len(keys) && slices.Equal(item.MoviePartKeys, keys) {
+			data.items = slices.Delete(slices.Clone(data.items), i, i+1)
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) invalidateInventory() {
 	// Discard scans started before publication without signalling a
 	// manager configuration change to unrelated in-flight checks.
@@ -222,7 +246,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 		d.DisallowUnknownFields()
 		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) ||
-			q.RecoverSeries != nil && (s.library == "" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") == "true") {
+			(q.RecoverSeries != nil || q.RecoverParts != nil) && (s.library == "" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") == "true") {
 			http.Error(w, "invalid availability query", 400)
 			return
 		}
@@ -252,6 +276,10 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 			if upgrade {
 				v = upgradeAvailability(data, q)
 			} else {
+				if q.RecoverParts != nil && !excludeMovieParts(&data, q.Items[0].TMDBID, q.RecoverParts) {
+					http.Error(w, "movie parts changed", http.StatusConflict)
+					return
+				}
 				v = matchAvailability(data, q, true)
 				attachSeriesLinks(data, v, false)
 				if q.RecoverSeries != nil {
