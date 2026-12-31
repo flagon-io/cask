@@ -4,6 +4,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_edge:
+        description: Publish the tested edge image and Unraid archive from main
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +84,7 @@ jobs:
       - name: Verify Plex-first setup and household access
         run: node tests/plex-auth.mjs
 
+  # Start at most seven full browser and Deluge fixtures at once per runner.
   deluge:
     name: Deluge movie and season
     runs-on: ubuntu-latest
@@ -87,17 +94,26 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -t cask:local .
-      # Limit concurrent Chromium and Deluge processes on each runner.
-      - name: Verify Deluge recovery and migration
-        run: docker build --target deluge-recovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
-      - name: Verify Deluge seasons, archives and subtitles
-        run: docker build --target deluge-season-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
-      - name: Verify Deluge library imports
-        run: docker build --target deluge-import-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
-      - name: Verify Deluge upgrades and release announcements
-        run: docker build --target deluge-upgrade-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
-      - name: Verify Deluge sources, playback and seeding
-        run: docker build --target deluge-source-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-season-a-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-season-b-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-import-a-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-import-b-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-upgrade-a-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-upgrade-b-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+
+  deluge_sources:
+    name: Deluge sources and recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t cask:local .
+      - run: docker build --target deluge-source-a-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-source-b-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-recovery-a-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+      - run: docker build --target deluge-recovery-b-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 
   image:
     name: Container smoke (${{ matrix.deployment }})
@@ -266,8 +282,8 @@ jobs:
 
   publish:
     name: Publish tested edge image and archive
-    needs: [go, web, image, deluge]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [go, web, image, deluge, deluge_sources]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_edge
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

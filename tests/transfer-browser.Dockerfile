@@ -399,12 +399,14 @@ RUN --network=none timeout 330s node transmission.mjs --deluge --private-tracker
 FROM deluge-private AS private-season
 RUN --network=none timeout 360s node transmission.mjs --deluge --private-tracker --series --replace-pack && touch /tmp/private-season.ok
 
-FROM scratch AS deluge-season-checks
+FROM scratch AS deluge-season-a-checks
 COPY --from=deluge-series-source-upgrade /tmp/deluge-series-source-upgrade.ok /
 COPY --from=deluge-ordered-batch /tmp/deluge-ordered-batch.ok /
 COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
 COPY --from=deluge-pack-stall /tmp/deluge-pack-stall.ok /
 COPY --from=deluge-subtitles /tmp/deluge-subtitles.ok /
+
+FROM scratch AS deluge-season-b-checks
 COPY --from=deluge-archive /tmp/deluge-archive.ok /
 COPY --from=deluge-rar /tmp/deluge-rar.ok /
 COPY --from=deluge-archive-pack /tmp/deluge-archive-pack.ok /
@@ -412,22 +414,34 @@ COPY --from=deluge-series-rule /tmp/deluge-series-rule.ok /
 COPY --from=deluge-subscription /tmp/deluge-subscription.ok /
 COPY --from=deluge-multi /tmp/deluge-multi.ok /
 
-FROM scratch AS deluge-import-checks
+FROM scratch AS deluge-season-checks
+COPY --from=deluge-season-a-checks / /
+COPY --from=deluge-season-b-checks / /
+
+FROM scratch AS deluge-import-a-checks
 COPY --from=deluge-combined-request /tmp/deluge-combined-request.ok /
 COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /
 COPY --from=deluge-existing /tmp/deluge-existing.ok /
+
+FROM scratch AS deluge-import-b-checks
 COPY --from=deluge-direct /tmp/deluge-direct.ok /
 COPY --from=deluge-direct-assignments /tmp/deluge-direct-assignments.ok /
 COPY --from=deluge-assignments /tmp/deluge-assignments.ok /
 COPY --from=deluge-library-episode /tmp/deluge-library-episode.ok /
 
-FROM scratch AS deluge-upgrade-checks
+FROM scratch AS deluge-import-checks
+COPY --from=deluge-import-a-checks / /
+COPY --from=deluge-import-b-checks / /
+
+FROM scratch AS deluge-upgrade-a-checks
 COPY --from=deluge-library-source-upgrade /tmp/deluge-library-source-upgrade.ok /
 COPY --from=deluge-household-quality /tmp/deluge-household-quality.ok /
 COPY --from=deluge-movie-source-upgrade /tmp/deluge-movie-source-upgrade.ok /
 COPY --from=deluge-movie-rule-upgrade /tmp/deluge-movie-rule-upgrade.ok /
 COPY --from=deluge-extension /tmp/deluge-extension.ok /
+
+FROM scratch AS deluge-upgrade-b-checks
 COPY --from=deluge-pack-upgrade /tmp/deluge-pack-upgrade.ok /
 COPY --from=deluge-episode-upgrade /tmp/deluge-episode-upgrade.ok /
 COPY --from=deluge-import-upgrades /tmp/deluge-import-upgrades.ok /
@@ -435,11 +449,15 @@ COPY --from=deluge-import-source-upgrades /tmp/deluge-import-source-upgrades.ok 
 COPY --from=deluge-adopt /tmp/deluge-adopt.ok /
 COPY --from=deluge-upgrade /tmp/deluge-upgrade.ok /
 
+FROM scratch AS deluge-upgrade-checks
+COPY --from=deluge-upgrade-a-checks / /
+COPY --from=deluge-upgrade-b-checks / /
+
 FROM scratch AS deluge-library-checks
 COPY --from=deluge-import-checks / /
 COPY --from=deluge-upgrade-checks / /
 
-FROM scratch AS deluge-source-checks
+FROM scratch AS deluge-source-a-checks
 COPY --from=deluge-large-list /tmp/deluge-large-list.ok /
 COPY --from=deluge-box /tmp/deluge-box.ok /
 COPY --from=rss-history /tmp/rss-history.ok /
@@ -447,6 +465,8 @@ COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=cookie-rss /tmp/cookie-rss.ok /
 COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
+
+FROM scratch AS deluge-source-b-checks
 COPY --from=rss-movie /tmp/rss-movie.ok /
 COPY --from=rss-series /tmp/rss-series.ok /
 COPY --from=deluge-cross /tmp/deluge-cross.ok /
@@ -455,19 +475,29 @@ COPY --from=private-season /tmp/private-season.ok /
 COPY --from=deluge-magnet /tmp/deluge-magnet.ok /
 COPY --from=deluge-movie /tmp/deluge-movie.ok /
 
-FROM scratch AS deluge-recovery-checks
+FROM scratch AS deluge-source-checks
+COPY --from=deluge-source-a-checks / /
+COPY --from=deluge-source-b-checks / /
+
+FROM scratch AS deluge-recovery-a-checks
 COPY --from=deluge-reporting /tmp/deluge-reporting.ok /
 COPY --from=deluge-stall /tmp/deluge-stall.ok /
 COPY --from=deluge-follow-retry /tmp/deluge-follow-retry.ok /
 COPY --from=deluge-household /tmp/deluge-household.ok /
 COPY --from=deluge-policy /tmp/deluge-policy.ok /
 COPY --from=deluge-restore /tmp/deluge-restore.ok /
+
+FROM scratch AS deluge-recovery-b-checks
 COPY --from=deluge-staging /tmp/deluge-staging.ok /
 COPY --from=deluge-lost-movie /tmp/deluge-lost-movie.ok /
 COPY --from=deluge-lost-pack /tmp/deluge-lost-pack.ok /
 COPY --from=deluge-replacement /tmp/deluge-replacement.ok /
 COPY --from=deluge-episode-choice /tmp/deluge-episode-choice.ok /
 COPY --from=deluge-sonarr /tmp/deluge-sonarr.ok /
+
+FROM scratch AS deluge-recovery-checks
+COPY --from=deluge-recovery-a-checks / /
+COPY --from=deluge-recovery-b-checks / /
 
 FROM scratch AS deluge-checks
 COPY --from=deluge-recovery-checks / /

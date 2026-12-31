@@ -6,7 +6,7 @@
 
 For a new torrent library, use the [single-share Unraid setup](unraid.md) and [shared template](../deploy/unraid/cask-shared.xml). Cask can hardlink completed movies and episodes while the client keeps seeding. The setup below retains separate mounts and independent copies.
 
-The [Unraid template](../deploy/unraid/cask.xml) uses `ghcr.io/flagon-io/cask:edge` and defaults to host port 8788. CI publishes this amd64 image only after its Go, web, combined and split deployment tests pass. It also publishes an immutable commit-tagged image for reproducible upgrades. Registry publication requires the organization to allow package creation/publishing, and a first-time GHCR package may require a maintainer to [make the package public](https://github.com/flagon-io/cask/pkgs/container/cask) before anonymous pulls work. The same CI job publishes a checksummed [Unraid image archive in GitHub Releases](https://github.com/flagon-io/cask/releases) so installation does not depend on registry permissions.
+The [Unraid template](../deploy/unraid/cask.xml) uses `ghcr.io/flagon-io/cask:edge` and defaults to host port 8788. Publishing is manual during early alpha. The edge image can lag behind main. A maintainer can run CI on main with **Publish the tested edge image and Unraid archive from main** enabled. All checks must pass before publishing. It also publishes an immutable commit-tagged image for reproducible upgrades. Registry publication requires the organization to allow package creation/publishing, and a first-time GHCR package may require a maintainer to [make the package public](https://github.com/flagon-io/cask/pkgs/container/cask) before anonymous pulls work. When a preview is published, the same CI job creates a checksummed [Unraid image archive in GitHub Releases](https://github.com/flagon-io/cask/releases) so installation does not depend on registry permissions.
 
 ## Install using Unraid's Add Container form
 
@@ -29,6 +29,8 @@ Open **Docker → Add Container**, enable Advanced View if needed, and configure
 Leave `CASK_ALLOW_SIGNUP` false. Click Apply. Open Cask using the URL configured above, then open the container's Unraid Console and run `cat /config/setup-token` to retrieve the setup code. The same fields are provided in the local XML template; installing that template is optional. Cask is **not** listed in Community Applications yet.
 
 ## Install from a release archive if GHCR is unavailable
+
+If no preview archive is listed, use the [source build](setup.md#start-with-docker-compose) instead.
 
 Choose a tested edge prerelease in [Releases](https://github.com/flagon-io/cask/releases), download both `cask-linux-amd64.tar.gz` and `cask-linux-amd64.tar.gz.sha256` into the same directory on your Unraid server, and run:
 
