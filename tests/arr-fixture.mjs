@@ -261,11 +261,11 @@ createServer(async (req,res) => {
       const waiting=job?.id==="prequel"&&(nzbHeld||(!restartTest&&job.polls===0));
       if(waiting&&mode==="queue"){
         job.polls++;
-        slots.push({nzo_id:job.nzo_id,status:"Downloading",percentage:"37"});
+        slots.push({nzo_id:job.nzo_id,status:"Downloading",mb:"100",mbleft:"63",percentage:"37"});
       }
       if(job&&!waiting&&mode==="history")
         slots.push({nzo_id:job.nzo_id,status:"Completed",storage:"/data/usenet/complete/"+job.dir});
-      return res.end(JSON.stringify({[mode]:{slots}}));
+      return res.end(JSON.stringify({[mode]:{slots,...(mode==="queue"?{paused:false}:{})}}));
     }
   }
   if(url.pathname==="/sabnzbd/api"){
