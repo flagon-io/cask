@@ -177,6 +177,9 @@ func publicationReport(kind string, settings contract.PublicationSettings, items
 		add("creator:"+strings.ToLower(item.Creator), item)
 		if kind == "music" && item.Metadata != nil {
 			m := item.Metadata
+			for _, artist := range m.AlbumArtistIDs {
+				add("artist:"+artist, item)
+			}
 			if m.AlbumArtistID != "" {
 				add("artist:"+m.AlbumArtistID, item)
 			}

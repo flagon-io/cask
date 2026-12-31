@@ -154,7 +154,7 @@ func (s *Service) serveCollection(w http.ResponseWriter, r *http.Request) {
 		}
 		terms := item.Title + " " + item.Creator + " " + item.ProviderID
 		if m := item.Metadata; m != nil {
-			terms += " " + strings.Join([]string{m.Title, m.Creator, m.AlbumArtistID, m.ReleaseGroup, m.Language, m.Narrator, m.Publisher, strings.Join(m.Codecs, " "), strings.Join(m.ChapterTitles, " ")}, " ")
+			terms += " " + strings.Join([]string{m.Title, m.Creator, m.AlbumArtistID, strings.Join(m.AlbumArtistIDs, " "), m.ReleaseGroup, m.Language, m.Narrator, m.Publisher, strings.Join(m.Codecs, " "), strings.Join(m.ChapterTitles, " ")}, " ")
 		}
 		if search != "" && !strings.Contains(strings.ToLower(terms), search) {
 			continue

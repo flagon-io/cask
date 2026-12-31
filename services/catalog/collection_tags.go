@@ -80,7 +80,7 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	key := string(id[:])
 	if kind == "music" {
 		// Reinspect cached albums once to include MusicBrainz artist IDs.
-		key = "artist-v1:" + key
+		key = "artist-v2:" + key
 	}
 	if data, ok := c.previous[key]; ok {
 		delete(c.previous, key)
@@ -155,7 +155,7 @@ func (g *collectionGroup) mergeTags(t collectionTags) {
 	}
 	for dst, src := range map[*string]string{
 		&m.Title: t.Title, &m.Creator: t.Creator, &m.Language: t.Language, &m.Narrator: t.Narrator,
-		&m.AlbumArtistID: t.AlbumArtistID, &m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
+		&m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
 	} {
 		if src == "" {
 			continue
@@ -165,6 +165,16 @@ func (g *collectionGroup) mergeTags(t collectionTags) {
 			continue
 		}
 		*dst = src
+	}
+	if t.AlbumArtistID != "" {
+		artists := strings.Split(t.AlbumArtistID, ";")
+		if m.AlbumArtistID != "" && m.AlbumArtistID != t.AlbumArtistID || len(m.AlbumArtistIDs) > 0 && !slices.Equal(m.AlbumArtistIDs, artists) {
+			g.State = "conflict"
+		} else if len(artists) == 1 {
+			m.AlbumArtistID = artists[0]
+		} else {
+			m.AlbumArtistIDs = artists
+		}
 	}
 	if t.Codec != "" && !slices.Contains(m.Codecs, t.Codec) {
 		m.Codecs = append(m.Codecs, t.Codec)
