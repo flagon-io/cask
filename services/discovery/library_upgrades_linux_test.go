@@ -42,7 +42,7 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
 	rule.ScoreRepack = 20
-	var managed, changed atomic.Bool
+	var managed, changed, deluge atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/movie/1":
@@ -50,7 +50,11 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 		case "/movie/2":
 			w.Write([]byte(`{"id":2,"title":"Second","release_date":"2023-02-01"}`))
 		case "/v1/movie/endpoints":
-			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}})
+			endpoints := acquisition.MovieEndpoints{Sources: []acquisition.MovieEndpoint{{Binding: rule.SourceBinding}}, Clients: []acquisition.MovieEndpoint{{Binding: rule.ClientBinding}}}
+			if deluge.Load() {
+				endpoints.DelugeQueues = endpoints.Clients
+			}
+			json.NewEncoder(w).Encode(endpoints)
 		case "/v1/availability":
 			var q catalog.AvailabilityQuery
 			if r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") != "true" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 2 {
@@ -181,6 +185,31 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 		i := record.Media.TMDBID - 1
 		if !j.Adopted || !j.Upgrade || j.Display.Status != "monitoring" || j.Installed == nil || !j.Installed.File.Matches(library) || j.UpgradeScore != in.Targets[i].UpgradeScore || j.Rule.Quality != in.Targets[i].Target || j.Rule.Fallback != review.report.Items[i].File.Quality || j.Selection != nil {
 			t.Fatal("invalid monitor", record, j.Display)
+		}
+	}
+	db = filepath.Join(t.TempDir(), "recovery.json")
+	s = open()
+	in.Targets[0].Target = "recover"
+	reject() // A writable torrent client alone is insufficient.
+	deluge.Store(true)
+	in.Targets[0].UpgradeScore = 20
+	reject()
+	in.Targets[0].UpgradeScore = 0
+	in.Targets[1].Target, in.Targets[1].UpgradeScore = "recover", 0
+	reject() // Release tags would no longer describe the replacement.
+	in.Targets[1].Target = "2160p"
+	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
+		t.Fatal(result, err)
+	}
+	s = open()
+	for _, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		if m.Media.TMDBID == 1 {
+			if !j.recoveryOnly() || !j.checkableFile() || j.Rule.Quality != "720p" || j.Rule.Fallback != "" || j.Upgrade || j.canRestore() || j.canReacquire() || j.Published.Library.VerifiedFolder(library) != j.Published.MovieFolderInode {
+				t.Fatal("lost reviewed baseline", j.Display)
+			}
+		} else if !j.Upgrade || j.Rule.Quality != "2160p" || j.recoveryOnly() {
+			t.Fatal("mixed targets changed the upgrade", j.Display)
 		}
 	}
 }

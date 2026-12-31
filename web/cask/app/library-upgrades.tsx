@@ -23,6 +23,10 @@ type S = components["schemas"];
 type Target = S["LibraryUpgradeChoice"]["target"];
 const title = "Upgrade library videos";
 
+function canRecover(file: S["FileVersion"]) {
+  return !file.linked_movie && !file.linked_series && !file.replacement_stem;
+}
+
 type PickedVideo = S["LibraryMovie"];
 
 const selectionLimit = 100;
@@ -291,9 +295,6 @@ function UpgradePanel({ close }: { close: () => void }) {
 
   const sources = settings?.endpoints.sources ?? [];
   const current = sources.find((s) => s.binding === source);
-  const clients = (settings?.endpoints.clients ?? []).filter(
-    (c) => current && c.protocol === current.protocol,
-  );
   const tiers = limits.quality_tiers ?? [];
   const choices: S["LibraryUpgradeChoice"][] = [];
   for (const row of review ?? []) {
@@ -310,16 +311,22 @@ function UpgradePanel({ close }: { close: () => void }) {
         season: row.season, episode: row.episode, episode_end: row.episode_end, track_id: row.track_id,
         target,
         installed_source: bySource ? origin : undefined,
-        upgrade_score: Number(score) || undefined,
+        upgrade_score: target === "recover" ? undefined : Number(score) || undefined,
         version_id: file.id,
         replacement_stem: file.replacement_stem,
       });
   }
+  const recovering = choices.some(c => c.target === "recover");
+  const upgrading = choices.some(c => c.target !== "recover");
+  const clients = (settings?.endpoints.clients ?? []).filter(
+    (c) => current && c.protocol === current.protocol &&
+      (!recovering || settings?.endpoints.deluge_queues?.some(q => q.binding === c.binding)),
+  );
   const ready =
     confirmed &&
     choices.length > 0 &&
     clients.some((c) => c.binding === client) &&
-    validUpgradeScore(limits, Number(score)) &&
+    (!upgrading || validUpgradeScore(limits, Number(score))) &&
     validLimits(limits);
   function advance(count: number) {
     setAdded(added + count);
@@ -397,7 +404,7 @@ function UpgradePanel({ close }: { close: () => void }) {
         {between ? (
           <>
             <p role="status">
-              Monitoring {added} {added === 1 ? "video" : "videos"} for upgrades.
+              Monitoring {added} {added === 1 ? "video" : "videos"} in Wanted.
               {" "}{processed - added} skipped.{" "}
               <a href="#wanted" onClick={close}>Open Wanted</a>
             </p>
@@ -526,7 +533,9 @@ function UpgradePanel({ close }: { close: () => void }) {
                   const next: Record<string, Target> = {};
                   for (const row of review) {
                     if (!row.file || row.problem || value === "skip") continue;
-                    if (row.file.quality === "720p") next[videoKey(row)] = value as Target;
+                    if (value === "recover") {
+                      if (canRecover(row.file)) next[videoKey(row)] = value;
+                    } else if (row.file.quality === "720p") next[videoKey(row)] = value as Target;
                     else if (row.file.quality === "1080p" && value !== "1080p") next[videoKey(row)] = "2160p";
                   }
                   setTargets(next);
@@ -536,9 +545,10 @@ function UpgradePanel({ close }: { close: () => void }) {
                 <SelectItem value="1080p">1080p for all 720p videos</SelectItem>
                 <SelectItem value="2160p">2160p for all eligible videos</SelectItem>
                 <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
+                <SelectItem value="recover">Watch eligible files for loss</SelectItem>
                 <SelectItem value="skip">Skip all</SelectItem>
               </SelectField>
-              <small>Replaces choices in this batch. Videos already at the target are skipped.</small>
+              <small>Recovery watches require a tagged folder and a filename without release tags. They keep the current resolution.</small>
             </div>}
             {review.map((row) => (
               <div key={videoKey(row)} className="match-origin">
@@ -563,7 +573,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                         setInstalled({...installed, [videoKey(row)]: v});
                         setConfirmed(false);
                       }} />
-                  ) : row.file.quality === "2160p" ? <small>Already at 2160p. Use source groups to upgrade at this resolution.</small> : (
+                  ) : row.file.quality === "2160p" && !canRecover(row.file) ? <small>Already at 2160p. Use source groups to upgrade at this resolution.</small> : (
                     <SelectField
                       aria-label={"Upgrade target for " + row.title + episodeLabel(row)}
                       disabled={busy}
@@ -581,7 +591,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                       {row.file.quality === "720p" && (
                         <SelectItem value="1080p">1080p</SelectItem>
                       )}
-                      <SelectItem value="2160p">2160p</SelectItem>
+                      {row.file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                      {canRecover(row.file) && <SelectItem value="recover">Recover if missing ({row.file.quality})</SelectItem>}
                     {row.file.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>
                     )}
@@ -596,7 +607,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                 className="match-origin"
                 onChange={() => setConfirmed(false)}
               >
-                <legend>Upgrade settings</legend>
+                <legend>{recovering ? "Download settings" : "Upgrade settings"}</legend>
+                {recovering && <p>Choose a torrent source and writable Deluge client. Enable automatic searches separately in Wanted under File check schedule. A manual file check only reports missing videos.</p>}
                 <SelectField
                   aria-label="Upgrade source"
                   value={source}
@@ -608,7 +620,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                     )?.protocol;
                     setClient(
                       settings?.endpoints.clients?.find(
-                        (c) => c.protocol === protocol,
+                        (c) => c.protocol === protocol && (!recovering || settings.endpoints.deluge_queues?.some(q => q.binding === c.binding)),
                       )?.binding ?? "",
                     );
                   }}
@@ -653,8 +665,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                     usenet={current?.protocol === "usenet"}
                   />
                 </details>
-                <UpgradeScore limits={limits} value={score} disabled={busy}
-                  change={(value) => { setConfirmed(false); setScore(value); }} />
+                {upgrading && <UpgradeScore limits={limits} value={score} disabled={busy}
+                  change={(value) => { setConfirmed(false); setScore(value); }} />}
                 {!validLimits(limits) && <p>Check your release filters.</p>}
               </fieldset>
             )}
@@ -666,8 +678,8 @@ function UpgradePanel({ close }: { close: () => void }) {
                   checked={confirmed}
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />
-                Allow Cask to download upgrades and replace the selected files
-                automatically. Keep originals for rollback in Wanted.
+                {upgrading && "Allow Cask to download upgrades and replace files selected for upgrades automatically. Keep originals for rollback in Wanted. "}
+                {recovering && "Watch recovery selections for loss. Allow same-resolution downloads only when missing and recovery is enabled."}
               </label>
             )}
             <div className="match-tabs">
@@ -685,7 +697,7 @@ function UpgradePanel({ close }: { close: () => void }) {
               {!!remaining && !choices.length && <Button variant="secondary" disabled={busy}
                 onClick={() => advance(0)}>Skip this batch</Button>}
               <Button disabled={busy || !ready} onClick={save}>
-                Start upgrades ({choices.length})
+                {recovering ? "Start monitoring" : "Start upgrades"} ({choices.length})
               </Button>
             </div>
           </>

@@ -68,7 +68,16 @@ func (x Recovery) Apply(library string) error {
 // VacantFolder pins the reviewed directory for a new download. Check the
 // whole video stem, since another format may have appeared since the scan.
 func (p Receipt) VacantFolder(library string) uint64 {
-	if p.Sample == "" || !VideoExtension(filepath.Ext(p.Path)) || p.Health(library) != "missing" {
+	return p.folderIdentity(library, "missing")
+}
+
+// VerifiedFolder records the exact parent of a reviewed video before loss.
+func (p Receipt) VerifiedFolder(library string) uint64 {
+	return p.folderIdentity(library, "verified")
+}
+
+func (p Receipt) folderIdentity(library, health string) uint64 {
+	if p.Sample == "" || !VideoExtension(filepath.Ext(p.Path)) || p.Health(library) != health {
 		return 0
 	}
 	root, err := os.OpenRoot(library)
@@ -85,6 +94,9 @@ func (p Receipt) VacantFolder(library string) uint64 {
 	stem := strings.TrimSuffix(filepath.Base(p.Path), filepath.Ext(p.Path))
 	if dev != p.Device || stem == "" || strings.HasPrefix(stem, ".") {
 		return 0
+	}
+	if health == "verified" {
+		return ino
 	}
 	if entry, err := looseEntry(root, dir, stem); err != nil || entry != nil {
 		return 0

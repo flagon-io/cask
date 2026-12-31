@@ -245,6 +245,7 @@ type Monitor struct {
 	BackupCount           int                    `json:"backup_count,omitempty" doc:"Recorded backups including Trash. Versions verifies each file before use."`
 	CanSwitch             bool                   `json:"can_switch,omitempty"`
 	Switching             bool                   `json:"switching,omitempty"`
+	RecoveryOnly          bool                   `json:"recovery_only,omitempty" doc:"Protect a reviewed library video at its current resolution without searching for upgrades."`
 	Adopted               bool                   `json:"adopted,omitempty"`
 	CanInspect            bool                   `json:"can_inspect,omitempty"`
 	StreamState           string                 `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
@@ -394,6 +395,8 @@ type FeedStatus struct {
 }
 
 type FileReport struct {
+	LibrarySearches     int `json:"library_searches,omitempty"`
+	LibrarySkipped      int `json:"library_skipped,omitempty"`
 	ReplacementSearches int `json:"replacement_searches,omitempty" doc:"New Deluge replacement searches started for missing imports."`
 	ReplacementSkipped  int `json:"replacement_skipped,omitempty" doc:"Missing downloads left for review or a later check."`
 	RestoresQueued      int `json:"restores_queued,omitempty" doc:"Missing videos queued for transfer verification and restoration. Completion is reported on the individual job."`

@@ -206,6 +206,7 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 		row.Staging = j.StageID != ""
 		row.Switching = j.SwitchID != "" || row.Staging
 		row.Adopted = j.Adopted
+		row.RecoveryOnly = j.recoveryOnly()
 		if j.checkableFile() {
 			row.CanInspect = s.roots.library != "" && j.Published.Library.Inode != 0
 			row.FileState = j.Published.Health
@@ -227,6 +228,10 @@ func (s *Service) monitorWindow(offset, limit int, filter monitorFilter, pager *
 	return out
 }
 func (s *Service) checkMonitorRule(ctx context.Context, rule acquisition.MovieRule) error {
+	return s.checkMonitorEndpoints(ctx, rule, false)
+}
+
+func (s *Service) checkMonitorEndpoints(ctx context.Context, rule acquisition.MovieRule, requireDeluge bool) error {
 	if !validRule(&rule) {
 		return failure(400, "Select a source, client and valid quality limits")
 	}
@@ -236,6 +241,11 @@ func (s *Service) checkMonitorRule(ctx context.Context, rule acquisition.MovieRu
 	}
 	if !compatibleEndpoints(settings.Endpoints, &rule) {
 		return failure(409, "Source or client changed. Refresh your settings.")
+	}
+	if requireDeluge && (rule.AlternateClient != nil || !slices.ContainsFunc(settings.Endpoints.DelugeQueues, func(q acquisition.MovieEndpoint) bool {
+		return q.Binding == rule.ClientBinding
+	})) {
+		return failure(409, "Choose a writable Deluge client for library recovery.")
 	}
 	if rule.CopyToLibrary && !settings.CanImport {
 		return failure(409, "Configure the download and library folders before enabling imports")
@@ -1050,6 +1060,8 @@ func applyMonitor(m monitorRecord, j *fulfillmentJob, action string, now time.Ti
 		j.replace(false)
 	case action == "pause" && (status == "monitoring" || status == "queued"):
 		updateJob(j, "cancelled", "Monitoring paused")
+	case action == "retry" && status == "available" && j.recoveryOnly():
+		return failure(409, "Check files before starting a replacement for a missing video.")
 	case action == "retry" && status == "available" && j.PackGroup != "" && j.Selection != nil:
 		j.NextAttempt = time.Time{}
 		updateJob(j, "waiting", "Checking the original season pack")

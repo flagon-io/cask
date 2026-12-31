@@ -338,6 +338,16 @@ func (s *Service) switchVersion(ctx context.Context, r contract.Request, j fulfi
 }
 
 func (j fulfillmentJob) validVersions() bool {
+	if j.recoveryOnly() {
+		p := j.Published
+		if !j.Independent || j.Upgrade || j.Installed != nil || j.PackGroup != "" || j.Restoring || j.LostTorrent != nil ||
+			j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.AlternateClient != nil || len(j.Rule.QualityTiers) != 0 || j.Rule.Fallback != "" ||
+			p.Library.Sample == "" || p.Download.Inode != 0 || p.MovieFolderInode == 0 ||
+			j.ReacquireFolder != 0 && j.ReacquireFolder != p.MovieFolderInode ||
+			j.ReacquireFolder == 0 && (j.Display.Status != "available" || j.Selection != nil || j.Hash != "") {
+			return false
+		}
+	}
 	if lost := j.LostTorrent; lost != nil {
 		if j.ReacquireFolder == 0 || !validTorrentHash.MatchString(lost.Hash) || lost.ClientRevision < 1 || !ident.ValidV7(lost.ClientID) || j.Rule == nil || !j.Rule.CopyToLibrary || j.Rule.AlternateClient != nil || lost.ClientBinding != j.Rule.ClientBinding {
 			return false

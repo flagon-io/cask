@@ -3018,6 +3018,11 @@ export interface components {
              * @description UTC hour, 0 when manual
              */
             hour: number;
+            /**
+             * Format: int64
+             * @description Maximum Deluge searches per scheduled check for missing videos explicitly enrolled for recovery in Library. Zero disables these searches.
+             */
+            library_replacements?: number;
             /** @description On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests. */
             restore_torrents?: boolean;
             /** @description Inspect streams on verified imports during scheduled checks. */
@@ -4019,6 +4024,10 @@ export interface components {
             /** Format: int64 */
             changed: number;
             /** Format: int64 */
+            library_searches?: number;
+            /** Format: int64 */
+            library_skipped?: number;
+            /** Format: int64 */
             missing: number;
             /**
              * Format: int64
@@ -4541,9 +4550,9 @@ export interface components {
              * @example https://example.com/api/v1/schemas/LibraryUpgradeBatch.json
              */
             readonly $schema?: string;
-            /** @description Explicitly allow automatic replacement of these reviewed files and retention of their originals. */
+            /** @description Confirm the selected upgrades or recovery watches. Scheduled recovery requires separate permission. */
             confirm: boolean;
-            /** @description Shared source, client and filters. Apply the shared source order or select higher resolutions individually. */
+            /** @description Shared source, client and filters. Apply the shared source order or choose upgrades or recovery per video. */
             rule: components["schemas"]["MovieRule"];
             targets: components["schemas"]["LibraryUpgradeChoice"][];
         };
@@ -4588,10 +4597,10 @@ export interface components {
             /** Format: int64 */
             season?: number;
             /**
-             * @description Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
+             * @description Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order";
+            target: "1080p" | "2160p" | "2160p_via_1080p" | "source_order" | "recover";
             /** Format: int64 */
             tmdb_id: number;
             /** @description Required for episodes. Select an exact local video from the title's playback list. */
@@ -4992,6 +5001,8 @@ export interface components {
             quality: string;
             /** @description This search or transfer is for a missing file. */
             reacquiring?: boolean;
+            /** @description Protect a reviewed library video at its current resolution without searching for upgrades. */
+            recovery_only?: boolean;
             /** @description Search once for another release if this torrent shows no active progress for two hours after approval. */
             replace_stall?: boolean;
             review?: components["schemas"]["CodecReview"];

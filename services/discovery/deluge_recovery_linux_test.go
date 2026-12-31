@@ -19,6 +19,104 @@ import (
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
+func TestLibraryRecoverySchedule(t *testing.T) {
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "state.json")
+	lib, src := t.TempDir(), t.TempDir()
+	open := func() *Service {
+		s, err := Open(path, DefaultTMDBURL)
+		must(err)
+		must(s.ConfigureImports("/done", src, lib))
+		return s
+	}
+	s := open()
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	var files []string
+	now := time.Now().UTC()
+	for n := 1; n <= 4; n++ {
+		title := fmt.Sprintf("Movie %d", n)
+		media := contract.Media{Kind: "movie", Title: title, TMDBID: n, Year: "2025", ReleaseDate: "2025-01-01"}
+		_, err := appendMonitors(&s.state, []monitorRecord{{Media: media}}, monitorPolicy{Rule: *rule})
+		must(err)
+		record := s.state.Monitors[n-1]
+		j := s.state.Jobs[record.ID]
+		name := title + ".mkv"
+		must(os.WriteFile(filepath.Join(src, name), []byte("test"), 0600))
+		p := &publication{RecoveryOnly: true, Health: "verified"}
+		must(processing.Import(ctx, src, lib, processing.Movie{Title: title, Year: "2025", TMDBID: n, Path: name, Size: 4, Receipt: &p.Library}))
+		p.MovieFolderInode = p.Library.VerifiedFolder(lib)
+		j.Published = p
+		updateJob(&j, "available", "Verified")
+		if !j.validVersions() || applyMonitor(record, &j, "retry", now) == nil {
+			t.Fatal("unexpected recovery state")
+		}
+		putJob(&s.state, record.ID, j)
+		files = append(files, filepath.Join(lib, p.Library.Path))
+	}
+	set := func(frequency string, limit int) error {
+		_, err := s.setSchedule(contract.ScheduleWrite{Revision: s.state.Checks.Revision, CheckSchedule: contract.CheckSchedule{Frequency: frequency, LibraryReplacements: limit}}, now)
+		return err
+	}
+	if set("manual", 1) == nil || set("daily", 21) == nil || set("weekly", -1) == nil {
+		t.Fatal("invalid schedule")
+	}
+	must(set("daily", 0))
+	scan := func(searches, skipped int) contract.FileReport {
+		t.Helper()
+		now = now.Add(48 * time.Hour)
+		r, err := s.scanFiles(ctx, now, true)
+		must(err)
+		if r.LibrarySearches != searches || r.LibrarySkipped != skipped || r.ReplacementSearches != 0 || r.RestoresQueued != 0 {
+			t.Fatal(r)
+		}
+		s = open()
+		return r
+	}
+	if r := scan(0, 0); r.Verified != 4 {
+		t.Fatal(r)
+	}
+	for _, file := range files {
+		must(os.Rename(file, file+".saved"))
+	}
+	must(os.WriteFile(files[2], []byte("different"), 0600))
+	dir := filepath.Dir(files[3])
+	must(os.Rename(dir, dir+".offline"))
+	must(os.Mkdir(dir, 0700))
+	if r := scan(0, 0); r.Missing != 2 || r.Unavailable != 1 || r.Changed != 1 {
+		t.Fatal(r)
+	}
+	must(set("daily", 1))
+	r, err := s.checkFiles(ctx)
+	must(err)
+	if r.Missing != 2 || r.LibrarySearches != 0 {
+		t.Fatal(r)
+	}
+	scan(1, 1)
+	scan(1, 0)
+	scan(0, 0)
+	for i, m := range s.state.Monitors {
+		j := s.state.Jobs[m.ID]
+		if i < 2 {
+			if j.Display.Status != "monitoring" || j.ReacquireFolder != j.Published.MovieFolderInode || j.LostTorrent != nil || j.AutoReplace {
+				t.Fatal(j.Display)
+			}
+			must(os.Rename(files[i]+".saved", files[i]))
+			if j.Published.Library.VacantFolder(lib) != 0 {
+				t.Fatal("returned file treated as absent")
+			}
+		} else if j.Display.Status != "available" || j.ReacquireFolder != 0 {
+			t.Fatal(j.Display)
+		}
+	}
+}
+
 func TestDelugeReplacementBudget(t *testing.T) {
 	must := func(err error) {
 		t.Helper()
