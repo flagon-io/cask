@@ -66,15 +66,22 @@ func SeasonVideoTitle(season int, base string) EpisodeTitle {
 		return EpisodeTitle{}
 	}
 	stem := strings.TrimSuffix(base, path.Ext(base))
+	stem, number := SplitEpisodeTitle(stem)
+	return EpisodeTitle{Key: BoxTitleKey(season, stem), Number: number}
+}
+
+// SplitEpisodeTitle separates an explicit episode number from a filename
+// stem. The caller still has to establish the series and verify the title.
+func SplitEpisodeTitle(stem string) (string, int) {
 	var number int
 	if parts := titleNumber.FindStringSubmatch(stem); parts != nil {
 		number, _ = strconv.Atoi(parts[1] + parts[2])
 		if number == 0 || dailyDate.MatchString(stem) {
-			return EpisodeTitle{}
+			return "", 0
 		}
 		stem = parts[3]
 	}
-	return EpisodeTitle{Key: BoxTitleKey(season, stem), Number: number}
+	return stem, number
 }
 
 // BoxFileTitle requires a regular season folder immediately above the file.

@@ -17,15 +17,19 @@ import (
 // evicted or incomplete receipt is never proof that another add is safe.
 const receiptLimit = 512
 const receiptBytes = 512 << 10
+const maxNZBAliases = 4
 
 var receiptKey = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type dispatchReceipt struct {
-	ReviewHash string `json:"review_hash,omitempty"`
-	ID         string `json:"id"`
-	Identity   string `json:"identity"`
-	Binding    string `json:"binding"`
-	Hash       string `json:"hash,omitempty"`
+	ReleaseKey string   `json:"release_key,omitempty"`
+	Articles   string   `json:"articles,omitempty"`
+	Aliases    []string `json:"aliases,omitempty"`
+	ReviewHash string   `json:"review_hash,omitempty"`
+	ID         string   `json:"id"`
+	Identity   string   `json:"identity"`
+	Binding    string   `json:"binding"`
+	Hash       string   `json:"hash,omitempty"`
 }
 
 func receiptIdentity(in contract.MovieDispatch) string {
@@ -53,6 +57,11 @@ func (s *Service) loadReceipts() error {
 	for _, r := range s.receipts {
 		if !ident.ValidV7(r.ID) || seen[r.ID] || !receiptKey.MatchString(r.Identity) || !receiptKey.MatchString(r.Binding) || len(r.Hash) > 256 {
 			return invalid
+		}
+		if r.ReleaseKey != "" || r.Articles != "" || len(r.Aliases) != 0 {
+			if r.ReviewHash != "" || !receiptKey.MatchString(r.ReleaseKey) || !receiptKey.MatchString(r.Articles) || len(r.Aliases) > maxNZBAliases || slices.ContainsFunc(r.Aliases, func(v string) bool { return !receiptKey.MatchString(v) }) {
+				return invalid
+			}
 		}
 		seen[r.ID] = true
 		if r.ReviewHash != "" && (r.Hash != "" || adapter.MagnetHash("magnet:?xt=urn:btih:"+r.ReviewHash) != r.ReviewHash) {
@@ -111,8 +120,13 @@ func (s *Service) submitTorrentOnce(in contract.MovieDispatch, c savedConnection
 }
 
 func (s *Service) submitOnce(in contract.MovieDispatch, c savedConnection, add func() contract.MovieResult) contract.MovieResult {
+	return s.submitReceipt(in, c, dispatchReceipt{}, add)
+}
+
+func (s *Service) submitReceipt(in contract.MovieDispatch, c savedConnection, record dispatchReceipt, add func() contract.MovieResult) contract.MovieResult {
 	if in.DispatchID != "" {
-		next := append([]dispatchReceipt{{ID: in.DispatchID, Identity: receiptIdentity(in), Binding: c.binding()}}, s.receipts...)
+		record.ID, record.Identity, record.Binding = in.DispatchID, receiptIdentity(in), c.binding()
+		next := append([]dispatchReceipt{record}, s.receipts...)
 		if err := s.saveReceipts(next[:min(len(next), receiptLimit)]); err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Cannot save submission state. Check storage before retrying."}
 		}
@@ -131,4 +145,62 @@ func (s *Service) submitOnce(in contract.MovieDispatch, c savedConnection, add f
 		}
 	}
 	return result
+}
+
+// Only a confirmed submission explicitly excluded by Discovery can supply
+// aliases. Removing the exclusion immediately restores the whole group.
+func (r dispatchReceipt) excludedBy(q contract.MovieSearch) bool {
+	if r.Hash == "" || r.Articles == "" {
+		return false
+	}
+	if q.SeasonPack {
+		return slices.ContainsFunc(q.SkippedPacks, func(p contract.PackExclusion) bool { return p.Key == r.ReleaseKey })
+	}
+	return slices.Contains(q.SkipKeys, r.ReleaseKey)
+}
+
+func (s *Service) skippedNZBNames(q contract.MovieSearch) map[string]bool {
+	if len(q.SkipKeys)+len(q.SkippedPacks) == 0 {
+		return nil
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	names := map[string]bool{}
+	for _, r := range s.receipts {
+		if r.excludedBy(q) {
+			for _, alias := range r.Aliases {
+				names[alias] = true
+			}
+		}
+	}
+	return names
+}
+
+// Called under writeMu. A new name is eligible for automatic reselection
+// only after its exclusion is durable. Never submit a known duplicate.
+func (s *Service) submitNZBOnce(in contract.MovieDispatch, c savedConnection, key, name, articles string, add func() contract.MovieResult) contract.MovieResult {
+	if articles == "" {
+		return contract.MovieResult{Status: "blocked", Message: "Could not verify the selected NZB."}
+	}
+	for i, r := range s.receipts {
+		if r.Articles != articles || !r.excludedBy(in.Search) {
+			continue
+		}
+		blocked := contract.MovieResult{Status: "blocked", Message: "This NZB contains the same articles as a skipped release. Choose another release."}
+		alias := adapter.OpaqueID("nzb-alias", words(name))
+		if len(r.Aliases) >= maxNZBAliases || slices.Contains(r.Aliases, alias) {
+			return blocked
+		}
+		next := slices.Clone(s.receipts)
+		next[i].Aliases = append(slices.Clone(r.Aliases), alias)
+		if s.saveReceipts(next) != nil || in.Search.Rule == nil || in.DispatchID == "" {
+			return blocked
+		}
+		return contract.MovieResult{Status: "skipped_mirror"}
+	}
+	var record dispatchReceipt
+	if key != "" {
+		record.ReleaseKey, record.Articles = key, articles
+	}
+	return s.submitReceipt(in, c, record, add)
 }

@@ -49,7 +49,7 @@ type AcquisitionTransfersInput struct {
 type AcquisitionSearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Query         string `query:"query" minLength:"1" maxLength:"200" required:"true"`
-	SourceID      string `query:"source_id" maxLength:"36"`
+	SourceID      string `query:"source_id" maxLength:"36" doc:"An enabled indexer UUID or tag:name to search enabled indexers with that local tag. Omit for all enabled indexers."`
 	Category      int    `query:"category" minimum:"0" maximum:"9999999" default:"0"`
 	Limit         int    `query:"limit" minimum:"1" maximum:"50" default:"25" doc:"Maximum results per enabled source"`
 	Offset        int    `query:"offset" minimum:"0" maximum:"5000" default:"0" doc:"Offset per enabled source"`

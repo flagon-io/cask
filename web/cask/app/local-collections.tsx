@@ -14,10 +14,10 @@ type Page = components["schemas"]["CollectionPage"];
 type Kind = Page["kind"];
 const shelves = {
   music: { label: "Music", icon: Disc3, hint: "Use one folder per album. Cask checks track and disc tags against numbered files and optional totals such as [tracks-10+8]." },
-  books: { label: "Books", icon: BookOpen, hint: "Cask reads EPUB titles, authors and ISBNs. Other book formats use filenames. Audiobooks have their own inventory." },
+  books: { label: "Books", icon: BookOpen, hint: "Cask reads EPUB and FB2 titles, authors and ISBNs. Other book formats use filenames. Audiobooks have their own inventory." },
   audiobooks: { label: "Audiobooks", icon: Headphones, hint: "Use one folder per edition. Cask checks numbered files or timed chapters inside one audio file. Add [chapters-12] to check an expected count." },
   magazines: { label: "Magazines", icon: Newspaper, hint: "Use one folder per magazine, e.g. Orbit {issn-0317-8471}/Orbit #12.pdf. Duplicate issues need review." },
-  comics: { label: "Comics", icon: PanelsTopLeft, hint: "Use a separate folder for each volume. Add [issues-6] for six numbered issues starting at #1." },
+  comics: { label: "Comics", icon: PanelsTopLeft, hint: "Use one folder per volume. Add [issues-6] for six whole issues. Label collected editions #1-3. Extras like #1.5 do not fill gaps." },
 };
 const labels = { complete: "Complete", incomplete: "Missing", conflict: "Check files", unverified: "Unknown coverage" };
 const endpoint = "/api/v1/catalog/collections";
@@ -31,6 +31,7 @@ function EmbeddedDetails({item}: {item: Page["items"][number]}) {
   ].filter(Boolean);
   return <>
     {!!tags.length && <small>{tags.join(" / ")}</small>}
+    {m.album_artist_id && <small>Album artist {m.album_artist_id}</small>}
     {m.release_group && <small>MusicBrainz release group {m.release_group}</small>}
     {!!m.chapters && (m.chapter_titles?.length ? <details>
       <summary>{m.chapters} embedded chapters</summary>

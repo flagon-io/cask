@@ -199,6 +199,19 @@ func TestStageAndRestoreMKV(t *testing.T) {
 	if _, err := os.Stat(marker); err != nil {
 		t.Fatal("corrupt fixture did not reach full decode", err)
 	}
+	// The same encoder can exit successfully with a perfectly decodable
+	// file containing only the beginning. Do not offer it as a version.
+	cmd = exec.CommandContext(ctx, encoder, "-v", "error", "-y", "-i", input, "-t", "0.2", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", bad)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	checkFailure("failed verification")
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("short fixture did not reach full decode", err)
+	}
 	t.Setenv("PATH", oldPath)
 	in.MaxSourcePercent = 100
 	in.Revision = s.state.Jobs[id].Display.Revision

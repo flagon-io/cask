@@ -27,7 +27,6 @@ var collectionFormats = map[string][]string{
 var (
 	discFolder  = regexp.MustCompile(`(?i)^(?:cd|disc|disk|part)[ _.-]*([0-9]{1,3})$`)
 	unitNumber  = regexp.MustCompile(`(?i)^(?:(?:track|chapter|part|issue)[ ._-]*)?#?([0-9]{1,5})(?:[^0-9]|$)`)
-	issueNumber = regexp.MustCompile(`#([0-9]{1,5})(?:[^0-9.]|$)`)
 	expectedTag = regexp.MustCompile(`(?i)\s*\[(tracks|chapters|issues)-([0-9+]+)\]$`)
 	providerTag = regexp.MustCompile(`(?i)\s*\{(mbid|isbn|comicvine)-([0-9a-fx-]+)\}$`)
 	releaseUUID = regexp.MustCompile(`(?i)^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
@@ -61,6 +60,8 @@ type collectionGroup struct {
 	contract.CollectionEntry
 	totals      []int
 	numbers     map[[2]int]bool
+	issues      []issueSpan
+	fractional  map[string]bool
 	ambiguous   bool
 	tagTotals   map[int]int
 	tagDiscs    int
@@ -126,16 +127,17 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, explicitDisc,
 		g.State = "conflict"
 		return
 	}
-	if kind == "music" || kind == "audiobooks" || format == "epub" {
+	if kind == "music" || kind == "audiobooks" || format == "epub" || format == "fb2" {
 		g.mergeTags(t)
 	}
 	if kind == "books" || kind == "magazines" {
 		return
 	}
-	match := unitNumber.FindStringSubmatch(stem)
-	if kind == "comics" && strings.Contains(stem, "#") {
-		match = issueNumber.FindStringSubmatch(stem)
+	if kind == "comics" {
+		g.addIssues(stem)
+		return
 	}
+	match := unitNumber.FindStringSubmatch(stem)
 	n := 0
 	if match != nil {
 		n, _ = strconv.Atoi(match[1])
@@ -181,6 +183,10 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, explicitDisc,
 }
 func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
 	slices.Sort(g.Formats)
+	if kind == "comics" {
+		g.finishIssues()
+		return g.CollectionEntry
+	}
 	if g.Metadata != nil && g.Files > 1 {
 		g.Metadata.ChapterTitles = nil
 	}

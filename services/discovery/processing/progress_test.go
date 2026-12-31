@@ -5,6 +5,21 @@ import (
 	"testing"
 )
 
+func TestDecodedDuration(t *testing.T) {
+	for _, tc := range []struct {
+		source, decoded float64
+		ok              bool
+	}{
+		{0, 0, true}, {0, 120, true}, {0.4, 0, false},
+		{1, 0.25, false}, {1, 0.96, true}, {12, 12.02, true},
+		{7200, 7198, true}, {7200, 7197.9, false},
+	} {
+		if coversDuration(tc.source, tc.decoded) != tc.ok {
+			t.Fatal(tc)
+		}
+	}
+}
+
 func TestFFmpegProgressChunks(t *testing.T) {
 	var seen []Progress
 	p := progressWriter{report: func(v Progress) { seen = append(seen, v) }}

@@ -123,9 +123,12 @@ func (j nzbgetJob) progress() *float64 {
 
 // NZBGet can pause the entire queue while individual jobs remain queued.
 // A failed status read must not discard a successful listgroups lookup.
-func (s *nzbgetAdapter) queuePaused(ctx context.Context, c Connection) bool {
-	var state struct{ DownloadPaused bool }
-	return s.call(ctx, c, "status", []any{}, &state) == nil && state.DownloadPaused
+func (s *nzbgetAdapter) queuePaused(ctx context.Context, c Connection) *bool {
+	var state struct{ DownloadPaused *bool }
+	if s.call(ctx, c, "status", []any{}, &state) != nil {
+		return nil
+	}
+	return state.DownloadPaused
 }
 
 func (s *nzbgetAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, bool, error) {
@@ -134,10 +137,13 @@ func (s *nzbgetAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		return nil, false, err
 	}
 	items := make([]Transfer, 0, min(maxTransfers, len(jobs)))
-	paused := len(jobs) > 0 && s.queuePaused(ctx, c)
+	var paused *bool
+	if len(jobs) > 0 {
+		paused = s.queuePaused(ctx, c)
+	}
 	for _, j := range jobs[:min(maxTransfers, len(jobs))] {
 		state := nzbgetState(j.Status)
-		if paused && (state == "queued" || state == "downloading") {
+		if paused != nil && *paused && (state == "queued" || state == "downloading") {
 			state = "paused"
 		}
 		item := observed("usenet", j.key(), j.title(), state, j.progress(), nzbgetBytes(j.FileSizeHi, j.FileSizeLo), nil, nil)
@@ -214,11 +220,19 @@ func (s *nzbgetAdapter) CompletedFile(ctx context.Context, c Connection, key str
 	}
 	if !history {
 		state := nzbgetState(j.Status)
-		if state == "paused" || (state == "queued" || state == "downloading") && s.queuePaused(ctx, c) {
+		if state == "paused" {
 			return contract.TransferFile{Status: "waiting", Paused: true}
 		}
-		if p := j.progress(); p != nil && j.Status == "DOWNLOADING" {
-			return waitingTransfer(*p)
+		if state == "queued" || state == "downloading" {
+			// Only a confirmed running queue can advance the stall timer.
+			if paused := s.queuePaused(ctx, c); paused != nil {
+				if *paused {
+					return contract.TransferFile{Status: "waiting", Paused: true}
+				}
+				if p := j.progress(); p != nil && j.Status == "DOWNLOADING" {
+					return waitingTransfer(*p)
+				}
+			}
 		}
 		return contract.TransferFile{Status: "waiting"}
 	}

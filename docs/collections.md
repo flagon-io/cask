@@ -22,13 +22,13 @@ Cask also reads embedded album and artist names, codecs, MusicBrainz release and
 
 ### Follow an artist or album
 
-Open **Artists and releases**. Enter an artist from the album tags or the name of the parent folder. To track a single edition, check **Specific album** and enter its title, release date and MusicBrainz release UUID. To accept any edition, use the release group UUID instead and check **Use a release group ID**. One complete edition satisfies that watch. Cask keeps the tracks from separate editions apart.
+Open **Artists and releases**. Enter an artist from the album tags or the name of the parent folder. To follow the same album artist across different names, copy the **Album artist** UUID from the music entry into **MusicBrainz album artist UUID**. With an ID, the name is only a label. Only matching `MUSICBRAINZ_ALBUMARTISTID` tags count. A guest track credit, an untagged album or a name match alone cannot satisfy that watch. Search by UUID to find the tagged albums. To track a single edition, check **Specific album** and enter its title, release date and MusicBrainz release UUID. To accept any edition, use the release group UUID instead and check **Use a release group ID**. One complete edition satisfies that watch. Cask keeps the tracks from separate editions apart.
 
 **Require lossless audio** flags complete albums containing MP3, AAC, MP2, Vorbis or Opus. Cask accepts FLAC, ALAC and supported PCM codecs. Unknown codecs and unfinished probes need review. A codec label cannot establish the quality of the original recording. The watch reports gaps or a missing lossless copy and leaves every file in place.
 
 ## Books and audiobooks
 
-An EPUB can supply its title, author, language, publisher and a labelled ISBN. Cask reads the EPUB package document locally and leaves the file in place. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author folder watches still follow the folder name.
+EPUB and plain FB2 books can supply a title, authors, language, publisher and a labelled ISBN. Cask reads the EPUB package or the FB2 description locally and leaves the file in place. The FB2 description must end within the first 512 KiB. Unsupported encodings and incomplete headers show a metadata warning. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author folder watches still follow the folder name.
 
 For an audiobook split into files, use one numbered file per part. For a single file with chapter markers, Cask checks for positive, ordered, non-overlapping time ranges within the recording duration. Expand the chapter count to see the first 12 titles. The optional `[chapters-12]` label checks the count against the expected 12. Without that label, valid timings alone cannot reveal an omitted chapter. Language, publisher and narrator appear when tagged. An ebook and its spoken edition have independent availability.
 
@@ -36,7 +36,7 @@ Under **Audiobooks**, open **Authors and audio editions** to watch an author fol
 
 ## Comics
 
-Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Numbers start at one. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Whole issues start at one. Label a collected edition `Sunrise #1-3.cbz` or `Sunrise #1-#3.pdf` to cover three issues with one file. Adding a separate `Sunrise #2.cbz` flags the overlap for review. A decimal issue like `#1.5` is an extra file. It cannot fill issue 1 or 2, and `#1.50` counts as the same extra. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
 
 Under **Series and volumes**, follow a parent folder or choose **Specific volume** and enter a numeric Comic Vine volume ID and publication date. Add an issue count to the volume folder to identify gaps in that edition. Without an expected total, the volume needs review.
 

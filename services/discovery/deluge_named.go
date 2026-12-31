@@ -86,7 +86,7 @@ func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons,
 			return r, none, nil
 		}
 		label := looseDelugeName(r.Media, file, relative)
-		if label == "" {
+		if label.Key == "" {
 			return r, none, nil
 		}
 		found, err := s.looseDelugeEpisode(ctx, seasons, st, r.Media, label)

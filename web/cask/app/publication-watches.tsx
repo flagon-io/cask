@@ -66,6 +66,7 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
       watch.first_date = value("date");
     }
     if (music) {
+      if (!edition && value("album_artist_id")) watch.album_artist_id = value("album_artist_id");
       watch.require_lossless = fields.has("lossless") || undefined;
       watch.release_group = edition && fields.has("group") || undefined;
     }
@@ -81,6 +82,8 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
           <label>{music ? "Artist or folder" : comics ? "Series folder" : "Author folder"}<Input name="author" required maxLength={160}/></label>
           <label className="publication-edition"><input type="checkbox" checked={edition}
             onChange={event=>setEdition(event.target.checked)}/> {music ? "Specific album" : comics ? "Specific volume" : "Specific edition"}</label>
+          {music && !edition && <label>MusicBrainz album artist UUID (optional)<Input name="album_artist_id" maxLength={36}/></label>}
+          {music && !edition && <p>With an artist UUID, only albums tagged with that ID count. The name serves as a label.</p>}
           {music && <label className="publication-edition"><input type="checkbox" name="lossless"/> Require lossless audio</label>}
         </>}
         {(serial || edition) && <>
@@ -104,9 +107,10 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
     </details>
     <div aria-live="polite">
       {report.items.map(({watch, present, missing, conflicts, incomplete, lossy, gaps, next_date, next_issue}, index) =>
-        <div className="publication-row" key={watch.identifier ? (watch.release_group ? "group:" : "edition:") + watch.identifier : "creator:" + watch.author}>
+        <div className="publication-row" key={watch.album_artist_id ? "artist:" + watch.album_artist_id : watch.identifier ? (watch.release_group ? "group:" : "edition:") + watch.identifier : "creator:" + watch.author}>
           <div>
             <strong>{watch.title || watch.author}</strong>
+            {watch.album_artist_id && <small>Album artist {watch.album_artist_id}</small>}
             {watch.identifier && <small>{[watch.author, watch.release_group && "Release group", watch.identifier, watch.frequency, watch.first_date].filter(Boolean).join(" / ")}</small>}
             {watch.require_lossless && <small>Lossless required</small>}
             <small>{scanned ? present+" present / "+missing+" missing / "+conflicts+" to review" : "Waiting for first scan"}</small>

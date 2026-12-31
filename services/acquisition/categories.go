@@ -30,6 +30,7 @@ func sortedCategories(ids []int) []int {
 }
 
 func (c savedConnection) publicConnection() contract.AcquisitionConnection {
+	c.SourceTags = slices.Clone(c.SourceTags)
 	c.AdditionalMovieCategories = slices.Clone(c.AdditionalMovieCategories)
 	c.AdditionalSeriesCategories = slices.Clone(c.AdditionalSeriesCategories)
 	return c.AcquisitionConnection

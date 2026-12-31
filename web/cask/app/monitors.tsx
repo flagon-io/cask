@@ -2280,7 +2280,7 @@ export function Wanted({
                   </>
                 ) : replace === "stall/" + m.id + "/" + m.fulfillment.revision && m.can_arm_stall ? (
                   <>
-                    <small>Allow one automatic skip for this torrent after two hours of unchanged active progress starting now? Cask can download another release. Both torrents may use space and bandwidth. Pauses and outages restart the timer.</small>
+                    <small>Allow one automatic skip for this download after two hours of unchanged active progress starting now? Cask can download another release. Both downloads may use space and bandwidth. Pauses and outages restart the timer.</small>
                     <Button disabled={busy} onClick={() => void change(m, "replace_stall")}>Allow one automatic skip</Button>
                     <Button variant="secondary" onClick={() => setReplace("")}>Cancel</Button>
                   </>
@@ -2353,7 +2353,7 @@ export function Wanted({
                       )}
                     {m.replace_stall ? (
                       <>
-                        <small>{m.season_pack ? "One pack replacement enabled after two hours without progress on all waiting episodes." : "Automatic skip enabled for this torrent after two hours without progress."}</small>
+                        <small>{m.season_pack ? "One pack replacement enabled after two hours without progress on all waiting episodes." : "Automatic skip enabled for this download after two hours without progress."}</small>
                         <Button variant="secondary" disabled={busy} onClick={() => void change(m, "review_stall")}>{m.season_pack ? "Cancel pack recovery" : "Cancel automatic skip"}</Button>
                       </>
                     ) : m.can_arm_stall && (

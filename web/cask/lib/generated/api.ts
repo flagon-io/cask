@@ -2720,6 +2720,8 @@ export interface components {
             series_category?: number;
             /** @description Optional relative directory for new TV episodes under the configured client root. */
             series_folder?: string;
+            /** @description Local tags for manual indexer searches. */
+            source_tags?: string[] | null;
             /**
              * Format: int64
              * @description Automatic movie and episode queries charged this UTC hour.
@@ -2826,6 +2828,8 @@ export interface components {
             series_category?: number;
             /** @description Optional relative directory for new TV episodes under the configured client root. */
             series_folder?: string;
+            /** @description Local indexer tags for manual search. Each uses 1 to 32 lowercase letters, digits, hyphens or underscores. Omit to retain on edit, send an empty list to clear. */
+            source_tags?: string[] | null;
             url: string;
             username?: string;
         };
@@ -3229,6 +3233,8 @@ export interface components {
             title: string;
         };
         CollectionMetadata: {
+            /** @description MusicBrainz album artist UUID from local tags. */
+            album_artist_id?: string;
             chapter_titles?: string[] | null;
             /** Format: int64 */
             chapters?: number;
@@ -5376,7 +5382,7 @@ export interface components {
             blocked_releases?: number;
             can_adopt?: boolean;
             can_allow?: boolean;
-            /** @description This active torrent can be reviewed for one shared stall replacement. */
+            /** @description This active download can be reviewed for one shared stall replacement. */
             can_arm_pack_stall?: boolean;
             can_arm_stall?: boolean;
             can_inspect?: boolean;
@@ -5437,7 +5443,7 @@ export interface components {
             reacquiring?: boolean;
             /** @description Protect a reviewed library video at its current resolution without searching for upgrades. */
             recovery_only?: boolean;
-            /** @description Search once for another release if this torrent shows no active progress for two hours after approval. */
+            /** @description Search once for another release if this download shows no active progress for two hours after approval. */
             replace_stall?: boolean;
             review?: components["schemas"]["CodecReview"];
             /** @description Current search settings for this individual monitor */
@@ -5471,7 +5477,7 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * @description Replace_stall permits one automatic skip on this individual torrent after two hours of unchanged active progress. Review_stall cancels the permission for the torrent, including all attached episodes for an approved pack. Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
+             * @description Replace_stall permits one automatic skip on this individual download after two hours of unchanged active progress. Review_stall cancels the permission for the download, including all attached episodes for an approved pack. Auto_extension permits future verified upgrades to change the extension for one idle monitor. Review_extension restores manual review. Pause_follow and resume_follow control subscription discovery. Check_follow advances its next metadata check. All three keep existing monitors. Use route_future with future_route to route new subscription additions, or clear_route to resume the original settings. Check_source schedules an immediate refresh of a followed movie list or collection. Split_pack detaches one failed episode and starts an individual search. Space retries a held capacity check without duplicating an accepted transfer. Restore rechecks the original transfer for a missing import. Reacquire authorizes a new search and download for a checked missing video. Reacquire_episode detaches one checked missing episode from its confirmed pack and authorizes an individual search and download. Poll rechecks an unavailable client without resubmitting. Check_release advances a pending movie date check. Search advances the next check for a released monitor. Normal date, inventory and quality checks still apply.
              * @enum {string}
              */
             action: "pause" | "resume" | "retry" | "remove" | "unfollow" | "pause_follow" | "resume_follow" | "check_follow" | "route_future" | "clear_route" | "check_source" | "split_pack" | "replace" | "search" | "check_release" | "poll" | "restore" | "reacquire" | "reacquire_episode" | "space" | "allow_release" | "change_extension" | "auto_extension" | "review_extension" | "replace_stall" | "review_stall";
@@ -6289,7 +6295,7 @@ export interface components {
              * @example https://example.com/api/v1/schemas/PackReplacement.json
              */
             readonly $schema?: string;
-            /** @description Authorize one replacement of this active torrent only after two hours of unchanged progress on all waiting episodes. Omit for immediate recovery of a failed pack. */
+            /** @description Authorize one replacement of this active download only after two hours of unchanged progress on all waiting episodes. Omit for immediate recovery of a failed pack. */
             on_stall?: boolean;
             /** @description Snapshot of the reviewed pack and its episode revisions. */
             review: string;
@@ -6307,14 +6313,14 @@ export interface components {
             kept: number[];
             /** @description Season-qualified retained episodes for a multi-season pack. */
             kept_labels?: string[] | null;
-            /** @description Authorize one replacement of this active torrent only after two hours of unchanged progress on all waiting episodes. Omit for immediate recovery of a failed pack. */
+            /** @description Authorize one replacement of this active download only after two hours of unchanged progress on all waiting episodes. Omit for immediate recovery of a failed pack. */
             on_stall?: boolean;
             release?: string;
             /** @description Snapshot of the reviewed pack and its episode revisions. */
             review: string;
             /** Format: int64 */
             revision: number;
-            /** @description Episodes on the confirmed torrent included in a stall review. */
+            /** @description Episodes on the confirmed download included in a stall review. */
             waiting?: string[] | null;
         };
         PackSeason: {
@@ -6600,6 +6606,8 @@ export interface components {
             watch: components["schemas"]["PublicationWatch"];
         };
         PublicationWatch: {
+            /** @description Match albums by MusicBrainz album artist UUID instead of a name. Music artist watches only. */
+            album_artist_id?: string;
             author?: string;
             /** Format: date */
             first_date?: string;
@@ -9813,6 +9821,7 @@ export interface operations {
         parameters: {
             query: {
                 query: string;
+                /** @description An enabled indexer UUID or tag:name to search enabled indexers with that local tag. Omit for all enabled indexers. */
                 source_id?: string;
                 category?: number;
                 /** @description Maximum results per enabled source */

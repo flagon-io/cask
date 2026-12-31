@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/flagon-io/cask/services/acquisition/contract"
@@ -32,8 +33,14 @@ func (s *indexerAdapter) FetchNZB(ctx context.Context, c Connection, raw string)
 }
 
 func validNZB(data []byte) bool {
+	return NZBIdentity(data) != ""
+}
+
+// NZBIdentity ignores filenames, subjects, grouping and order. Only the
+// complete set of Usenet message IDs identifies a renamed download.
+func NZBIdentity(data []byte) string {
 	if len(data) == 0 || len(data) > maxBodyBytes {
-		return false
+		return ""
 	}
 	var doc struct {
 		XMLName xml.Name `xml:"nzb"`
@@ -42,19 +49,27 @@ func validNZB(data []byte) bool {
 		} `xml:"file"`
 	}
 	if parseXML(data, &doc) != nil || len(doc.Files) == 0 {
-		return false
+		return ""
 	}
+	var ids []string
 	for _, f := range doc.Files {
 		if len(f.Segments) == 0 {
-			return false
+			return ""
 		}
 		for _, segment := range f.Segments {
-			if strings.TrimSpace(segment) == "" {
-				return false
+			id := strings.TrimSpace(segment)
+			if len(id) >= 2 && id[0] == '<' && id[len(id)-1] == '>' {
+				id = strings.TrimSpace(id[1 : len(id)-1])
 			}
+			if id == "" {
+				return ""
+			}
+			ids = append(ids, id)
 		}
 	}
-	return true
+	slices.Sort(ids)
+	// XML disallows NUL inside an article ID.
+	return OpaqueID("nzb-articles-v1", strings.Join(slices.Compact(ids), "\x00"))
 }
 
 func sabURL(c Connection, mode string, params url.Values) string {
@@ -70,10 +85,11 @@ func sabURL(c Connection, mode string, params url.Values) string {
 }
 
 type sabSlot struct {
-	Percentage json.RawMessage `json:"percentage"`
-	ID         string          `json:"nzo_id"`
-	Status     string          `json:"status"`
-	Storage    string          `json:"storage"`
+	MB      json.RawMessage `json:"mb"`
+	MBLeft  json.RawMessage `json:"mbleft"`
+	ID      string          `json:"nzo_id"`
+	Status  string          `json:"status"`
+	Storage string          `json:"storage"`
 }
 
 func (s *sabAdapter) slots(ctx context.Context, c Connection, mode, key, value string) ([]sabSlot, error) {
@@ -86,17 +102,22 @@ func (s *sabAdapter) slots(ctx context.Context, c Connection, mode, key, value s
 		return nil, err
 	}
 	var reply map[string]struct {
-		Paused bool      `json:"paused"`
+		Paused *bool     `json:"paused"`
 		Slots  []sabSlot `json:"slots"`
 	}
 	if json.Unmarshal(b, &reply) != nil || reply[mode].Slots == nil {
 		return nil, errUpstream
 	}
 	slots := reply[mode].Slots
-	if mode == "queue" && reply[mode].Paused {
+	if mode == "queue" {
 		for i, slot := range slots {
 			if state := sabState(slot.Status); state == "downloading" || state == "queued" {
-				slots[i].Status = "Paused"
+				if paused := reply[mode].Paused; paused == nil {
+					// The job exists, but activity cannot be verified.
+					slots[i].Status = "Unknown"
+				} else if *paused {
+					slots[i].Status = "Paused"
+				}
 			}
 		}
 	}
@@ -172,8 +193,10 @@ func (s *sabAdapter) CompletedFile(ctx context.Context, c Connection, id string)
 		case "paused":
 			return contract.TransferFile{Status: "waiting", Paused: true}
 		case "downloading":
-			if p := scalarFloat(entry.Percentage); p != nil && mode == "queue" {
-				return waitingTransfer(*p / 100)
+			// The integer percentage can stand still for hours on large jobs.
+			total, left := scalarFloat(entry.MB), scalarFloat(entry.MBLeft)
+			if mode == "queue" && strings.EqualFold(entry.Status, "Downloading") && total != nil && left != nil && *left > 0 && *left <= *total {
+				return waitingTransfer(1 - *left / *total)
 			}
 		case "failed":
 			return contract.TransferFile{Status: "failed"}

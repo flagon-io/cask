@@ -959,7 +959,7 @@ func (s *Service) changeMonitor(id string, in contract.MonitorWrite) (contract.M
 		enable := in.Action == "replace_stall"
 		if enable != j.ReplaceStall {
 			if enable && !j.canArmStall() {
-				return none, failure(409, "Choose an active individual torrent with replacement attempts remaining.")
+				return none, failure(409, "Choose an active individual download with replacement attempts remaining.")
 			}
 			j.ReplaceStall = enable
 			if enable {

@@ -1286,7 +1286,12 @@ async function checkSeason(app,member){
     await review.waitFor({state:"detached"});
   }
   for(let i=0;i<480&&fixture.stats.articles.at(-1)===0;i++)await sleep(250);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
+  const expectedFetches=multi&&!listed?3:2;
+  assert.deepEqual(fixture.stats,{fetches:expectedFetches,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
+  if(multi&&!listed){
+    assert.equal(submissions,2);
+    console.log("PASS: skipped a renamed NZB before submission and selected a pack with different articles");
+  }
   const queued=await clientRPC("listgroups");
   assert.equal(queued.length,1);
   const id=queued[0].NZBID;
@@ -1302,6 +1307,19 @@ async function checkSeason(app,member){
   await owner.reload();
   assert.deepEqual((await clientRPC("listgroups")).map(j=>j.NZBID),[id]);
   for(const n of [1,2])await assert.rejects(stat(dest(n)),{code:"ENOENT"});
+  if(multi&&!listed){
+    await button(monitor(1),"Set pack stall recovery").click({timeout:85000});
+    const review=owner.getByRole("dialog",{name:"Set pack stall recovery"});
+    await review.getByText(/S02E01, S02E02, S04E01/).waitFor();
+    await button(review,"Allow one pack replacement").click();
+    await review.waitFor({state:"detached"});
+    await button(monitor(1),"Cancel pack recovery").waitFor();
+    await button(monitor(2),"Cancel pack recovery").click();
+    await button(monitor(1),"Cancel pack recovery").waitFor({state:"detached"});
+    assert.deepEqual((await clientRPC("listgroups")).map(j=>j.NZBID),[id]);
+    assert.equal(submissions,2);
+    console.log("PASS: approved shared NZBGet stall recovery and cancelled it from a sibling episode without replacing the active job");
+  }
   fixture.release();
   for(const n of [1,2]){
     await monitor(n).getByText("Imported",{exact:true}).waitFor({timeout:85000});
@@ -1345,7 +1363,7 @@ async function checkSeason(app,member){
     console.log("PASS: NZBGet acknowledged the replacement during shutdown and Cask recovered without replaying the add");
   }
   assert.deepEqual((await clientRPC("history",[false])).map(j=>j.NZBID),[id,old[0].NZBID]);
-  assert.deepEqual(fixture.stats,{fetches:2,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
+  assert.deepEqual(fixture.stats,{fetches:expectedFetches,articles:Array(multi?14:gaps?10:absolute&&!partial?8:6).fill(1)});
   await button(owner,"Job history").click();
   const history=owner.getByRole("dialog",{name:"Job history"});
   const events=history.getByRole("list",{name:"Job changes"});
@@ -1385,7 +1403,7 @@ async function checkSeason(app,member){
     const copy=await stat(dest(2).replace("Season 02","Season "+code).replace("S02E","S"+code+"E"),{bigint:true});
     assert.ok(source.ino===copy.ino&&source.dev===copy.dev);
     await assert.rejects(stat(dest(3)),{code:"ENOENT"});
-    assert.equal(fixture.stats.fetches,2);
+    assert.equal(fixture.stats.fetches,expectedFetches);
     assert.equal(submissions,2);
     console.log("PASS: added the season "+code+" finale from the existing transfer without downloading again");
   }

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,6 +156,34 @@ func TestPublicationMonitoring(t *testing.T) {
 	}
 	if p = get("books"); p.Total != 3 || len(p.Watches.Items) != 0 {
 		t.Fatal(p)
+	}
+}
+
+func TestArtistWatchUsesAlbumIdentityAcrossNames(t *testing.T) {
+	const id = "00000000-0000-4000-8000-0000000000ab"
+	artist := contract.PublicationWatch{Author: "North", AlbumArtistID: strings.ToUpper(id)}
+	settings := contract.PublicationSettings{Watches: []contract.PublicationWatch{artist}}
+	if !validWatches("music", settings) || validWatches("books", settings) {
+		t.Fatal("artist watch escaped music")
+	}
+	items := []contract.CollectionEntry{
+		{Creator: "North", State: "complete", Metadata: &contract.CollectionMetadata{AlbumArtistID: "00000000-0000-4000-8000-000000000022"}},
+		{Creator: "North", State: "complete"},
+		{Creator: "Alias", State: "complete", Metadata: &contract.CollectionMetadata{AlbumArtistID: id}},
+		{Creator: "Other", State: "incomplete", Metadata: &contract.CollectionMetadata{AlbumArtistID: id}},
+	}
+	got := publicationReport("music", settings, items, time.Now()).Items[0]
+	if got.Present != 1 || got.Incomplete != 1 || got.Missing != 0 {
+		t.Fatal(got)
+	}
+	for _, bad := range []contract.PublicationWatch{
+		{Author: "Alias", AlbumArtistID: id},
+		{Author: "Alias", AlbumArtistID: "invalid"},
+		{Author: "Alias", AlbumArtistID: id, Title: "Album", Identifier: id, FirstDate: "2020-01-01"},
+	} {
+		if validWatches("music", contract.PublicationSettings{Watches: []contract.PublicationWatch{artist, bad}}) {
+			t.Fatal(bad)
+		}
 	}
 }
 

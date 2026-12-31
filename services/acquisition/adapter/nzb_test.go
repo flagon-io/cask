@@ -8,6 +8,54 @@ import (
 	"testing"
 )
 
+func TestNZBIdentity(t *testing.T) {
+	nzb := func(segments string) string {
+		return NZBIdentity([]byte("<nzb><file><segments>" + segments + "</segments></file></nzb>"))
+	}
+	id := nzb("<segment>a</segment><segment>bc</segment>")
+	renamed := NZBIdentity([]byte(`<nzb><file subject="other"><segments><segment> &lt;bc&gt; </segment></segments></file><file><segments><segment>a</segment><segment>a</segment></segments></file></nzb>`))
+	if id == "" || id != renamed {
+		t.Fatal("renamed or reordered articles changed the identity")
+	}
+	for _, other := range []string{"<segment>ab</segment><segment>c</segment>", "<segment>a</segment>", "<segment>A</segment><segment>bc</segment>"} {
+		if got := nzb(other); got == "" || got == id {
+			t.Fatal("distinct article set collapsed")
+		}
+	}
+	for _, bad := range []string{"", "<segment> </segment>", "<segment>&lt;&gt;</segment>", "<segment>broken"} {
+		if nzb(bad) != "" {
+			t.Fatal("invalid article set accepted")
+		}
+	}
+}
+
+func TestSABActiveDownloadSamples(t *testing.T) {
+	for _, tc := range []struct {
+		status, paused, left string
+		active               bool
+	}{
+		{"Downloading", "false", "75", true},
+		{"Downloading", "null", "75", false},
+		{"Downloading", "true", "75", false},
+		{"Downloading", "false", "null", false},
+		{"Downloading", "false", "101", false},
+		{"Downloading", "false", "0", false},
+		{"Fetching", "false", "75", false},
+		{"Extracting", "false", "75", false},
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(w, `{"queue":{"paused":%s,"slots":[{"nzo_id":"job-1","status":%q,"mb":"100","mbleft":%s,"percentage":"24"}]}}`, tc.paused, tc.status, tc.left)
+		}))
+		reg, _ := NewRegistry(Builtins()...)
+		raw, _, _ := reg.Get("sabnzbd")
+		got := raw.(*sabAdapter).CompletedFile(t.Context(), Connection{URL: server.URL, AllowSubmissions: true}, "job-1")
+		server.Close()
+		if got.Status != "waiting" || (got.ActiveProgress != nil) != tc.active || tc.active && *got.ActiveProgress != 0.25 {
+			t.Fatal(tc, got)
+		}
+	}
+}
+
 func TestSABPausedQueue(t *testing.T) {
 	for _, status := range []string{"Downloading", "Queued", "Paused", "Extracting", "Failed"} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

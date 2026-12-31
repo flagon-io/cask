@@ -226,7 +226,7 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 		var err error
 		if stall {
 			p, err = st.reviewPackStall(id, true)
-			// Only one episode initiates external checks for the whole torrent.
+			// Only one episode initiates external checks for the whole pack.
 			if err == nil && p.rows[0].ID != id {
 				return p, failure(409, "Waiting for the first pack episode to check the shared transfer.")
 			}
