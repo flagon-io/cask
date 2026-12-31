@@ -84,6 +84,11 @@ func TestArchiveQuarantine(t *testing.T) {
 		return b.Bytes()
 	}
 	corrupt := func(data []byte) []byte { data[bytes.Index(data, payload)] ^= 1; return data }
+	missing := func(data []byte) []byte { return data[:len(data)-22] }
+	mismatch := missing(zipped(video))
+	mismatch[30] ^= 1
+	partial := zipped(video)
+	badFooter := append(missing(zipped(video)), []byte("invalid")...)
 	large := zipped(video)
 	binary.LittleEndian.PutUint32(large[bytes.Index(large, []byte("PK\x01\x02"))+24:], 2<<30)
 	for _, tc := range []struct {
@@ -92,6 +97,15 @@ func TestArchiveQuarantine(t *testing.T) {
 		want      error
 	}{
 		{"zip", ".zip", zipped("sample.mkv", video, "extras/other.mp4", "readme.txt"), nil},
+		{"missing footer", ".zip", missing(zipped("sample.mkv", video)), nil},
+		{"partial footer", ".zip", partial[:len(partial)-10], nil},
+		{"contradictory footer", ".zip", badFooter, ErrArchive},
+		{"missing directory bytes", ".zip", partial[:len(partial)-23], ErrArchive},
+		{"mismatched headers", ".zip", mismatch, ErrArchive},
+		{"missing footer corrupted video", ".zip", missing(corrupt(zipped(video))), ErrArchive},
+		{"missing footer duplicate", ".zip", missing(zipped(video, video)), ErrArchiveMatch},
+		{"missing footer unsafe", ".zip", missing(zipped("../bad", video)), ErrArchive},
+		{"missing footer locked", ".zip", missing(zipped("locked.mkv")), ErrArchive},
 		{"rar", ".rar", testRAR(video, payload), nil},
 		{"crc", ".zip", corrupt(zipped(video)), ErrArchive},
 		{"rar crc", ".rar", corrupt(testRAR(video, payload)), ErrArchive},
