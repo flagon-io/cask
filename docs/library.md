@@ -3,6 +3,7 @@
 [Quick start](../README.md#quick-start) · [Playback](playback.md) · [Imports](automation.md#optional-imports-and-transcoding-with-isolated-mounts)
 
 - [Local library](#local-library)
+- [Import files from disk](#import-files-from-disk)
 - [Track movie and episode file changes](#track-movie-and-episode-file-changes)
 - [Browse your library](#browse-your-library)
 - [Keep a restricted catalog separate](#keep-a-restricted-catalog-separate)
@@ -23,6 +24,20 @@ Use a folder per title. Movie files directly under `Movies` are also recognized.
 Cask groups loose episodes directly under `TV`, `TV Shows` or `Series` by the exact title before the episode number. For example, `TV/Example (2020) {tmdb-123} - S01E01.mkv` and `TV/Example (2020) {tmdb-123}.1x02.mp4` play in order. Keep the title, year and optional tag consistent. A show directory with the same name stays separate.
 
 For untagged episodes, use [Match local titles](#match-a-local-library). Review the match again if the group changes. A shared directory cannot establish ownership for automatic upgrades or recovery. Cask leaves the files in place. Put private videos outside the library roots.
+
+## Import files from disk
+
+Use **Library > Import files** as an administrator to organize completed movies and episodes without a download client. Configure TMDB and [enable local imports](automation.md#optional-imports-and-transcoding-with-isolated-mounts) first. Keep the source separate from your library. Do not put private videos or active downloads here.
+
+1. Create an `imports` folder inside your completed downloads mount. For example, with `CASK_DOWNLOAD_PATH=/mnt/user/data/downloads`, use `/mnt/user/data/downloads/imports`. In shared mode use `torrents/imports` under the shared data directory.
+2. Put finished MKV, MP4, M4V or WebM videos there. Choose **Scan folder** and filter by folder or filename. Cask skips hidden files, symlinks, empty files and common extras. The scan stays local.
+3. Select one movie or a group of episodes from the same series. Choose **Match selected** and search TMDB by title or ID such as `#123`. Identify the movie edition if applicable. For episodes, Cask fills in explicit numbers such as `S02E01`. For unnumbered videos, enter the season and episode yourself. Season zero means specials.
+4. Repeat for other titles in the same batch, up to 24 files. **Review destinations** shows each source, measured resolution, episode title when available and proposed library path. Check every pairing before confirming. Cask cannot identify a film or episode from the footage.
+5. Choose **Queue imports**. Cask saves the batch together and processes each video separately. Isolated mounts use a copy. Shared mode requires a hardlink. Both keep the source and refuse to replace a destination. Cask checks the file, release metadata and ownership again before publication.
+
+**Recent jobs** shows up to 200 active and recent jobs. Scans hide queued and previously imported files recorded there by default. If a job fails or is interrupted, check its destination and review the source again. A failed job does not undo successful imports. The queue does not subscribe to future releases or send a download request.
+
+The folder can contain up to 500 candidate videos, 10,000 entries and eight levels, with relative paths up to 512 bytes. Use smaller groups for slow storage. Import supports 720p, 1080p and 2160p single videos, with one episode per file. Split films, ambiguous episode ranges and unaired titles need separate handling. Existing requests, monitors, active manager routes, conflicting provider labels or an unavailable catalog can prevent import. For an approved request already in Deluge, use [Find in Deluge](deluge.md#find-wanted-movies-and-episodes-in-deluge).
 
 ## Track movie and episode file changes
 

@@ -112,7 +112,7 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st d
 		episodes[i] = ep
 		r.Media.ReleaseDate = max(r.Media.ReleaseDate, ep.AirDate)
 	}
-	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || st.direct != nil && !st.canAddDelugeVideo(r.Media, now) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
+	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || st.direct != nil && !st.canAddDirectVideo(r.Media, now) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
 		return r, none, nil
 	}
 	return r, episodes, nil

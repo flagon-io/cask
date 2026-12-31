@@ -66,6 +66,8 @@ CASK_DOWNLOAD_ROOT=/downloads
 CASK_LIBRARY_PATH=/mnt/user/data/cask-library
 ```
 
+For local videos that are already on disk, see [Import files from disk](library.md#import-files-from-disk). No download client or indexer is needed for this workflow.
+
 Clients use the deployment path by default. To map a different Unix path into the mounted downloads directory, use **Settings → Sources & clients → Edit → Download folders**. The optional subfolder is relative to the downloads directory. Existing deployments can keep `CASK_DELUGE_DOWNLOAD_ROOT` as a fallback when `CASK_DOWNLOAD_ROOT` is empty.
 
 In Unraid, the corresponding advanced settings are **Completed downloads**, **Client download root** and **Cask library**. The second value is the path *inside the download client*. If the client saves to `/downloads/complete`, the matching file must be under `complete` in the first directory. Give Cask's PUID and PGID read access to downloads and write access to the library. Use a destination that supports hard links within a directory. Keep both mounts separate from configuration and from each other.

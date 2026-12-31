@@ -215,7 +215,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 			j.Encoder = s.state.Encoder
 		}
 		if s.state.Reserve.GiB > 0 {
-			if s.staging != "" {
+			if s.staging != "" || s.intakeWriting {
 				return false, nil
 			}
 			for otherID, other := range s.state.Jobs {
@@ -757,6 +757,10 @@ func (s *Service) RunImports(ctx context.Context) {
 func (s *Service) importWorker(ctx context.Context, conversion bool) {
 	for ctx.Err() == nil {
 		processed, err := s.processImport(ctx, conversion)
+		if !conversion && ctx.Err() == nil && err == nil {
+			local, localErr := s.importLocal(ctx)
+			processed, err = processed || local, localErr
+		}
 		if err != nil {
 			slog.Warn("could not save import state")
 		} else if processed {

@@ -122,8 +122,8 @@ export function DelugeImport({ transfer }: { transfer: Transfer }) {
 
 type DirectTitle = { label: string; title: S["DelugeTitle"] };
 
-function TitlePicker({ select }: { select: (target: DirectTitle) => void }) {
-  const [kind, setKind] = useState<"movie" | "series">("movie");
+export function TitlePicker({ select, local = false, series = false }: { select: (target: DirectTitle) => void; local?: boolean; series?: boolean }) {
+  const [kind, setKind] = useState<"movie" | "series">(series ? "series" : "movie");
   const [query, setQuery] = useState("");
   const [edition, setEdition] = useState("");
   const [hits, setHits] = useState<S["Media"][]>();
@@ -156,7 +156,7 @@ function TitlePicker({ select }: { select: (target: DirectTitle) => void }) {
   }
 
   return <div className="grid gap-2">
-    <p>Choose a title for this transfer. Only files you confirm will be added to Wanted. No indexer or download rule is needed.</p>
+    {!local && <p>Choose a title for this transfer. Only files you confirm will be added to Wanted. No indexer or download rule is needed.</p>}
     <div className="actions">
       {(["movie", "series"] as const).map(v => <Button key={v} size="sm" type="button"
         variant={kind === v ? "default" : "secondary"} aria-pressed={kind === v}

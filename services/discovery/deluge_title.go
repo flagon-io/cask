@@ -49,7 +49,7 @@ func (s *Service) delugeScope(ctx context.Context, title *contract.DelugeTitle) 
 	}
 	scope := s.delugeSnapshot()
 	scope.direct = direct
-	if m := scope.direct; m != nil && (!scope.directTitleAvailable(*m) || m.Kind == "movie" && !scope.canAddDelugeVideo(*m, time.Now().UTC())) {
+	if m := scope.direct; m != nil && (!scope.directTitleAvailable(*m) || m.Kind == "movie" && !scope.canAddDirectVideo(*m, time.Now().UTC())) {
 		return scope, failure(409, "Check the release date, existing requests, Wanted monitors and manager settings before importing this title.")
 	}
 	return scope, nil
@@ -59,7 +59,7 @@ func (st state) directTitleAvailable(m contract.Media) bool {
 	return !getRoute(st, m.Kind).Enabled && !st.blocks(m)
 }
 
-func (st state) canAddDelugeVideo(m contract.Media, now time.Time) bool {
+func (st state) canAddDirectVideo(m contract.Media, now time.Time) bool {
 	if !st.directTitleAvailable(m) || !validMonitor(monitorRecord{Media: m}) || !released(m, now) {
 		return false
 	}

@@ -1,0 +1,266 @@
+package discovery
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+// Local intake has its own directory on the existing downloads mount.
+// Never enumerate the rest of a client queue or accept a path from HTTP.
+const intakeDir = "imports"
+
+func (s *Service) localImportFiles(ctx context.Context) (contract.LocalImportFiles, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	files, _, err := s.scanIntake(ctx)
+	if err != nil {
+		return files, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	status := map[string]string{}
+	for _, item := range s.state.LocalImports {
+		status[item.Plan.Choice.SourceKey] = item.Job.Status
+	}
+	for i, file := range files.Files {
+		files.Files[i].LastStatus = status[file.SourceKey]
+	}
+	return files, nil
+}
+
+func (s *Service) scanIntake(ctx context.Context) (contract.LocalImportFiles, map[string]processing.Receipt, error) {
+	out := contract.LocalImportFiles{Shared: s.roots.shared, Files: []contract.LocalImportSource{}}
+	unavailable := failure(409, "Create the imports folder under completed downloads and check read access.")
+	if s.roots.remote == "" || !processing.RootsAvailable(s.roots.downloads, s.roots.library) {
+		return out, nil, failure(409, "Configure completed downloads and a writable library before importing files.")
+	}
+	root, err := os.OpenRoot(s.roots.downloads)
+	if err != nil {
+		return out, nil, unavailable
+	}
+	defer root.Close()
+	if st, err := root.Lstat(intakeDir); err != nil || !st.IsDir() {
+		return out, nil, unavailable
+	}
+	sources := map[string]processing.Receipt{}
+	entries := 0
+	err = fs.WalkDir(root.FS(), intakeDir, func(name string, d fs.DirEntry, err error) error {
+		if err != nil || ctx.Err() != nil {
+			return unavailable
+		}
+		entries++
+		if entries > 10000 || strings.Count(name, "/") > 8 {
+			return failure(409, "Keep the imports folder within eight levels and 10,000 entries.")
+		}
+		if strings.HasPrefix(d.Name(), ".") || strings.Contains(name, "\\") || strings.IndexFunc(name, unicode.IsControl) >= 0 || !utf8.ValidString(name) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !d.Type().IsRegular() || medianame.AncillaryVideo(name) {
+			return nil
+		}
+		switch strings.ToLower(path.Ext(name)) {
+		case ".mkv", ".webm", ".mp4", ".m4v":
+		default:
+			return nil
+		}
+		st, err := d.Info()
+		if err != nil {
+			return unavailable
+		}
+		if !st.Mode().IsRegular() || st.Size() == 0 {
+			return nil
+		}
+		if len(sources) >= 500 || len(name) > 512 {
+			return failure(409, "Review up to 500 videos at once with paths up to 512 bytes. Move other files outside imports first.")
+		}
+		src, ok := processing.DownloadReceipt(s.roots.downloads, filepath.FromSlash(name), st.Size())
+		if !ok {
+			return unavailable
+		}
+		key := assignmentDigest(src)
+		sources[key] = src
+		season, episode, _, exact := medianame.Episode(path.Base(name))
+		if !exact {
+			season, episode = 0, 0
+		}
+		out.Files = append(out.Files, contract.LocalImportSource{SourceKey: key, Name: strings.TrimPrefix(name, intakeDir+"/"), Size: src.Size, Season: season, Episode: episode})
+		return nil
+	})
+	if err != nil {
+		return contract.LocalImportFiles{}, nil, err
+	}
+	return out, sources, nil
+}
+
+type localPlan struct {
+	Media       contract.Media             `json:"media"`
+	RetryOf     string                     `json:"retry_of,omitempty"`
+	Choice      contract.LocalImportChoice `json:"choice"`
+	Source      processing.Receipt         `json:"source"`
+	Identity    string                     `json:"identity"`
+	Destination string                     `json:"destination"`
+	Quality     string                     `json:"quality"`
+	Roots       string                     `json:"roots"`
+}
+
+func (s *Service) intakeRoots() string {
+	return assignmentDigest(s.roots.downloads, s.roots.library, s.roots.shared)
+}
+
+type intakeTitle struct {
+	kind string
+	id   int
+}
+
+type intakeMetadata struct {
+	titles  map[intakeTitle]contract.Media
+	seasons delugeSeasons
+}
+
+func (s *Service) intakeTarget(ctx context.Context, cache *intakeMetadata, choice contract.LocalImportChoice, src processing.Receipt) (contract.Media, contract.Episode, error) {
+	var m contract.Media
+	var ep contract.Episode
+	conflict := failure(409, "Check the title, episode number, filename and release date.")
+	if !validKind(choice.Kind) || !medianame.ValidEdition(choice.Kind, choice.MovieEdition) || choice.TMDBID < 1 || choice.TMDBID > 2147483647 ||
+		choice.Season < 0 || choice.Season > 999 || choice.Episode < 0 || choice.Episode > 9999 ||
+		choice.Kind == "movie" && (choice.Season != 0 || choice.Episode != 0) || choice.Kind == "series" && choice.Episode == 0 {
+		return m, ep, failure(400, "Choose a movie or an episode with a valid season and episode number.")
+	}
+	if cache.titles == nil {
+		cache.titles = map[intakeTitle]contract.Media{}
+		cache.seasons = delugeSeasons{}
+	}
+	key := intakeTitle{choice.Kind, choice.TMDBID}
+	m, ok := cache.titles[key]
+	if !ok {
+		detail, err := s.provider.detail(ctx, s.token(), choice.Kind, choice.TMDBID)
+		if err != nil {
+			return m, ep, err
+		}
+		if detail.Kind != choice.Kind || detail.TMDBID != choice.TMDBID {
+			return m, ep, conflict
+		}
+		m = contract.Media{Kind: detail.Kind, TMDBID: detail.TMDBID, Title: detail.Title, Year: detail.Year, ReleaseDate: detail.ReleaseDate}
+		cache.titles[key] = m
+	}
+	m.MovieEdition = choice.MovieEdition
+	rel := filepath.ToSlash(src.Path)
+	if m.Kind == "movie" && !medianame.UnlabelledEdition(rel, m.Title, m.Year) && !medianame.EditionPath(rel, m.Title, m.Year, m.MovieEdition) {
+		return m, ep, failure(409, "Check the movie edition and part labels before importing.")
+	}
+	if conflictingDownload(rel, m) || splitMovieFile(m, rel) {
+		return m, ep, conflict
+	}
+	if m.Kind == "series" {
+		season, n, labelled, exact := medianame.Episode(path.Base(rel))
+		if labelled && (!exact || season != choice.Season || n != choice.Episode) {
+			return m, ep, conflict
+		}
+		prefix := medianame.EpisodePrefix(downloadTMDB.ReplaceAllString(path.Base(rel), ""))
+		title := medianame.Words(m.Title)
+		if prefix != "" && prefix != title && prefix != title+" "+m.Year {
+			return m, ep, conflict
+		}
+		if folder, ok := medianame.BoxSeason(path.Base(path.Dir(rel))); ok && folder != choice.Season {
+			return m, ep, conflict
+		}
+		list, err := s.delugeSeason(ctx, cache.seasons, nil, m.TMDBID, choice.Season)
+		if err != nil {
+			return m, ep, err
+		}
+		for _, v := range list.Episodes {
+			if v.Number == choice.Episode {
+				ep = v
+				break
+			}
+		}
+		if ep.Number == 0 || ep.AirDate == "" {
+			return m, ep, conflict
+		}
+		m.SeasonNumber, m.EpisodeNumber, m.ReleaseDate = choice.Season, ep.Number, ep.AirDate
+	}
+	if !validMonitor(monitorRecord{Media: m}) || !released(m, time.Now().UTC()) {
+		return m, ep, conflict
+	}
+	return m, ep, nil
+}
+
+func (s *Service) intakeMovie(m contract.Media, p localPlan) processing.Movie {
+	return processing.Movie{ReviewedSource: &p.Source, MovieEdition: m.MovieEdition, AssignedEdition: m.MovieEdition != "", Title: m.Title, Year: m.Year, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, Path: p.Source.Path, Size: p.Source.Size, Shared: s.roots.shared, VerifiedQuality: p.Quality}
+}
+
+func (s *Service) reviewLocalImports(ctx context.Context, in contract.LocalImportSelection) (contract.LocalImportReview, error) {
+	review, _, err := s.planLocalImports(ctx, in)
+	return review, err
+}
+
+func (s *Service) planLocalImports(ctx context.Context, in contract.LocalImportSelection) (contract.LocalImportReview, []localPlan, error) {
+	var none contract.LocalImportReview
+	if len(in.Choices) < 1 || len(in.Choices) > 24 {
+		return none, nil, failure(400, "Choose one to 24 videos.")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	_, sources, err := s.scanIntake(ctx)
+	if err != nil {
+		return none, nil, err
+	}
+	s.mu.Lock()
+	st := s.state
+	s.mu.Unlock()
+	var cache intakeMetadata
+	var plans []localPlan
+	out := contract.LocalImportReview{Shared: s.roots.shared}
+	for i, c := range in.Choices {
+		src, ok := sources[c.SourceKey]
+		if !ok {
+			return none, nil, failure(412, "A file changed. Scan the imports folder again.")
+		}
+		m, ep, err := s.intakeTarget(ctx, &cache, c, src)
+		if err != nil {
+			return none, nil, err
+		}
+		if !st.acceptsLocalImport(m, src, "") || s.monitorAvailability(ctx, m, fulfillmentJob{}) != "no_match" {
+			return none, nil, failure(409, fmt.Sprintf("File %d conflicts with another import, request, library or manager. Check ownership and connections.", i+1))
+		}
+		info, err := src.InspectStreams(ctx, s.roots.downloads)
+		if err != nil || !validQuality(info.Quality) {
+			return none, nil, failure(409, fmt.Sprintf("File %d needs a readable 720p, 1080p or 2160p video stream.", i+1))
+		}
+		p := localPlan{Media: m, Choice: c, Source: src, Identity: assignmentIdentity(m, ep), Quality: info.Quality, Roots: s.intakeRoots()}
+		for _, old := range st.LocalImports {
+			if !old.active() && old.Plan.Choice.SourceKey == c.SourceKey {
+				p.RetryOf = old.Job.ID
+			}
+		}
+		dir, stem, err := s.intakeMovie(m, p).PreviewName()
+		if err != nil {
+			return none, nil, failure(409, "Cannot prepare this library name.")
+		}
+		p.Destination = path.Join(dir, stem+strings.ToLower(filepath.Ext(src.Path)))
+		for _, other := range plans {
+			if sameIntake(other, c, src) || strings.EqualFold(p.Destination, other.Destination) {
+				return none, nil, failure(409, "Choose each source and destination only once.")
+			}
+		}
+		plans = append(plans, p)
+		out.Items = append(out.Items, contract.LocalImportPreview{Name: strings.TrimPrefix(filepath.ToSlash(src.Path), intakeDir+"/"), Destination: p.Destination, Size: src.Size, Quality: p.Quality, EpisodeTitle: ep.Name})
+	}
+	out.ReviewKey = assignmentDigest(plans)
+	return out, plans, nil
+}

@@ -448,7 +448,7 @@ func (s *Service) commitDeluge(ctx context.Context, matches []delugeMatch, choic
 			}
 		}
 		if match.direct || match.option.ApprovedRequest {
-			eligible := match.direct && next.canAddDelugeVideo(match.media, time.Now().UTC())
+			eligible := match.direct && next.canAddDirectVideo(match.media, time.Now().UTC())
 			if !match.direct {
 				eligible = slices.ContainsFunc(next.Requests, func(r contract.Request) bool {
 					if r.ID != match.requestID || r.UpdatedAt != match.requestStamp || r.Media.Title != match.media.Title || r.Media.Year != match.media.Year || !sameTitle(r.Media, match.media) {

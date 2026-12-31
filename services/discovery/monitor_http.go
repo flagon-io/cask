@@ -30,6 +30,31 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		options, err := s.seriesSearchOptions(r.Context(), id, r.URL.Query().Get("group_id"))
 		response(w, options, err)
 	})
+	register("GET /v1/monitors/local-imports/files", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		out, err := s.localImportFiles(r.Context())
+		response(w, out, err)
+	})
+	register("GET /v1/monitors/local-imports/jobs", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		response(w, s.localImportJobs(), nil)
+	})
+	register("POST /v1/monitors/local-imports/review", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.LocalImportSelection
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.reviewLocalImports(r.Context(), in)
+		response(w, out, err)
+	})
+	register("PUT /v1/monitors/local-imports", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		var in contract.LocalImportWrite
+		if err := decode(w, r, &in); err != nil {
+			response(w, nil, err)
+			return
+		}
+		out, err := s.queueLocalImports(r.Context(), in)
+		response(w, out, err)
+	})
 	register("PUT /v1/monitors/deluge-imports/follow", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in contract.DelugeFollowWrite
 		if err := decode(w, r, &in); err != nil {
