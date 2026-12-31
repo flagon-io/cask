@@ -43,6 +43,10 @@ function time(n: number) {
 export { time as playbackTime, code as episodeCode };
 function nextIndex(list: Track[], current: number) {
   const t = list[current];
+  if (t?.next_part_id) {
+    return list.findIndex(candidate => candidate.id === t.next_part_id &&
+      candidate.movie_part === (t.movie_part ?? 0) + 1 && candidate.movie_parts === t.movie_parts);
+  }
   if (!t?.episode) return -1;
   const next = list.findIndex(
     (v, i) => i > current && ((v.episode??0) > (t.episode_end??t.episode??0) || v.season !== t.season),
@@ -70,6 +74,7 @@ function startIndex(list: Track[]) {
   if (latest < 0) return 0;
   if (!list[latest].progress?.completed) return latest;
   const next = nextIndex(list, latest);
+  if (list[latest].movie_part && (next < 0 || list[next].progress?.completed)) return 0;
   return next < 0 ? latest : next;
 }
 function compatible(t: Track, f: Format) {
@@ -319,9 +324,10 @@ function LocalTitle({
   };
   return (
     <div className="local-play">
+      {!!t.movie_part && !t.movie_parts && <p role="status">Check the part numbers and file formats. Automatic playback is off when parts are missing, conflicting or unsupported.</p>}
       {tracks.length > 1 && (
         <SelectField
-          aria-label={t.episode ? "Episode to play" : "Version to play"}
+          aria-label={t.episode ? "Episode to play" : t.movie_part ? "Movie part to play" : "Version to play"}
           value={index}
           onValueChange={(next) => select(Number(next))}
         >
@@ -451,11 +457,9 @@ function Player({
   const last = useRef(0);
   const started = useRef(false);
   const [busy, setBusy] = useState(false);
-  const consecutive =
-    next &&
-    track.episode &&
-    ((track.season === next.season && next.episode === (track.episode_end??track.episode) + 1) ||
-      (!!track.season && next.season === track.season + 1 && next.episode === 1));
+  const consecutive = next && (track.next_part_id === next.id ||
+    (track.episode && ((track.season === next.season && next.episode === (track.episode_end??track.episode) + 1) ||
+      (!!track.season && next.season === track.season + 1 && next.episode === 1))));
 
   function save(node: HTMLVideoElement, done = node.ended) {
     const duration = node.duration;
@@ -661,7 +665,7 @@ function Player({
             (ended && !next
               ? "Finished"
               : count !== undefined
-                ? `Next episode in ${count}s`
+                ? `Next ${track.movie_part ? "part" : "episode"} in ${count}s`
                 : "")}
         </span>
         {count !== undefined && (

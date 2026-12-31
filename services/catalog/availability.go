@@ -109,12 +109,16 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 	// A different cut is safe to add only when every matching file is
 	// accounted for locally and no other source claims this title.
 	movieFiles := map[int][]*contract.Item{}
+	partIssues := map[int]bool{}
 	for _, id := range q.Items {
 		if id.Kind == "movie" && (len(q.Items) == 1 || id.MovieEdition != "") {
 			movieFiles[id.TMDBID] = nil
 		}
 	}
 	for i, item := range data.items {
+		if item.Kind == "movie" && item.MoviePartIssue && item.TMDBID > 0 {
+			partIssues[item.TMDBID] = true
+		}
 		if _, wanted := movieFiles[item.TMDBID]; wanted && item.Kind == "movie" {
 			movieFiles[item.TMDBID] = append(movieFiles[item.TMDBID], &data.items[i])
 		}
@@ -179,6 +183,9 @@ func matchAvailability(data snapshot, q contract.AvailabilityQuery, standalone b
 					break
 				}
 			}
+		}
+		if item.Kind == "movie" && partIssues[item.TMDBID] {
+			match = "unknown"
 		}
 		if item.Episode > 0 {
 			match = episodeState(data, item, sources)

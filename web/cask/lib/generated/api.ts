@@ -3263,7 +3263,7 @@ export interface components {
         };
         ContinueItem: {
             item: components["schemas"]["Item"];
-            /** @description Resume from progress, or start the next episode when progress is absent. */
+            /** @description Resume from progress, or start the next episode or movie part when progress is absent. */
             track: components["schemas"]["PlaybackTrack"];
         };
         Contributor: {
@@ -4475,6 +4475,13 @@ export interface components {
             monitored: boolean;
             /** @description Recognized movie cuts reported by the primary source. */
             movie_editions?: string[] | null;
+            /** @description Check movie part labels, gaps or duplicates before playing the set. */
+            movie_part_issue?: boolean;
+            /**
+             * Format: int64
+             * @description Number of parts in a contiguous local movie set.
+             */
+            movie_parts?: number;
             /** @description Additional matching source IDs in the grouped library view. File counts belong to the primary source only. */
             other_sources?: string[] | null;
             players?: components["schemas"]["PlayerLink"][] | null;
@@ -5981,6 +5988,18 @@ export interface components {
              */
             episode_end?: number;
             id: string;
+            /**
+             * Format: int64
+             * @description Number on a split movie file.
+             */
+            movie_part?: number;
+            /**
+             * Format: int64
+             * @description Number of files in a contiguous, unambiguous movie set.
+             */
+            movie_parts?: number;
+            /** @description Next local video in the same verified movie set. */
+            next_part_id?: string;
             progress?: components["schemas"]["PlaybackProgress"];
             /** Format: int64 */
             season?: number;
@@ -7764,7 +7783,7 @@ export interface components {
             /** @description Path relative to the configured media root. */
             file: string;
             /** @enum {string} */
-            issue?: "empty" | "unlabelled" | "ambiguous" | "overlap";
+            issue?: "empty" | "unlabelled" | "ambiguous" | "overlap" | "parts";
             /** @enum {string} */
             kind: "movie" | "series";
         };

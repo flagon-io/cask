@@ -307,6 +307,12 @@ export function LibraryDetails({
                     </dd>
                   </>
                 )}
+                {!!(item.movie_parts || item.movie_part_issue) && (
+                  <>
+                    <dt>Movie parts</dt>
+                    <dd>{item.movie_part_issue ? "Check for missing or duplicate parts" : item.movie_parts}</dd>
+                  </>
+                )}
                 {editionLabels(item.movie_editions) && (
                   <>
                     <dt>Source editions</dt>

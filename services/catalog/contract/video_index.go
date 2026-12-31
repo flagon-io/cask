@@ -9,7 +9,7 @@ type VideoIndexEntry struct {
 	File   string `json:"file" doc:"Path relative to the configured media root."`
 	Kind   string `json:"kind" enum:"movie,series"`
 	Bytes  int64  `json:"bytes" minimum:"0"`
-	Issue  string `json:"issue,omitempty" enum:"empty,unlabelled,ambiguous,overlap"`
+	Issue  string `json:"issue,omitempty" enum:"empty,unlabelled,ambiguous,overlap,parts"`
 	Change string `json:"change" enum:"baseline,added,changed,missing,returned"`
 	At     string `json:"at" format:"date-time"`
 }

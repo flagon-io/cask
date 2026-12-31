@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import {mkdir,writeFile,rename} from "node:fs/promises";
+import {chromium} from "playwright";
+import {button,session,startCask,shutdown,run,restart,video} from "./transfer-setup.mjs";
+
+const base="http://127.0.0.1:8080";
+const title="Split Feature";
+const dir="/data/media/movies/"+title+" (2024) {tmdb-1200}";
+const part=n=>dir+"/"+title+" - Disc "+n+" of 3.webm";
+let browser;
+try{
+  await mkdir(dir,{recursive:true});
+  for(const n of [3,2,1])await writeFile(part(n),video,{flag:"wx"});
+  run("node",["arr-fixture.mjs"]);
+  let app=await startCask(2);
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
+  const owner=await session(browser,true);
+  const member=await session(browser,false);
+  await owner.bringToFront();
+  await owner.setViewportSize({width:390,height:844});
+  const list=async page=>{
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    const res=await page.request.get(base+"/api/v1/playback/titles/movie-1200",{headers:{Authorization:"Bearer "+token}});
+    assert.equal(res.status(),200);
+    return (await res.json()).tracks;
+  };
+  const tracks=await list(owner);
+  assert.deepEqual(tracks.map(t=>t.movie_part),[1,2,3]);
+  assert.equal(tracks[0].next_part_id,tracks[1].id);
+  const player=owner.getByRole("dialog",{name:"Playing "+title});
+  const film=player.locator("video");
+  const playing=async (n,elapsed=0)=>{
+    await player.getByText("Part "+n+" of 3",{exact:true}).waitFor();
+    await owner.waitForFunction(start=>{
+      const v=document.querySelector("video");
+      return !!v?.videoWidth && !v.paused && v.currentTime>start;
+    },elapsed,{timeout:15000});
+    assert.ok(await player.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  };
+  const end=()=>film.evaluate(v=>{v.currentTime=v.duration-0.3});
+  const close=async()=>{
+    await button(player,"Close player").click();
+    await player.waitFor({state:"detached"});
+    await button(owner,"Close details").click();
+  };
+  await owner.goto(base+"/#library");
+  await owner.reload();
+  await button(owner,title).click();
+  await owner.getByRole("combobox",{name:"Movie part to play"}).waitFor();
+  await button(owner,"Watch in Cask").click();
+  await playing(1);
+  await end();
+  await button(player,"Cancel").click();
+  await close();
+  const next=button(owner,"Play next part of "+title+" Part 2 of 3");
+  await next.waitFor();
+  await next.click();
+  await playing(2);
+  await film.evaluate(v=>{v.currentTime=4});
+  await playing(2,4);
+  await close();
+  const resume=owner.getByRole("button",{name:/Resume Split Feature Part 2 of 3 at/});
+  await resume.waitFor();
+  assert.ok((await list(member)).every(t=>!t.progress));
+  app=await restart(app,null,null,2);
+  await owner.reload();
+  await resume.click();
+  await playing(2,3.8);
+  await end();
+  await playing(3);
+  assert.equal(await player.getByRole("button",{name:/Next Part/}).count(),0);
+  await end();
+  await player.getByText("Finished",{exact:true}).waitFor();
+  await close();
+  assert.ok((await list(owner)).every(t=>t.progress?.completed));
+  assert.equal(await resume.count(),0);
+  console.log("PASS: three-part movie ordering, cancellation, continue watching, separate viewer progress, restart resume and automatic next disc");
+  await rename(part(2),"/data/missing.webm");
+  await restart(app,null,null,2);
+  await owner.reload();
+  const incomplete=await list(owner);
+  assert.deepEqual(incomplete.map(t=>t.movie_part),[1,3]);
+  assert.ok(incomplete.every(t=>!t.next_part_id && !t.movie_parts));
+  await button(owner,title).click();
+  await owner.getByText(/Check the part numbers/).waitFor();
+  await button(owner,"Close details").click();
+  await button(owner,"File history").click();
+  const files=owner.getByRole("dialog",{name:"File history"});
+  await button(files,"Scan files").click();
+  await files.getByText("2 need review").waitFor();
+  await button(files,"Needs review").click();
+  await files.getByText("Check movie part numbers and duplicate files",{exact:true}).first().waitFor();
+  console.log("PASS: a missing middle disc blocks automatic playback and appears in File history");
+}finally{
+  shutdown();
+  await browser?.close();
+}

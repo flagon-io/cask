@@ -19,6 +19,8 @@ type LocalMetadata struct {
 }
 
 type Item struct {
+	MovieParts     int  `json:"movie_parts,omitempty" doc:"Number of parts in a contiguous local movie set."`
+	MoviePartIssue bool `json:"movie_part_issue,omitempty" doc:"Check movie part labels, gaps or duplicates before playing the set."`
 	// Eligible local cuts keyed by edition. File identities stay internal.
 	EditionKeys map[string]string `json:"-"`
 
@@ -66,7 +68,7 @@ type Source struct {
 
 type ContinueItem struct {
 	Item  Item          `json:"item"`
-	Track PlaybackTrack `json:"track" doc:"Resume from progress, or start the next episode when progress is absent."`
+	Track PlaybackTrack `json:"track" doc:"Resume from progress, or start the next episode or movie part when progress is absent."`
 }
 
 type Inventory struct {

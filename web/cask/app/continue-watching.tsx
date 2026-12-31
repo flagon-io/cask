@@ -86,7 +86,7 @@ export function ContinueWatching({
               aria-label={
                 p
                   ? `Resume ${title} at ${playbackTime(p.seconds)}`
-                  : `Play next episode of ${title}`
+                  : `Play next ${track.movie_part ? "part" : "episode"} of ${title}`
               }
               onClick={() => onPlay(entry)}
             >

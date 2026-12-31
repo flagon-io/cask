@@ -16,7 +16,7 @@ type Interval = Report["settings"]["interval"];
 const endpoint = "/api/v1/catalog/video-index";
 const views = {changes:"Changes", missing:"Missing", issues:"Needs review", all:"All files"};
 const changes = {baseline:"First scan", added:"Added", missing:"Missing", changed:"Changed", returned:"Returned"};
-const issues = {empty:"Empty file", unlabelled:"Missing show folder or episode number", ambiguous:"Ambiguous episode numbers", overlap:"Overlapping episode files"};
+const issues = {empty:"Empty file", unlabelled:"Missing show folder or episode number", ambiguous:"Ambiguous episode numbers", overlap:"Overlapping episode files", parts:"Check movie part numbers and duplicate files"};
 
 export function VideoIndex() {
   const [open, setOpen] = useState(false);
