@@ -141,6 +141,24 @@ try{
   await panel.getByLabel("Author folder").fill("Author");
   await button(panel,"Add watch").click();
   await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await panel.getByText("Find editions by author").click();
+  const loadJSON=(label,value)=>panel.getByLabel(label).setInputFiles({name:"metadata.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))});
+  await loadJSON("OPDS catalog file",{publications:[
+    {metadata:{title:"Invalid date",author:"Author",identifier:"urn:isbn:9780131103627",published:"2025-02-31"}},
+    {metadata:{title:"Other",author:"Someone",identifier:"urn:isbn:9780140328721",published:"2025-01-01"}},
+    {metadata:{title:"Published",author:[{name:"Author"}],identifier:"urn:isbn:9780140328721",published:"2025-02-01",language:"en"}},
+  ]});
+  await panel.getByText("1 new edition for followed authors").waitFor();
+  await panel.getByText("Published",{exact:true}).waitFor();
+  await button(panel,"Watch edition").click();
+  const publication=panel.locator(".publication-row").filter({hasText:"Published"});
+  await publication.getByText("0 present / 1 missing / 0 to review").waitFor();
+  await loadJSON("OPDS catalog file",{publications:[
+    {metadata:{title:"Published",author:"Author",identifier:"urn:isbn:9780131103627",published:"2025-03-01"}},
+  ]});
+  await panel.getByText("Another ISBN is watched for this title. Both editions will be kept.").waitFor();
+  await button(publication,"Unfollow").click();
+  await publication.waitFor({state:"detached"});
   await panel.getByLabel("Specific edition").check();
   await panel.getByLabel("Author folder").fill("Author");
   await panel.getByLabel("Book title").fill("Sunset");
@@ -217,8 +235,9 @@ try{
   const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
   const group="00000000-0000-4000-8000-000000000029";
   const artist="00000000-0000-4000-8000-000000000030";
+  const releaseId="00000000-0000-4000-8000-000000000033";
   const coArtist="00000000-0000-4000-8000-000000000032";
-  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+(n===2 ? artist+"; "+coArtist : coArtist+";"+artist));
+  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_albumid="+releaseId,"-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+(n===2 ? artist+"; "+coArtist : coArtist+";"+artist));
   for(const n of [1,3])track(n,"flac");
   await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
   silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
@@ -258,6 +277,12 @@ try{
   await tagged.getByText("Album artist "+artist).waitFor();
   await panel.getByRole("searchbox").fill(coArtist);
   await tagged.getByText("Album artist "+coArtist).waitFor();
+  await tagged.getByText("Check MusicBrainz tags").click();
+  const release={id:releaseId,"artist-credit":[artist,coArtist].map(id=>({artist:{id}})),"release-group":{id:group},title:"Open Sky","track-count":3};
+  await loadJSON("Release JSON file",{...release,title:"Mismatch"});
+  await tagged.getByText("Check missing or conflicting album title.").waitFor();
+  await loadJSON("Release JSON file",{releases:[release]});
+  await tagged.getByText(/Release ID, group, album artists, title and track count match/).waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("PASS: per-shelf watches, comic volume, independent audiobook, missing track, lossy copy, lossless completion");
   await button(panel,"Audiobooks").click();

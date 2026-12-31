@@ -236,6 +236,9 @@ func (z *zipIndex) ReadAt(p []byte, off int64) (int, error) {
 func (u *unpacker) zip(f *os.File, password string) error {
 	index := &zipIndex{f, 2 << 20}
 	zr, err := zip.NewReader(index, u.source.Size)
+	if errors.Is(err, zip.ErrFormat) {
+		zr, err = recoverZIPFooter(f, u.source.Size)
+	}
 	if err != nil || len(zr.File) > archiveEntries {
 		return ErrArchive
 	}

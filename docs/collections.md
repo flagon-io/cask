@@ -26,13 +26,21 @@ Open **Artists and releases**. Enter an artist from the album tags or the name o
 
 **Require lossless audio** flags complete albums containing MP3, AAC, MP2, Vorbis or Opus. Cask accepts FLAC, ALAC and supported PCM codecs. Unknown codecs and unfinished probes need review. A codec label cannot establish the quality of the original recording. The watch reports gaps or a missing lossless copy and leaves every file in place.
 
+For an album with a release ID, open **Check MusicBrainz tags** and choose a local [MusicBrainz release JSON](https://musicbrainz.org/doc/MusicBrainz_API/Search/ReleaseJsonOutput) file. Cask looks for a single matching release and compares the album title, artist IDs, release group and track count. Missing fields require review. This check cannot verify the actual recording.
+
 ## Books and audiobooks
 
-EPUB and plain FB2 books can supply a title, authors, language, publisher and a labelled ISBN. Cask reads the EPUB package or the FB2 description locally and leaves the file in place. The FB2 description must end within the first 512 KiB. Unsupported encodings and incomplete headers show a metadata warning. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author folder watches still follow the folder name.
+EPUB and plain FB2 books can supply a title, authors, language, publisher and a labelled ISBN. Cask reads the EPUB package or the FB2 description locally and leaves the file in place. The FB2 description must end within the first 512 KiB. Unsupported encodings and incomplete headers show a metadata warning. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author watches accept the folder name or an exact embedded creator credit, ignoring case. A matching folder and credit count once.
 
-For an audiobook split into files, use one numbered file per part. For a single file with chapter markers, Cask checks for positive, ordered, non-overlapping time ranges within the recording duration. Expand the chapter count to see the first 12 titles. The optional `[chapters-12]` label checks the count against the expected 12. Without that label, valid timings alone cannot reveal an omitted chapter. Language, publisher and narrator appear when tagged. An ebook and its spoken edition have independent availability.
+For an audiobook split into files, use one numbered file per part. Cask lists the first 32 files in disc and chapter order when numbering is unambiguous. For a single file with chapter markers, Cask checks for positive, ordered, non-overlapping time ranges within the recording duration. Expand the chapter count to see the first 12 titles. The optional `[chapters-12]` label checks the count against the expected 12. Without that label, valid timings alone cannot reveal an omitted chapter. Language, publisher and narrator appear when tagged. An ebook and its spoken edition have independent availability.
 
 Under **Audiobooks**, open **Authors and audio editions** to watch an author folder or a specific ISBN and publication date. An incomplete edition shows missing chapter file positions. Adding the ebook with that ISBN does not fill the audiobook watch.
+
+### Discover editions by author
+
+Follow an author on the appropriate shelf, then use **Find editions by author** to choose a local [OPDS 2](https://specs.opds.io/opds-2.0.html) JSON catalog with up to 2,000 publications. Cask shows up to 100 proposals at a time. Each needs a title, a matching author, a publication date with day precision and a unique ISBN. Check language, publisher, narrator and format before selecting **Watch edition**. A new ISBN for a watched title can be acquired separately while keeping the original. Repeat on the audio shelf if needed.
+
+Both JSON checks run in the browser with a 2 MiB file limit. Cask never visits links in the document. Only selected watch details are saved. Load a fresh export to check for additional releases.
 
 ## Comics
 

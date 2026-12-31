@@ -292,6 +292,14 @@ func (s *Service) reviewPackages(ctx context.Context, kind, selection string, de
 				ids[item.ProviderID] = true
 			}
 		}
+		// Another edition can fill a release group between search and delivery.
+		// Recheck the whole group before offering or publishing a second copy.
+		if delivery != nil && state.Watches[delivery.Watch].ReleaseGroup {
+			row := publicationReport(kind, state, live, now).Items[delivery.Watch]
+			if row.Missing != 1 && row.Lossy != 1 {
+				return nil, errStaleOffer
+			}
+		}
 		return ids, nil
 	}
 	ids, err := check()

@@ -1797,7 +1797,7 @@
             "type": "string"
           },
           "reading_order": {
-            "description": "First 32 comic files in numeric reading order, including collected and fractional issues.",
+            "description": "First 32 comic or audiobook files in numeric order.",
             "items": {
               "type": "string"
             },

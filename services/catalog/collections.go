@@ -62,7 +62,7 @@ type collectionGroup struct {
 	numbers     map[[2]int]bool
 	issues      []issueSpan
 	firstIssue  int
-	readings    []comicFile
+	readings    []orderedFile
 	fractional  map[string]bool
 	ambiguous   bool
 	tagTotals   map[int]int
@@ -193,6 +193,9 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, explicitDisc,
 		g.State = "conflict"
 		return
 	}
+	if kind == "audiobooks" {
+		g.readings = append(g.readings, orderedFile{int64(disc)*100000 + int64(n), stem + "." + format})
+	}
 	g.numbers[key] = true
 }
 func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
@@ -200,6 +203,9 @@ func (g *collectionGroup) finish(kind string) contract.CollectionEntry {
 	if kind == "comics" {
 		g.finishIssues()
 		return g.CollectionEntry
+	}
+	if kind == "audiobooks" && g.Files > 1 && !g.ambiguous && g.State == "" {
+		g.setReadingOrder()
 	}
 	if g.Metadata != nil && g.Files > 1 {
 		g.Metadata.ChapterTitles = nil
