@@ -113,7 +113,8 @@ type MoviePartState struct {
 	CanRestore bool   `json:"can_restore"`
 }
 type MoviePartChoice struct {
-	Number int `json:"number" minimum:"1" maximum:"12"`
+	AdditionalNumbers []int `json:"additional_numbers,omitempty" maxItems:"11" doc:"Additional missing disc numbers to restore with number. Each selected disc must be unique. Restores run in disc order."`
+	Number            int   `json:"number" minimum:"1" maximum:"12"`
 }
 type MoviePartWrite struct {
 	Revision int `json:"revision"`

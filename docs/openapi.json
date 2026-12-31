@@ -1591,6 +1591,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "restore_movie_sets": {
+            "description": "Allow scheduled torrent restoration when more than one disc is missing in the original movie folder. Requires restore_torrents.",
+            "type": "boolean"
+          },
           "restore_torrents": {
             "description": "On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests.",
             "type": "boolean"
@@ -8430,6 +8434,18 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "additional_numbers": {
+            "description": "Additional missing disc numbers to restore with number. Each selected disc must be unique. Restores run in disc order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 11,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "number": {
             "format": "int64",
@@ -26108,7 +26124,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Restore one missing disc from the original torrent",
+        "summary": "Restore selected missing discs from the original torrent",
         "tags": [
           "Fulfillment"
         ]

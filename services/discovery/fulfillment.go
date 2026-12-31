@@ -40,6 +40,7 @@ type fulfillmentJob struct {
 	ScheduledDisc     bool                        `json:"scheduled_disc,omitempty"`
 	SetHealth         string                      `json:"movie_set_health,omitempty"`
 	MovieSet          *processing.MovieSet        `json:"movie_set,omitempty"`
+	RepairQueue       []int                       `json:"repair_queue,omitempty"`
 	RepairPart        int                         `json:"repair_part,omitempty"`
 	MovieSources      []processing.Receipt        `json:"movie_sources,omitempty"`
 	ManualSource      *processing.Receipt         `json:"manual_source,omitempty"`
@@ -392,6 +393,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 		j.SetHealth = ""
 		j.ScheduledDisc = false
 		j.RepairPart = 0
+		j.RepairQueue = nil
 		j.VideoKey = ""
 	}
 	if status != "needs_review" {
@@ -794,7 +796,7 @@ func validFulfillmentState(st state) bool {
 		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
 			return false
 		}
-		if j.MovieSet != nil && !j.MovieSet.Valid(j.MovieSources) || j.RepairPart != 0 && (j.MovieSet == nil || j.RepairPart < 1 || j.RepairPart > len(j.MovieSources)) {
+		if j.MovieSet != nil && !j.MovieSet.Valid(j.MovieSources) || !j.validRepairQueue() {
 			return false
 		}
 		if len(j.MovieSources) > 0 && !j.validMovieSources(requests[id]) {

@@ -71,11 +71,11 @@ For torrents already in the queue, see [Import an existing split movie](deluge.m
 
 ## Restore a missing movie disc
 
-In **Requests** or **Wanted**, open **Check movie parts** on the original import. An administrator can review each library file and its download, choose one missing disc and select **Restore selected disc**. Check again to restore another missing disc. The repair keeps the original name and playback position. It leaves other discs and the seeding torrent in place.
+In **Requests** or **Wanted**, open **Check movie parts** on the original import. As an administrator, compare the library and download status for each disc. Check the discs you want or use **Select all missing discs**, then confirm the selection. Cask restores them in disc order, keeping their original names and playback positions. It leaves other discs and the seeding torrent in place. If a check fails, completed repairs stay in place. Open **Check movie parts** again to review the remaining gaps.
 
 Cask needs the original movie folder, storage mode and complete torrent. It checks the remaining files and asks Catalog to check for competing copies or management claims before writing. Changed files, an unavailable client or a moved folder need manual review. Only new imports with recorded file identities offer this action. It cannot recover older sets by scanning filenames.
 
-To restore a single missing disc automatically, [schedule a file check](recovery.md) in **Wanted** and enable **Restore missing videos from original torrents**. This also covers approved movie requests. If more than one disc is missing, review the set manually.
+To restore a single missing disc automatically, [schedule a file check](recovery.md) in **Wanted** and enable **Restore missing videos from original torrents**. This also covers approved movie requests. To let a check repair several discs at once, also enable **Restore multiple missing discs in a split movie**. This can rebuild the entire set inside the original folder.
 
 ## Enable Transmission downloads
 

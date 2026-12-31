@@ -1710,7 +1710,7 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
-async function repairSecondDisc(app,member,container){
+async function repairMovieDiscs(app,member,container){
   const base="http://127.0.0.1:8080/api";
   const auth=async page=>{
     const {token}=await (await page.request.get(base+"/auth/token")).json();
@@ -1732,7 +1732,14 @@ async function repairSecondDisc(app,member,container){
     const {dev,ino,mtimeNs,size}=await stat(disc(n),{bigint:true});
     return {dev,ino,mtimeNs,size};
   };
+  const complete=async()=>{
+    const files=await readdir(libraryDir);
+    return [1,2].every(n=>files.includes(libraryName+" - Disc "+n+" of 2.webm"));
+  };
   const originals=await Promise.all([1,2].map(identity));
+  // Review both discs on Requests and a single gap on Wanted. Reverse
+  // the cases for the scheduled recovery below.
+  if(movieSet)await unlink(disc(1));
   await unlink(disc(2));
   await owner.bringToFront();
   await owner.reload();
@@ -1748,29 +1755,43 @@ async function repairSecondDisc(app,member,container){
   assert.equal(review.status(),200);
   const checked=await review.json();
   assert.deepEqual(checked.parts,[
-    {number:1,library:"verified",download:"verified",can_restore:false},
+    {number:1,library:movieSet?"missing":"verified",download:"verified",can_restore:movieSet},
     {number:2,library:"missing",download:"verified",can_restore:true},
   ],checked.message);
   const url=review.url(),revision={"If-Match":review.request().headers()["if-match"]};
   const headers={...revision,...await auth(member)},admin={...revision,...await auth(owner)};
-  const data={number:2};
+  const data=movieSet?{number:2,additional_numbers:[1]}:{number:2};
   assert.equal((await member.request.get(url,{headers})).status(),403);
   assert.equal((await member.request.put(url,{headers,data})).status(),403);
-  assert.equal((await owner.request.put(url,{headers:admin,data:{number:1}})).status(),409);
+  for(const invalid of [2,3,...(movieSet?[]:[1])]){
+    const attempt={number:2,additional_numbers:[invalid]};
+    assert.equal((await owner.request.put(url,{headers:admin,data:attempt})).status(),409);
+  }
   const dialog=owner.getByRole("dialog",{name:"Check movie parts"});
-  const submit=button(dialog,"Restore selected disc");
-  assert.ok(await submit.isDisabled());
-  assert.ok(await dialog.getByRole("radio",{name:/Disc 1/}).isDisabled());
-  await dialog.getByRole("radio",{name:/Disc 2/}).check();
+  assert.ok(await button(dialog,"Restore selected disc").isDisabled());
+  const first=dialog.getByRole("checkbox",{name:/Disc 1/});
+  if(movieSet){
+    const all=dialog.getByLabel("Select all missing discs");
+    await all.check();
+    assert.ok(await first.isChecked());
+    await first.uncheck();
+    assert.ok(!await all.isChecked());
+    await first.check();
+  }else{
+    assert.ok(await first.isDisabled());
+    await dialog.getByRole("checkbox",{name:/Disc 2/}).check();
+  }
+  const submit=button(dialog,movieSet?"Restore selected discs (2)":"Restore selected disc");
   const [queued]=await Promise.all([
     owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"),
     submit.click(),
   ]);
   assert.equal(queued.status(),200);
+  assert.equal((await queued.json()).count,movieSet?2:1);
   assert.equal((await owner.request.put(url,{headers:admin,data})).status(),412);
   await dialog.waitFor({state:"hidden"});
   for(let i=0;i<120;i++){
-    if((await readdir(libraryDir)).length===2)break;
+    if(await complete())break;
     await sleep(250);
   }
   assert.deepEqual(await Promise.all([1,2].map(identity)),originals);
@@ -1782,7 +1803,7 @@ async function repairSecondDisc(app,member,container){
   assert.equal(after[0].next_part_id,after[1].id);
   assert.equal(after[1].progress.seconds,5);
   assert.equal((await tracks(owner))[1].progress,undefined);
-  console.log("PASS: admin restored one missing disc from Deluge without touching its sibling or losing private resume progress across restart");
+  console.log("PASS: admin restored selected Deluge discs with original identities and private resume progress across restart");
 
   // A missed daily check runs on startup. Change only the next deadline
   // in the disposable volume, preserving 64-bit file identities.
@@ -1794,28 +1815,33 @@ async function repairSecondDisc(app,member,container){
   const restore=schedule.getByLabel("Restore missing videos from original torrents");
   assert.equal(await restore.isChecked(),false);
   await restore.check();
+  const multiple=schedule.getByLabel("Restore multiple missing discs in a split movie");
+  assert.equal(await multiple.isChecked(),false);
+  if(!movieSet)await multiple.check();
   await button(schedule,"Save schedule").click();
   await owner.getByText(/Next file check/).waitFor();
   const stopped=once(app,"exit",{signal:AbortSignal.timeout(15000)});
   app.kill("SIGTERM");
   assert.deepEqual(await stopped,[0,null]);
   await unlink(disc(1));
+  if(!movieSet)await unlink(disc(2));
   const state="/config/discovery/state.json";
   const raw=await readFile(state,"utf8");
   const {file_checks:checks}=JSON.parse(raw);
   assert.equal(checks.schedule.restore_torrents,true);
+  assert.equal(!!checks.schedule.restore_movie_sets,!movieSet);
   const deadline='"next":"'+checks.next+'"';
   assert.equal(raw.split(deadline).length,2);
   await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
   app=await startCask();
   for(let i=0;i<120;i++){
-    if(await stat(disc(1)).catch(()=>null))break;
+    if(await complete())break;
     await sleep(500);
   }
-  if(!await stat(disc(1)).catch(()=>null)){
+  if(!await complete()){
     const saved=JSON.parse(await readFile(state,"utf8"));
     const jobs=Object.values(saved.fulfillment_jobs).filter(j=>j.movie_set);
-    assert.fail("Scheduled repair did not publish disc one: "+JSON.stringify({
+    assert.fail("Scheduled repair did not complete: "+JSON.stringify({
       report:saved.file_checks.report,
       jobs:jobs.map(j=>[j.display.status,j.display.message,j.poll_errors]),
     }));
@@ -1824,10 +1850,10 @@ async function repairSecondDisc(app,member,container){
   assert.equal((await tracks(member))[1].progress.seconds,5);
   await owner.reload();
   await button(owner,"File check schedule").click();
-  await schedule.getByText(/1 queued for restoration from torrents/).first().waitFor();
+  await schedule.getByText(movieSet?/1 queued for restoration from torrents/:/2 queued for restoration from torrents/).first().waitFor();
   if(movieSet)await schedule.getByText(/Checks included 1 requested movie/).first().waitFor();
   await button(schedule,"Cancel").click();
-  console.log("PASS: scheduled check restored one disc after restart and history reported a single repair");
+  console.log("PASS: scheduled Deluge repair completed after restart and history counted the restored discs");
   return app;
 }
 
@@ -2234,7 +2260,7 @@ async function checkExistingDeluge(app,member){
     assert.equal(await owner.locator("article.monitor-row").count(),3);
   }else await monitor("S02E03").getByText("Paused",{exact:true}).waitFor();
   if(existingParts){
-    if(direct)app=await repairSecondDisc(app,member,monitor("Fixture Automatic Movie"));
+    if(direct)app=await repairMovieDiscs(app,member,monitor("Fixture Automatic Movie"));
     await checkExistingParts();
   }
   const files=existingParts?[]:[[assignFiles?libraryDir+"/"+libraryName+" {edition-Extended}.webm":libraryFile,preMovieDir+"/"+movie.title+".webm",originalVideo]];
@@ -3258,7 +3284,7 @@ async function test(){
         assert.ok(original.ino===installed.ino && original.dev===installed.dev);
       }
       app=await restart(app,row(owner),member);
-      await repairSecondDisc(app,member,row(owner));
+      await repairMovieDiscs(app,member,row(owner));
       await member.reload();
       await row(member).getByText("Imported",{exact:true}).waitFor();
       const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();

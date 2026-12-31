@@ -26,15 +26,15 @@ type discCheck struct {
 	job                                     fulfillmentJob
 	requestID                               string
 	health                                  string
-	number                                  int
+	numbers                                 []int
 	verified, missing, changed, unavailable int
 }
 
 // Count individual discs. A replaced folder or unexpected file must not
 // turn a deliberate removal into a scheduled restore.
-func (c *discCheck) inspect(roots importRoots, restore bool) {
+func (c *discCheck) inspect(roots importRoots, restore, multiple bool) {
 	set := c.job.MovieSet
-	missing := 0
+	var missing []int
 	for i, f := range set.Files {
 		switch f.Health(roots.library) {
 		case "verified":
@@ -43,7 +43,7 @@ func (c *discCheck) inspect(roots importRoots, restore bool) {
 			c.changed++
 		case "missing":
 			c.missing++
-			missing = i + 1
+			missing = append(missing, i+1)
 		default:
 			c.unavailable++
 		}
@@ -64,7 +64,7 @@ func (c *discCheck) inspect(roots importRoots, restore bool) {
 			return
 		}
 		c.health = "missing"
-		if !restore || c.missing != 1 || roots.shared != set.Shared || roots.remote == "" || !c.job.eligibleMovieSet() {
+		if !restore || c.missing > 1 && !multiple || roots.shared != set.Shared || roots.remote == "" || !c.job.eligibleMovieSet() {
 			return
 		}
 		for _, src := range c.job.MovieSources {
@@ -72,7 +72,7 @@ func (c *discCheck) inspect(roots importRoots, restore bool) {
 				return
 			}
 		}
-		c.number = missing
+		c.numbers = missing
 	}
 }
 
@@ -93,9 +93,9 @@ func (c *discCheck) apply(next *state, id string, approved map[string]bool, repo
 	report.Missing += c.missing
 	report.Changed += c.changed
 	report.Unavailable += c.unavailable
-	if c.number != 0 && approved != nil && (c.requestID == "" || approved[c.requestID]) && !getRoute(*next, "movie").Enabled {
-		j.queueDisc(c.number, true)
-		report.RestoresQueued++
+	if len(c.numbers) > 0 && approved != nil && (c.requestID == "" || approved[c.requestID]) && !getRoute(*next, "movie").Enabled {
+		j.queueDiscs(c.numbers, true)
+		report.RestoresQueued += len(c.numbers)
 	} else if j.SetHealth != c.health {
 		j.SetHealth = c.health
 		j.Display.Revision++

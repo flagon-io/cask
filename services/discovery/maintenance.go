@@ -203,7 +203,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		if ctx.Err() != nil {
 			break
 		}
-		check.inspect(s.roots, restore)
+		check.inspect(s.roots, restore, settings.Schedule.RestoreMovieSets)
 	}
 	results := make(map[string]string, len(pending))
 	for id, j := range pending {
@@ -388,7 +388,7 @@ func validSchedule(p contract.CheckSchedule) bool {
 	if p.LibraryReplacements < 0 || p.LibraryReplacements > 20 || p.Frequency == "manual" && p.LibraryReplacements != 0 {
 		return false
 	}
-	if p.DelugeReplacements < 0 || p.DelugeReplacements > 20 || p.DelugeReplacements != 0 && !p.RestoreTorrents {
+	if p.DelugeReplacements < 0 || p.DelugeReplacements > 20 || (p.DelugeReplacements != 0 || p.RestoreMovieSets) && !p.RestoreTorrents {
 		return false
 	}
 	if p.Hour < 0 || p.Hour > 23 || p.Weekday < 0 || p.Weekday > 6 {

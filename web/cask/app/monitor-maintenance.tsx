@@ -179,6 +179,7 @@ function ScheduleForm({
   );
   const [libraryLimit, setLibraryLimit] = useState(original.schedule.library_replacements ?? 0);
   const [replacements, setReplacements] = useState(original.schedule.deluge_replacements ?? 0);
+  const [restoreSets, setRestoreSets] = useState(!!original.schedule.restore_movie_sets);
   const [restore, setRestore] = useState(!!original.schedule.restore_torrents);
   const [streams, setStreams] = useState(!!original.schedule.streams);
   const [day, setDay] = useState(original.schedule.weekday);
@@ -198,6 +199,7 @@ function ScheduleForm({
             library_replacements: freq !== "manual" ? libraryLimit : 0,
             deluge_replacements: freq !== "manual" && restore ? replacements : 0,
             restore_torrents: freq !== "manual" && restore,
+            restore_movie_sets: freq !== "manual" && restore && restoreSets,
             streams: freq !== "manual" && streams,
             hour: freq === "manual" ? 0 : hour,
             weekday: freq === "weekly" ? day : 0,
@@ -283,8 +285,13 @@ function ScheduleForm({
             Restore missing videos from original torrents
           </label>
           <p>Include approved movie requests. Scheduled checks can recreate deleted copies or hardlinks from a verified download, including episodes in a pack or a missing disc in a split movie. Leave this off if you remove files on purpose.</p>
-          <p>Restoring an existing torrent uses no new downloads. Missing folders, changed videos, multiple missing discs and conversions need review.</p>
+          <p>Restoring an existing torrent uses no new downloads. Missing folders, changed videos and conversions need review.</p>
           {restore && <>
+            <label className="monitor-check version-confirm">
+              <input type="checkbox" checked={restoreSets} onChange={e => setRestoreSets(e.target.checked)} />
+              Restore multiple missing discs in a split movie
+            </label>
+            <p>This can restore every disc if the original movie folder still exists. Leave off to review movies missing more than one disc.</p>
             <label className="monitor-check version-confirm">
               <input type="checkbox" checked={replacements > 0} onChange={(e) => setReplacements(e.target.checked ? 1 : 0)} />
               Allow new Deluge downloads when both files are missing

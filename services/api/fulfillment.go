@@ -302,7 +302,7 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		target.RawQuery = "revision=" + strconv.Itoa(revision)
 		return discoveryCall[contract.MoviePartReview](ctx, cfg, verifier, client, target, "GET", i.Authorization, nil, true)
 	})
-	huma.Register(hapi, op("restore-movie-part", "PUT", "/api/v1/fulfillments/{id}/movie-parts", "Restore one missing disc from the original torrent"), func(ctx context.Context, i *RestoreMoviePartInput) (*connectionOutput[contract.MonitorResult], error) {
+	huma.Register(hapi, op("restore-movie-part", "PUT", "/api/v1/fulfillments/{id}/movie-parts", "Restore selected missing discs from the original torrent"), func(ctx context.Context, i *RestoreMoviePartInput) (*connectionOutput[contract.MonitorResult], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err
 		}

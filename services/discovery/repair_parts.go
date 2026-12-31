@@ -41,8 +41,15 @@ func (s *Service) checkPartRepair(ctx context.Context, r contract.Request, j ful
 	if !ok {
 		return "Check the original library folder for changed or unexpected files.", false
 	}
-	if j.ScheduledDisc && (j.Display.Status == "waiting" || j.Display.Status == "importing") && len(survivors)+1 != len(j.MovieSources) {
-		return "The set changed after the scheduled check. Review each disc before restoring.", false
+	if j.Display.Status == "waiting" || j.Display.Status == "importing" {
+		if j.RepairPart == 0 || !j.validRepairQueue() || j.ScheduledDisc && len(survivors)+1+len(j.RepairQueue) != len(j.MovieSources) {
+			return "The set changed after the check. Review each disc before restoring.", false
+		}
+		for _, number := range append([]int{j.RepairPart}, j.RepairQueue...) {
+			if slices.Contains(survivors, j.MovieSet.Files[number-1]) {
+				return "A selected disc is already present. Check the movie parts again.", false
+			}
+		}
 	}
 	if len(survivors) == len(j.MovieSources) {
 		return "All discs are present in the library.", false
@@ -103,8 +110,12 @@ func (s *Service) queueMoviePart(ctx context.Context, id string, in contract.Mov
 	if err != nil {
 		return none, err
 	}
-	if in.Number < 1 || in.Number > len(review.Parts) || !review.Parts[in.Number-1].CanRestore {
-		return none, failure(409, "Check the movie parts again. Only a missing disc with a verified original can be restored.")
+	numbers := append([]int{in.Number}, in.AdditionalNumbers...)
+	slices.Sort(numbers)
+	for i, n := range numbers {
+		if n < 1 || n > len(review.Parts) || i > 0 && n == numbers[i-1] || !review.Parts[n-1].CanRestore {
+			return none, failure(409, "Check the movie parts again. Select each missing disc only once and verify its original.")
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,22 +126,39 @@ func (s *Service) queueMoviePart(ctx context.Context, id string, in contract.Mov
 	if ctx.Err() != nil {
 		return none, failure(503, "Movie check timed out.")
 	}
-	j.queueDisc(in.Number, false)
+	j.queueDiscs(numbers, false)
 	next := s.state
 	putJob(&next, r.ID, j)
 	if err := s.commit(next); err != nil {
 		return none, err
 	}
-	return contract.MonitorResult{Count: 1}, nil
+	return contract.MonitorResult{Count: len(numbers)}, nil
 }
 
-func (j *fulfillmentJob) queueDisc(number int, scheduled bool) {
+func (j fulfillmentJob) validRepairQueue() bool {
+	if j.RepairPart == 0 {
+		return len(j.RepairQueue) == 0
+	}
+	if j.MovieSet == nil || j.RepairPart < 1 || j.RepairPart > len(j.MovieSet.Files) {
+		return false
+	}
+	last := j.RepairPart
+	for _, n := range j.RepairQueue {
+		if n <= last || n > len(j.MovieSet.Files) {
+			return false
+		}
+		last = n
+	}
+	return true
+}
+
+func (j *fulfillmentJob) queueDiscs(numbers []int, scheduled bool) {
 	j.ScheduledDisc = scheduled
-	j.RepairPart = number
+	j.RepairPart, j.RepairQueue = numbers[0], slices.Clone(numbers[1:])
 	j.PollErrors = 0
 	j.SetHealth = ""
 	j.NextAttempt = time.Time{}
-	updateJob(j, "waiting", fmt.Sprintf("Checking the original torrent to restore disc %d", number))
+	updateJob(j, "waiting", fmt.Sprintf("Checking the original torrent to restore disc %d", j.RepairPart))
 }
 
 func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
@@ -162,9 +190,16 @@ func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j ful
 	}
 	s.catalog.invalidateInventory(ctx)
 	number := j.RepairPart
-	j.MovieSet, j.RepairPart, j.ScheduledDisc = &restored, 0, false
+	j.MovieSet = &restored
+	if len(j.RepairQueue) != 0 {
+		// Commit the new receipt and remaining selection together. Each disc
+		// gets a fresh client, folder and ownership check on the next pass.
+		j.RepairPart, j.RepairQueue = j.RepairQueue[0], j.RepairQueue[1:]
+		return s.saveImport(r.ID, &j, "waiting", fmt.Sprintf("Restored disc %d. Checking disc %d next.", number, j.RepairPart))
+	}
+	j.RepairPart, j.ScheduledDisc = 0, false
 	check := discCheck{job: j}
-	check.inspect(s.roots, false)
+	check.inspect(s.roots, false, false)
 	j.SetHealth = check.health
 	return s.saveImport(r.ID, &j, "imported", fmt.Sprintf("Restored disc %d of %d from the original torrent.", number, len(restored.Files)))
 }
