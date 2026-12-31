@@ -5873,6 +5873,16 @@
             "description": "Matching rows after the requested grouping and filters",
             "format": "int64",
             "type": "integer"
+          },
+          "viewing_history": {
+            "description": "Latest saved track per local title, including completed playback. Up to 50 titles for this viewer.",
+            "items": {
+              "$ref": "#/components/schemas/ContinueItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -21065,6 +21075,16 @@
             }
           },
           {
+            "description": "Include your latest saved track per title, including completions. Requires playback access.",
+            "explode": false,
+            "in": "query",
+            "name": "viewing_history",
+            "schema": {
+              "description": "Include your latest saved track per title, including completions. Requires playback access.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted.",
             "explode": false,
             "in": "query",
@@ -21843,6 +21863,16 @@
             "name": "group_titles",
             "schema": {
               "description": "Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Include your latest saved track per title, including completions. Requires playback access.",
+            "explode": false,
+            "in": "query",
+            "name": "viewing_history",
+            "schema": {
+              "description": "Include your latest saved track per title, including completions. Requires playback access.",
               "type": "boolean"
             }
           },

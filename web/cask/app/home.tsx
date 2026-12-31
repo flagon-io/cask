@@ -15,7 +15,7 @@ import {
   TableHead,
 } from "@/components/ui/table";
 import { ExploreSkeleton, Rows, SignInSkeleton } from "./skeletons";
-import { ContinueWatching } from "./continue-watching";
+import { ContinueWatching, ViewingHistory } from "./continue-watching";
 import { PlaybackAccess } from "./playback";
 import { MediaSignIn } from "./media-sign-in";
 import { PlexButton } from "./plex-button";
@@ -306,6 +306,7 @@ function Library({
             params: {
               query: {
                 continue_watching: true,
+                viewing_history: true,
                 group_titles: true,
                 player: player || undefined,
                 query: query || undefined,
@@ -626,6 +627,9 @@ function Library({
                       }}
                     />
                   )}
+                {!stale && playback && !!inventory.viewing_history?.length && (
+                  <ViewingHistory key={subject} entries={inventory.viewing_history} />
+                )}
                 <section aria-label="Library titles" aria-busy={loading}>
                   <div className="library-tools">
                     {admin && !forbidden && sources.some(s=>s.kind==="local") && <><SubtitleQueue key={subject} subject={subject}/><LibraryUpgrades /></>}

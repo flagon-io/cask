@@ -92,12 +92,14 @@ func TestCatalogAuthorizationAndForwarding(t *testing.T) {
 			{"", "?continue_watching=true", ""},
 			{"allowed", "", ""},
 			{"allowed", "?continue_watching=true", "allowed"},
+			{"", "?viewing_history=true", ""},
+			{"allowed", "?viewing_history=true", "allowed"},
 		} {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if got := r.Header.Get("X-Cask-Subject"); got != tc.want {
 					t.Errorf("subject %q, want %q", got, tc.want)
 				}
-				_, _ = w.Write([]byte(`{"items":[],"sources":[],"continue_watching":[{"item":{"title":"private"},"track":{"id":"test"}}]}`))
+				_, _ = w.Write([]byte(`{"items":[],"sources":[],"viewing_history":[{"item":{"title":"private history"},"track":{"id":"saved"}}],"continue_watching":[{"item":{"title":"private"},"track":{"id":"test"}}]}`))
 			}))
 			defer upstream.Close()
 			c := cfg
@@ -112,7 +114,7 @@ func TestCatalogAuthorizationAndForwarding(t *testing.T) {
 			req.Header.Set("X-Cask-Subject", "spoofed")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			if w.Code != 200 || strings.Contains(w.Body.String(), "private") != (tc.want != "") || w.Header().Get("Cache-Control") != "no-store" {
+			if w.Code != 200 || strings.Contains(w.Body.String(), "private") != (tc.want != "") || strings.Contains(w.Body.String(), "private history") != (tc.want != "" && tc.query == "?viewing_history=true") || strings.Contains(w.Body.String(), "continue_watching") != (tc.want != "" && tc.query == "?continue_watching=true") || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("unexpected personalized response %d %s", w.Code, w.Body.String())
 			}
 		}

@@ -177,7 +177,7 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 	page := contract.Inventory{LocalLibrary: s.library != "", Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
 	page.Genres = index.genres
 	if subject != "" && filter.MatchState == "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
-		page.ContinueWatching, err = s.continueWatching(ctx, data, subject)
+		page.ContinueWatching, page.ViewingHistory, err = s.continueWatching(ctx, data, subject)
 		page.HistoryUnavailable = err != nil
 	}
 	return page, nil

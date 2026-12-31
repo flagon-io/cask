@@ -40,9 +40,12 @@ func TestContinueWatching(t *testing.T) {
 	}
 	shelf := func(viewer string) []contract.ContinueItem {
 		t.Helper()
-		entries, err := s.continueWatching(t.Context(), data, viewer)
+		entries, history, err := s.continueWatching(t.Context(), data, viewer)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if viewer != "alice" && len(history) != 0 {
+			t.Fatal("personal history leaked across viewers")
 		}
 		return entries
 	}
@@ -67,6 +70,10 @@ func TestContinueWatching(t *testing.T) {
 	}
 	if len(shelf("bob")) != 0 || len(shelf("")) != 0 || data.files["movie"].track.Progress != nil {
 		t.Fatal("progress escaped the viewer scope")
+	}
+	_, history, err := s.continueWatching(t.Context(), data, "alice")
+	if err != nil || len(history) != 5 || history[0].Track.ID != "second" || !history[0].Track.Progress.Completed || history[4].Track.ID != "watched" {
+		t.Fatalf("expected completed titles and latest episodes without removed files, got %+v, %v", history, err)
 	}
 	add("combined", "double", "duplicate", "after")
 	data.files["double"].track.EpisodeEnd = 2

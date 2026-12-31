@@ -83,6 +83,7 @@ type InventoryInput struct {
 	Genre            string `query:"genre" maxLength:"100" doc:"Case-insensitive genre from the source library."`
 	MatchState       string `query:"match_state" enum:"unmatched,manual,metadata" doc:"Return individual local rows awaiting a match, manually linked, or eligible for a metadata refresh"`
 	GroupTitles      bool   `query:"group_titles" doc:"Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records."`
+	ViewingHistory   bool   `query:"viewing_history" doc:"Include your latest saved track per title, including completions. Requires playback access."`
 	ContinueWatching bool   `query:"continue_watching" doc:"Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted."`
 	Player           string `query:"player" pattern:"^[a-z0-9][a-z0-9_-]{0,47}$" doc:"Limit results to titles with an open link on this player source ID."`
 	Authorization    string `header:"Authorization" required:"false" hidden:"true"`
@@ -327,7 +328,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		}
 		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
 		req.Header.Set("X-Cask-Viewer", principal.Subject)
-		personal := input.ContinueWatching && cfg.canPlay(principal)
+		personal := (input.ContinueWatching || input.ViewingHistory) && cfg.canPlay(principal)
 		if personal {
 			req.Header.Set("X-Cask-Subject", principal.Subject)
 		}
@@ -352,9 +353,17 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err := json.Unmarshal(data, &body); err != nil || body.Items == nil || body.Sources == nil {
 			return nil, huma.Error503ServiceUnavailable("Invalid catalog response")
 		}
-		if !personal {
+		if !personal || !input.ViewingHistory {
+			body.ViewingHistory = nil
+		}
+		if !personal || !input.ContinueWatching {
 			body.ContinueWatching = nil
+		}
+		if !personal {
 			body.HistoryUnavailable = false
+		}
+		if input.ViewingHistory {
+			values.Set("viewing_history", "true")
 		}
 		if input.ContinueWatching {
 			values.Set("continue_watching", "true")
@@ -372,6 +381,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		Summary: "Page through titles as a bare list. Follow Link for the next or previous result set.", Tags: []string{"Catalog"},
 		Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 422, 503},
 	}, func(ctx context.Context, input *InventoryInput) (*pageOutput[[]contract.Item], error) {
+		input.ViewingHistory = false
 		input.ContinueWatching = false
 		out, err := inventory(ctx, input)
 		if err != nil {

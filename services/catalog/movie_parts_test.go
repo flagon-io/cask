@@ -54,18 +54,18 @@ func TestMovieParts(t *testing.T) {
 	}
 	save(1, false)
 	save(0, true)
-	shelf, err := s.continueWatching(ctx, data, "alice")
+	shelf, _, err := s.continueWatching(ctx, data, "alice")
 	if err != nil || len(shelf) != 1 || shelf[0].Track.ID != list.Tracks[1].ID || shelf[0].Track.Progress == nil || shelf[0].Track.Progress.Seconds != 5 {
 		t.Fatal(shelf, err)
 	}
-	if other, err := s.continueWatching(ctx, data, "bob"); err != nil || len(other) != 0 {
+	if other, _, err := s.continueWatching(ctx, data, "bob"); err != nil || len(other) != 0 {
 		t.Fatal(other, err)
 	}
 	if err := os.Remove(second); err != nil {
 		t.Fatal(err)
 	}
 	data = s.scanFiles(ctx, s.config, map[string]*localVideo{})
-	if next, err := s.continueWatching(ctx, data, "alice"); err != nil || len(next) != 0 {
+	if next, _, err := s.continueWatching(ctx, data, "alice"); err != nil || len(next) != 0 {
 		t.Fatal(next, err)
 	}
 	q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{{Kind: "movie", TMDBID: 42}}}
