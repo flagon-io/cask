@@ -36,12 +36,17 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	case "missing", "changed":
 		return j.fileHealth() == f.status
 	case "video_conversion", "audio_conversion", "embedded_subtitles":
-		if !j.checkableFile() || j.Published.Health != "verified" {
-			return false
+		matches := func(review contract.CodecReview) bool {
+			return f.status == "video_conversion" && review.EncodeVideo || f.status == "audio_conversion" && review.EncodeAudio > 0 || f.status == "embedded_subtitles" && review.DropSubtitles > 0
 		}
-		review := j.Published.Review
-		return f.status == "video_conversion" && review.EncodeVideo || f.status == "audio_conversion" && review.EncodeAudio > 0 || f.status == "embedded_subtitles" && review.DropSubtitles > 0
+		if j.MovieSet != nil && j.Display.Status == "imported" {
+			return slices.ContainsFunc(j.DiscChecks, func(v contract.VideoInspection) bool { return v.Health == "verified" && matches(v.Review) })
+		}
+		return j.checkableFile() && j.Published.Health == "verified" && matches(j.Published.Review)
 	case "stream_issues":
+		if j.MovieSet != nil && j.Display.Status == "imported" {
+			return slices.ContainsFunc(j.DiscChecks, streamIssue)
+		}
 		return j.checkableFile() && j.fileProblem() && j.Published.Health == "verified"
 	case "inaccessible":
 		return j.fileHealth() == "unavailable"

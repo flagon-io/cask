@@ -217,8 +217,8 @@ func TestStreamCheckOrder(t *testing.T) {
 		"c": {Published: &publication{}},
 	}
 	health := map[string]string{"a": "verified", "b": "verified", "c": "verified", "d": "missing"}
-	ids := streamOrder(pending, health)
-	if len(ids) != 3 || ids[0] != "c" || ids[1] != "b" || ids[2] != "a" {
+	ids := streamOrder(pending, health, nil)
+	if len(ids) != 3 || ids[0].id != "c" || ids[1].id != "b" || ids[2].id != "a" {
 		t.Fatal(ids)
 	}
 }

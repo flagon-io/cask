@@ -54,8 +54,24 @@ type TorrentVideoWrite struct {
 	TorrentVideoChoice
 }
 
+// FileInspections contains only the latest checks for a completed import.
+// File paths and download receipts remain private to Discovery.
+type FileInspections struct {
+	Files []VideoInspection `json:"files" minItems:"1" maxItems:"12" nullable:"false"`
+}
+
+type VideoInspection struct {
+	Disc        int         `json:"disc,omitempty" minimum:"1" maximum:"12"`
+	Health      string      `json:"health" enum:"verified,missing,changed,unavailable"`
+	StreamState string      `json:"stream_state,omitempty" enum:"ok,no_audio,unknown"`
+	Checked     string      `json:"checked,omitempty" format:"date-time" doc:"Last inspection of the streams in this verified file."`
+	Review      CodecReview `json:"review"`
+}
+
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	Inspections *FileInspections `json:"inspections,omitempty" doc:"Administrator-only file and stream results for movie requests and monitored discs."`
+
 	CanChooseVideo   bool     `json:"can_choose_video,omitempty" doc:"An administrator may review competing videos from the confirmed torrent."`
 	TransferID       string   `json:"transfer_id,omitempty" doc:"Administrator-only Activity reference for a confirmed torrent."`
 	CanCheckFile     bool     `json:"can_check_file,omitempty" doc:"File identity recorded for administrator review."`

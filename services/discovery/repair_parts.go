@@ -157,6 +157,7 @@ func (j *fulfillmentJob) queueDiscs(numbers []int, scheduled bool) {
 	j.RepairPart, j.RepairQueue = numbers[0], slices.Clone(numbers[1:])
 	j.PollErrors = 0
 	j.SetHealth = ""
+	j.DiscChecks = nil
 	j.NextAttempt = time.Time{}
 	updateJob(j, "waiting", fmt.Sprintf("Checking the original torrent to restore disc %d", j.RepairPart))
 }

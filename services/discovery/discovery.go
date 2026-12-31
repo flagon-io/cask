@@ -464,7 +464,11 @@ func (s *Service) requestWindow(a actor, offset, limit int, filter requestFilter
 			r.DelugeFollow = &follow
 		}
 		if a.admin && r.Fulfillment != nil {
-			r.Fulfillment.TransferID = s.state.Jobs[r.ID].transferID()
+			job := s.state.Jobs[r.ID]
+			r.Fulfillment.TransferID = job.transferID()
+			if r.Media.Kind == "movie" && r.Status == "approved" {
+				r.Fulfillment.Inspections = job.fileInspections()
+			}
 		}
 		entries := s.state.Conversations[r.ID]
 		r.NeedsReply = needsReply(entries, r.RequestedBy, a)

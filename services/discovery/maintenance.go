@@ -6,7 +6,6 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
-	"strings"
 	"time"
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -141,6 +140,16 @@ func (s *Service) checkFiles(ctx context.Context) (contract.FileReport, error) {
 }
 
 func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) (contract.FileReport, error) {
+	return s.scanImports(ctx, now, scheduled, false)
+}
+
+func (s *Service) inspectNow(ctx context.Context) (contract.FileReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	return s.scanImports(ctx, time.Now().UTC(), false, true)
+}
+
+func (s *Service) scanImports(ctx context.Context, now time.Time, scheduled, manualStreams bool) (contract.FileReport, error) {
 	var report contract.FileReport
 	s.mu.Lock()
 	settings := s.state.Checks
@@ -160,6 +169,8 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	defer func() { s.mu.Lock(); s.checking = false; s.mu.Unlock() }()
 	pending := make(map[string]fulfillmentJob)
 	restore := scheduled && settings.Schedule.RestoreTorrents
+	inspect := manualStreams || scheduled && settings.Schedule.Streams
+	report.StreamCheck = inspect
 	recoverLibrary := scheduled && settings.Schedule.LibraryReplacements > 0
 	watches := make(map[string]contract.Media)
 	type restoreTarget struct {
@@ -170,7 +181,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	}
 	targets := make(map[string]*restoreTarget)
 	sets := make(map[string]*discCheck)
-	if restore {
+	if restore || inspect {
 		for _, r := range s.state.Requests {
 			j := s.state.Jobs[r.ID]
 			if r.Status != "approved" || r.Media.Kind != "movie" || j.Display.Status != "imported" {
@@ -178,7 +189,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			}
 			if j.MovieSet != nil {
 				sets[r.ID] = &discCheck{job: j, requestID: r.ID}
-			} else if j.requestFileRecorded() && j.checkableFile() {
+			} else if (inspect || j.requestFileRecorded()) && j.checkableFile() {
 				pending[r.ID] = j
 				targets[r.ID] = &restoreTarget{requestID: r.ID, requestMovie: true}
 			}
@@ -219,7 +230,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		if _, watch := watches[id]; watch && results[id] == "missing" && (s.roots.remote == "" || s.sharedOffline(j)) {
 			results[id] = "unavailable"
 		}
-		if target := targets[id]; target != nil && results[id] == "missing" {
+		if target := targets[id]; restore && target != nil && (!target.requestMovie || j.requestFileRecorded()) && results[id] == "missing" {
 			target.sourceHealth = s.restoreSourceHealth(j)
 		}
 	}
@@ -244,10 +255,13 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 		}
 		cancel()
 	}
-	inspect := scheduled && settings.Schedule.Streams
-	var streams map[string]streamResult
+	var streams map[streamKey]streamResult
 	if inspect {
-		streams = s.checkStreams(ctx, pending, results)
+		streams = s.checkStreams(ctx, pending, results, sets, scheduled)
+		for _, check := range sets {
+			check.probes = streams
+			check.checked = now.UTC().Format(time.RFC3339)
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -265,7 +279,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 	}
 	next.Jobs = maps.Clone(next.Jobs)
 	var approved map[string]bool
-	if restore && next.Checks.Revision == settings.Revision {
+	if (restore || inspect) && next.Checks.Revision == settings.Revision {
 		approved = next.approvedRestores()
 	}
 	for id, check := range sets {
@@ -302,31 +316,16 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			updated.StreamState, updated.StreamsChecked = "", ""
 			updated.Review = contract.CodecReview{}
 		} else if inspect {
-			result := streams[id].state
-			switch result {
-			case "ok":
-				report.StreamsOK++
-			case "no_audio":
-				report.StreamsSilent++
-			case "unknown":
-				report.StreamsUnknown++
-			default:
-				report.StreamsDeferred++
-			}
-			if result != "" {
-				updated.Review = streams[id].review
-				if updated.Review.EncodeVideo {
-					report.VideoConversions++
-				}
-				if updated.Review.EncodeAudio > 0 {
-					report.AudioConversions++
-				}
-				if updated.Review.DropSubtitles > 0 {
-					report.SubtitleLoss++
-				}
-				updated.StreamState = result
+			result := streams[streamKey{id, 0}]
+			result.count(&report)
+			if result.state != "" {
+				updated.Review = result.review
+				updated.StreamState = result.state
 				updated.StreamsChecked = now.UTC().Format(time.RFC3339)
 			}
+		}
+		if target != nil && target.requestMovie && (health != "verified" || updated.StreamState == "no_audio" || updated.StreamState == "unknown") {
+			report.RequestProblems++
 		}
 		if updated != *j.Published {
 			if updated.Review != j.Published.Review || updated.Health != j.Published.Health || updated.StreamState != j.Published.StreamState {
@@ -351,7 +350,7 @@ func (s *Service) scanFiles(ctx context.Context, now time.Time, scheduled bool) 
 			}
 			continue
 		}
-		if target == nil || approved == nil || target.requestID != "" && !approved[target.requestID] {
+		if !restore || target == nil || approved == nil || target.requestID != "" && !approved[target.requestID] {
 			continue
 		}
 		if target.sourceHealth == "missing" && settings.Schedule.DelugeReplacements > 0 {
@@ -501,61 +500,6 @@ func (s *Service) RunFileChecks(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
-}
-
-// Prefer unchecked imports, then the oldest completed probe. The persisted
-// timestamps keep large libraries moving forward across worker restarts.
-func streamOrder(pending map[string]fulfillmentJob, health map[string]string) []string {
-	var ids []string
-	for id, h := range health {
-		if h == "verified" {
-			ids = append(ids, id)
-		}
-	}
-	slices.SortFunc(ids, func(a, b string) int {
-		if n := strings.Compare(pending[a].Published.StreamsChecked, pending[b].Published.StreamsChecked); n != 0 {
-			return n
-		}
-		return strings.Compare(a, b)
-	})
-	return ids
-}
-
-type streamResult struct {
-	state  string
-	review contract.CodecReview
-}
-
-func (s *Service) checkStreams(ctx context.Context, pending map[string]fulfillmentJob, health map[string]string) map[string]streamResult {
-	// Reserve time for committing identity checks even if the probes run long.
-	end := time.Now().Add(2 * time.Minute)
-	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-15*time.Second).Before(end) {
-		end = deadline.Add(-15 * time.Second)
-	}
-	ctx, cancel := context.WithDeadline(ctx, end)
-	defer cancel()
-	results := make(map[string]streamResult)
-	for _, id := range streamOrder(pending, health) {
-		if ctx.Err() != nil || len(results) >= 1000 {
-			break
-		}
-		p := pending[id].Published.Library
-		info, err := p.InspectStreams(ctx, s.roots.library)
-		if ctx.Err() != nil {
-			break
-		}
-		switch {
-		case err == processing.ErrChanged:
-			health[id] = p.Health(s.roots.library)
-		case err != nil:
-			results[id] = streamResult{state: "unknown"}
-		case !info.RecognizedAudio():
-			results[id] = streamResult{state: "no_audio", review: info.CodecReview()}
-		default:
-			results[id] = streamResult{state: "ok", review: info.CodecReview()}
-		}
-	}
-	return results
 }
 
 // Reacquisition is a separate, revision-bound choice. Do filesystem reads

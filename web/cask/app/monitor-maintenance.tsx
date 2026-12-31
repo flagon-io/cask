@@ -111,6 +111,7 @@ export function StreamSummary({ report }: { report: Schema["FileReport"] }) {
     <span>
       {report.streams_ok ?? 0} with audio · {report.streams_silent ?? 0} without recognized main audio · {report.streams_unknown ?? 0} inconclusive
       {!!report.streams_deferred && ` · ${report.streams_deferred} deferred`}
+      {!!report.streams_deferred && <small> Run another stream check to continue with the oldest results first.</small>}
       {!!(report.video_conversions || report.audio_conversions || report.subtitle_loss) && <>
         <br />
         Selective MKV review · {report.video_conversions ?? 0} files need video encoding · {report.audio_conversions ?? 0} need audio encoding · {report.subtitle_loss ?? 0} would lose subtitles by default
@@ -230,7 +231,7 @@ function ScheduleForm({
       <p>
         Check imported videos and files managed for upgrades, including paused
         monitors. Cask skips active transfers and version changes. Manual checks
-        only report file health.
+        are read-only. Check streams now includes approved movies and each disc in a split movie.
       </p>
       <div className="schedule-fields">
         <label>
@@ -320,7 +321,7 @@ function ScheduleForm({
             <input type="checkbox" checked={streams} onChange={(e) => setStreams(e.target.checked)} />
             Inspect video and audio streams
           </label>
-          <p>Check up to 1,000 verified imports or two minutes per run, starting with unchecked files. Review audio and format warnings in Wanted.</p>
+          <p>Include approved movie imports and individual discs even when restoration is off. Each run checks up to 1,000 verified files for two minutes, starting with unchecked files. Review audio and format warnings in Wanted and Requests.</p>
         </>
       )}
       {original.last && report && (
