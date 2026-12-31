@@ -217,6 +217,20 @@ func (s *delugeAdapter) CompletedFile(ctx context.Context, c Connection, hash st
 	return s.CompletedEpisode(ctx, c, hash, medianame.PackEpisode{})
 }
 func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash string, target medianame.PackEpisode) contract.TransferFile {
+	return s.completed(ctx, c, hash, target, false)
+}
+
+// DelugeSelectionReader is only for adopting videos from an existing queue.
+// Ordinary downloads must still account for all possible alternatives.
+type DelugeSelectionReader interface {
+	SelectedVideos(context.Context, Connection, string) contract.TransferFile
+}
+
+func (s *delugeAdapter) SelectedVideos(ctx context.Context, c Connection, hash string) contract.TransferFile {
+	return s.completed(ctx, c, hash, medianame.PackEpisode{}, true)
+}
+
+func (s *delugeAdapter) completed(ctx context.Context, c Connection, hash string, target medianame.PackEpisode, selected bool) contract.TransferFile {
 	unknown := contract.TransferFile{Status: "unavailable"}
 	if hash == "" || MagnetHash("magnet:?xt=urn:btih:"+hash) != hash {
 		return unknown
@@ -233,11 +247,15 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 		Files     []struct {
 			Path  string `json:"path"`
 			Size  int64  `json:"size"`
-			Index int    `json:"index"`
+			Index *int   `json:"index"`
 		} `json:"files"`
-		FileProgress []float64 `json:"file_progress"`
+		FileProgress   []float64 `json:"file_progress"`
+		FilePriorities []*int    `json:"file_priorities"`
 	}
 	keys := []string{"is_finished", "progress", "save_path", "state", "files", "file_progress"}
+	if selected {
+		keys = append(keys, "file_priorities")
+	}
 	if call("core.get_torrent_status", []any{hash, keys}, &info) != nil || info.Finished == nil || info.State == "" {
 		return unknown
 	}
@@ -257,8 +275,34 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 	var archive contract.TransferFile
 	archives := 0
 	parts := make(map[string]int64)
+	skipped := false
+	var seen []bool
+	var paths map[string]bool
+	if selected {
+		if len(info.Files) != len(info.FilePriorities) || len(info.Files) != len(info.FileProgress) {
+			return unknown
+		}
+		seen = make([]bool, len(info.Files))
+		paths = make(map[string]bool, len(info.Files))
+	}
 	for _, file := range info.Files {
-		complete := file.Index >= 0 && file.Index < len(info.FileProgress) && info.FileProgress[file.Index] == 1
+		if file.Index == nil || *file.Index < 0 || *file.Index >= len(info.FileProgress) {
+			return unknown
+		}
+		index := *file.Index
+		if selected {
+			priority := info.FilePriorities[index]
+			if seen[index] || paths[file.Path] || !validTorrentPath(file.Path) || priority == nil || *priority < 0 || *priority > 7 {
+				return unknown
+			}
+			seen[index] = true
+			paths[file.Path] = true
+			if *priority == 0 {
+				skipped = skipped || torrentVideoPath(file.Path)
+				continue
+			}
+		}
+		complete := info.FileProgress[index] == 1
 		first, rar := medianame.RARFirst(file.Path)
 		if rar || strings.EqualFold(path.Ext(file.Path), ".zip") {
 			archives++
@@ -273,7 +317,7 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 			return contract.TransferFile{Status: "ambiguous"}
 		}
 	}
-	if video.selected.Path == "" && archives > 0 {
+	if !selected && video.selected.Path == "" && archives > 0 {
 		if c.ArchiveLimitGiB == 0 {
 			return contract.TransferFile{Status: "archive_disabled"}
 		}
@@ -289,5 +333,7 @@ func (s *delugeAdapter) CompletedEpisode(ctx context.Context, c Connection, hash
 		}
 		return archive
 	}
-	return video.result(info.Directory)
+	result := video.result(info.Directory)
+	result.SkippedVideos = skipped
+	return result
 }

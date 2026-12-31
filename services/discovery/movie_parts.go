@@ -47,7 +47,7 @@ func (j fulfillmentJob) eligibleMovieSet() bool {
 func (s *Service) readMovieSet(ctx context.Context, r contract.Request, file acquisition.TransferFile, requireTotal bool) (videoCandidate, bool) {
 	var none videoCandidate
 	n := len(file.Videos)
-	if n < 2 || n > 12 || file.Usenet || file.Status != "ambiguous" || r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" {
+	if n < 2 || n > 12 || file.Usenet || file.SkippedVideos || file.Status != "ambiguous" || r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" {
 		return none, false
 	}
 	parts := make([]processing.Receipt, n)

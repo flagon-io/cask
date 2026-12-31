@@ -49,7 +49,7 @@ func TestScanDelugeBacklog(t *testing.T) {
 			result = rows
 		case "core.get_torrent_status":
 			inspections.Add(1)
-			result = map[string]any{"state": "Paused", "is_finished": true, "progress": 100, "save_path": "/downloads", "files": []any{map[string]any{"index": 0, "path": "Planet.2023.webm", "size": 8745000}}, "file_progress": []float64{1}}
+			result = map[string]any{"state": "Paused", "is_finished": true, "progress": 100, "save_path": "/downloads", "files": []any{map[string]any{"index": 0, "path": "Planet.2023.webm", "size": 8745000}}, "file_progress": []float64{1}, "file_priorities": []int{1}}
 		default:
 			t.Error("unexpected write or method", req.Method)
 		}

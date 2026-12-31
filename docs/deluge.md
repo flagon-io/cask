@@ -14,6 +14,10 @@
 
 An administrator can fulfill an approved movie request from a finished Deluge torrent without an indexer, a Wanted monitor or a new download.
 
+**Selective downloads.** If you chose only some videos in Deluge, wait for the selected files to finish. Requests, Wanted, Activity and queue watches can import them while the torrent is seeding or paused at 100%. Cask leaves files marked **Do Not Download** (priority zero) out of the review, even if the files are already on disk. Cask reads priorities again when importing and restoring a reviewed video. It never changes them.
+
+A missing or inconsistent priority list prevents verification. Check the selection in Deluge before retrying. Split movies need every video selected so a missing final disc cannot go unnoticed. The selective import option applies to existing queue videos. Archive processing and downloads submitted by Cask keep their usual completion checks.
+
 1. Set up the download mapping and library imports. Check **Read-only Deluge queue** on the connection to block new submissions and cross-seeding. Existing connections keep their previous permissions. Editing a connection changes its binding, so check any existing rules before saving.
 2. Approve the movie in **Requests** with automatic downloads and delegation off. Choose **Find in Deluge**. Look for **approved movie request** beside a match and verify the file, year and quality.
 3. Confirm the selection and choose **Queue imports**. Follow progress in **Requests**. The member can play the imported movie if they have playback access.

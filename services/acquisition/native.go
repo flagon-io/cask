@@ -980,7 +980,13 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 	defer cancel()
 	var file contract.TransferFile
-	if pack, ok := driver.(adapter.PackReader); ok && (in.Season > 0 && in.Episode > 0 || in.MovieEdition != "" || in.MovieTitle != "") {
+	if in.SelectedDeluge {
+		selected, ok := driver.(adapter.DelugeSelectionReader)
+		if !readDeluge || !ok {
+			return contract.TransferFile{Status: "changed"}
+		}
+		file = selected.SelectedVideos(ctx, c.driverConnection(), in.Hash)
+	} else if pack, ok := driver.(adapter.PackReader); ok && (in.Season > 0 && in.Episode > 0 || in.MovieEdition != "" || in.MovieTitle != "") {
 		file = pack.CompletedEpisode(ctx, c.driverConnection(), in.Hash, medianame.VideoTarget{BoxTitleKey: in.BoxTitleKey, MovieEdition: in.MovieEdition, MovieTitle: in.MovieTitle, MovieYear: in.MovieYear, Season: in.Season, Episode: in.Episode, Absolute: in.Absolute})
 	} else {
 		file = reader.CompletedFile(ctx, c.driverConnection(), in.Hash)

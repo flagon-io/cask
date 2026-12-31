@@ -17,12 +17,23 @@ type torrentVideo struct {
 	selected contract.TransferFile
 }
 
-func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
-	if name == "" || path.IsAbs(name) || path.Clean(name) != name || name == ".." || strings.HasPrefix(name, "../") || strings.ContainsAny(name, "\\\x00") {
-		return false
-	}
+func validTorrentPath(name string) bool {
+	return name != "" && !path.IsAbs(name) && path.Clean(name) == name && name != ".." && !strings.HasPrefix(name, "../") && !strings.ContainsAny(name, "\\\x00")
+}
+
+func torrentVideoPath(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
 	case ".mkv", ".mp4", ".m4v", ".webm":
+		return true
+	}
+	return false
+}
+
+func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
+	if !validTorrentPath(name) {
+		return false
+	}
+	if torrentVideoPath(name) {
 		if medianame.AncillaryVideo(name) {
 			v.extras = true
 			return true

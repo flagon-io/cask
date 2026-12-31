@@ -26,6 +26,7 @@ type fallbackTransfer struct {
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
+	SelectedDeluge     bool                 `json:"selected_deluge,omitempty"`
 	MovieRecoveryProof string               `json:"movie_recovery_proof,omitempty"`
 	RecoveredLink      bool                 `json:"recovered_link,omitempty"`
 	RecoveryOnly       bool                 `json:"recovery_only,omitempty"`

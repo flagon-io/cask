@@ -223,7 +223,7 @@ FROM deluge AS deluge-scan
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --scan-deluge && touch /tmp/deluge-scan.ok
 
 FROM deluge AS deluge-direct
-RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --direct-import && touch /tmp/deluge-direct.ok
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --direct-import --selective && touch /tmp/deluge-direct.ok
 
 FROM deluge AS deluge-direct-assignments
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --direct-import --assign-files && touch /tmp/deluge-direct-assignments.ok

@@ -40,7 +40,7 @@ func (s *Service) existingDeluge(ctx context.Context, in contract.ExistingTransf
 }
 
 func (s *Service) delugeSnapshot(ctx context.Context, c savedConnection, hash string) (contract.DelugeSnapshot, error) {
-	lookup := contract.TransferLookup{ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: hash}
+	lookup := contract.TransferLookup{SelectedDeluge: true, ClientID: c.ID, ClientRevision: c.Revision, ClientBinding: c.binding(), Hash: hash}
 	file := s.transferFile(ctx, lookup)
 	switch {
 	case file.Status == "ready":
