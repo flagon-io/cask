@@ -502,6 +502,15 @@ func exerciseUpgrade(t *testing.T, series, change, automatic, rotate bool) {
 			t.Fatalf("%s expected success %v got %v", action, want, err)
 		}
 	}
+	act("pin", false, true)
+	s = open()
+	v, err = s.versions(ctx, id)
+	if err != nil || !v.Backups[0].Pinned || s.state.Jobs[id].rotationIndex() == 0 || !victim.Matches(library) {
+		t.Fatal(v, err)
+	}
+	act("trash", false, false)
+	act("purge", true, false)
+	act("unpin", false, true)
 	act("purge", true, false)
 	act("trash", false, true)
 	if _, err := s.changeVersion(ctx, id, write); err == nil {

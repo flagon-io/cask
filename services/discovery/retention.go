@@ -39,12 +39,18 @@ func (s *Service) retainVersion(ctx context.Context, id string, j fulfillmentJob
 		return s.commit(next)
 	}
 	switch {
-	case in.Action == "trash" && !v.Trashed && file.Health(s.roots.library) == "verified":
+	case (in.Action == "pin" || in.Action == "unpin") && !v.Trashed && v.PurgeID == "" && !automatic && file.Health(s.roots.library) == "verified":
+		pin := in.Action == "pin"
+		if v.Release.Pinned == pin {
+			return contract.MonitorResult{Count: 1}, nil
+		}
+		v.Release.Pinned = pin
+	case in.Action == "trash" && !v.Release.Pinned && !v.Trashed && file.Health(s.roots.library) == "verified":
 		v.Trashed = true
 	case in.Action == "restore" && v.Trashed && file.Health(s.roots.library) == "verified":
 		v.Trashed = false
 		v.PurgeID = ""
-	case in.Action == "purge" && v.Trashed && in.ConfirmRemoval || automatic && !v.Trashed:
+	case !v.Release.Pinned && (in.Action == "purge" && v.Trashed && in.ConfirmRemoval || automatic && !v.Trashed):
 		if automatic {
 			if !j.canRotate() || j.KeepBackups < 1 || len(j.Versions) != j.KeepBackups+1 || idx != j.rotationIndex() {
 				return none, failure(409, "Backup policy changed.")
@@ -87,7 +93,7 @@ func (j fulfillmentJob) protectedOriginal(v installedRelease) bool {
 
 func (j fulfillmentJob) rotationIndex() int {
 	for i := len(j.Versions) - 1; i >= 0; i-- {
-		if !j.protectedOriginal(j.Versions[i].Release) {
+		if !j.Versions[i].Release.Pinned && !j.protectedOriginal(j.Versions[i].Release) {
 			return i
 		}
 	}
@@ -95,7 +101,7 @@ func (j fulfillmentJob) rotationIndex() int {
 }
 
 func (j fulfillmentJob) canRotate() bool {
-	return j.canSwitch() && (!j.protectedOriginal(*j.Installed) || j.rotationIndex() >= 0) && !j.Installed.CompatibleCopy && j.Installed.File.Sample != "" && len(j.Versions) > 0 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool {
+	return j.canSwitch() && (!j.Installed.Pinned && !j.protectedOriginal(*j.Installed) || j.rotationIndex() >= 0) && !j.Installed.CompatibleCopy && j.Installed.File.Sample != "" && len(j.Versions) > 0 && !slices.ContainsFunc(j.Versions, func(v archivedRelease) bool {
 		return v.Trashed || v.PurgeID != "" || v.Release.CompatibleCopy || v.Release.File.Sample == ""
 	})
 }
@@ -119,7 +125,7 @@ func (s *Service) rotateAfterUpgrade(ctx context.Context, id string, j fulfillme
 		return
 	}
 	oldest := info.Backups[idx]
-	if oldest.ProtectedOriginal || oldest.ID != j.Versions[idx].Release.File.VersionID() {
+	if oldest.Pinned || oldest.ProtectedOriginal || oldest.ID != j.Versions[idx].Release.File.VersionID() {
 		return
 	}
 	_, _ = s.retainVersion(ctx, id, current, contract.VersionWrite{VersionAction: contract.VersionAction{VersionID: oldest.ID}}, true)

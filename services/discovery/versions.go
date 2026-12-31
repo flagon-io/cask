@@ -90,6 +90,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 	} else {
 		active = *j.Installed
 		out.Active = versionInfo(s.roots.library, "active", active)
+		out.Active.Pinned = active.Pinned
 		out.Active.ProtectedOriginal = j.protectedOriginal(active)
 		if !out.Active.Verified && len(j.Versions) > 0 && active.File.Health(s.roots.library) == "missing" {
 			out.Missing = true
@@ -100,6 +101,7 @@ func (s *Service) inspectVersions(ctx context.Context, id string) (contract.File
 		for _, backup := range j.Versions {
 			v := versionInfo(s.roots.library, backup.Release.File.VersionID(), backup.Release)
 			v.Trashed, v.Purging = backup.Trashed, backup.PurgeID != ""
+			v.Pinned = backup.Release.Pinned
 			v.ProtectedOriginal = j.protectedOriginal(backup.Release)
 			if out.Missing && !v.Trashed {
 				op := processing.Recovery{Missing: active.File, Backup: backup.Release.File, Extension: backup.Release.Extension}
@@ -252,7 +254,7 @@ func (s *Service) changeVersion(ctx context.Context, id string, in contract.Vers
 		j.StageID = stage
 		j.StagePercent = in.MaxSourcePercent
 		updateJob(&j, "cancelled", "Queued a compatible copy. Monitoring paused. The original stays active.")
-	case !info.Adoption && in.Target == "" && slices.Contains([]string{"trash", "restore", "purge"}, in.Action):
+	case !info.Adoption && in.Target == "" && slices.Contains([]string{"trash", "restore", "purge", "pin", "unpin"}, in.Action):
 		return s.retainVersion(ctx, id, j, in, false)
 	case in.Action == "switch" && !info.Adoption && in.Target == "":
 		if !slices.ContainsFunc(info.Backups, func(v contract.FileVersion) bool { return v.ID == in.VersionID && v.Verified && !v.Trashed }) {

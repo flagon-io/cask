@@ -4763,6 +4763,10 @@
             "description": "Title language from the metadata provider for score review.",
             "type": "string"
           },
+          "pinned": {
+            "description": "Explicitly excluded from automatic removal and Trash until unpinned.",
+            "type": "boolean"
+          },
           "protected_original": {
             "description": "Adopted or legacy version excluded from automatic backup removal.",
             "type": "boolean"
@@ -15442,7 +15446,9 @@
               "restore",
               "purge",
               "recover",
-              "retention"
+              "retention",
+              "pin",
+              "unpin"
             ],
             "type": "string"
           },

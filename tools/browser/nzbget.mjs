@@ -412,6 +412,17 @@ async function checkUpgrade(app){
   const versions=owner.getByRole("dialog",{name:"Previous versions"});
   if(changeExtension){
     await versions.getByRole("radio",{name:/720p/}).check();
+    for(const [action, consent, submit, label] of [
+      ["pin", /Protect this backup/, "Pin backup", /Pinned.*720p/],
+      ["unpin", /Remove this pin/, "Unpin backup", /720p/],
+    ]){
+      await choose(versions.getByRole("combobox",{name:"Backup action"}),action);
+      await versions.getByRole("checkbox",{name:consent}).check();
+      await button(versions,submit).click();
+      await versions.waitFor({state:"hidden"});
+      await button(movie,"Versions").click();
+      await versions.getByRole("radio",{name:label}).check();
+    }
     await choose(versions.getByRole("combobox",{name:"Backup action"}),"trash");
     await versions.getByRole("checkbox",{name:/Set aside/}).check();
     await button(versions,"Move to Trash").click();

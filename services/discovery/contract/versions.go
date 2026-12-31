@@ -18,6 +18,7 @@ type FileVersion struct {
 	SourceLabel       string          `json:"source_label,omitempty" doc:"Recognized filename source for review, or ambiguous if the labels conflict. This is not a stream measurement."`
 	QualityTier       int             `json:"quality_tier,omitempty" doc:"One-based quality group under this monitor's fixed rule."`
 	ReplacementStem   string          `json:"replacement_stem,omitempty" doc:"Reviewed basename without the extension for upgrades that remove old release tags."`
+	Pinned            bool            `json:"pinned,omitempty" doc:"Explicitly excluded from automatic removal and Trash until unpinned."`
 	ProtectedOriginal bool            `json:"protected_original,omitempty" doc:"Adopted or legacy version excluded from automatic backup removal."`
 	CanRecover        bool            `json:"can_recover,omitempty" doc:"This verified backup can become the active video at a vacant path."`
 	Trashed           bool            `json:"trashed,omitempty" doc:"Set aside without removing the file. Restore before switching."`
@@ -82,7 +83,7 @@ type VersionAction struct {
 	ConfirmRotation  bool                   `json:"confirm_rotation,omitempty" doc:"Authorize permanent removal of the oldest eligible backup after future upgrades."`
 	ConfirmRemoval   bool                   `json:"confirm_removal,omitempty" doc:"Required only for permanent removal of a previously trashed backup."`
 	MaxSourcePercent int                    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
-	Action           string                 `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention"`
+	Action           string                 `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention,pin,unpin"`
 	VersionID        string                 `json:"version_id" minLength:"1" maxLength:"64"`
 	Target           string                 `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
 }
