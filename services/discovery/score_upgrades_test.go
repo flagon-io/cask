@@ -14,7 +14,7 @@ import (
 func TestReviewedScoreUpgrades(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var sample acquisition.FormatSample
-		if r.URL.Path != "/v1/movie/score-baseline" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&sample) != nil || sample.Limits.Quality != "2160p" || sample.Limits.Fallback != "" || sample.Limits.ScoreHdr != 40 || sample.SizeBytes != 123456789 || sample.Suffix != "2160p.WEB-DL" {
+		if r.URL.Path != "/v1/movie/score-baseline" || r.Method != "POST" || r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&sample) != nil || sample.Limits.Quality != "2160p" || sample.Limits.Fallback != "" || sample.Limits.ScoreHdr != 40 || len(sample.AudioLanguages) != 2 || sample.AudioLanguages[0] != "en" || sample.AudioLanguages[1] != "pt-br" || sample.OriginalLanguage != "ja" || sample.SizeBytes != 123456789 || sample.Suffix != "2160p.WEB-DL" {
 			t.Error("incorrect score request")
 		}
 		json.NewEncoder(w).Encode(acquisition.FormatResult{Resolution: "2160p", Source: "WEBDL", Score: 10, Rejection: "score"})
@@ -26,9 +26,19 @@ func TestReviewedScoreUpgrades(t *testing.T) {
 	}
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
+	rule.Formats = []acquisition.FormatRule{{Name: "Original", Mode: "score", Points: -5, Conditions: []acquisition.FormatCondition{{Kind: "language", Value: "original"}}}}
 	rule.Fallback = "720p"
 	rule.ScoreWeb, rule.ScoreHdr, rule.ScoreMinimum, rule.UpgradeDelta = 10, 40, 12, 10
-	file := contract.FileVersion{Bytes: 123456789, Quality: "2160p", Verified: true, SourceLabel: "WEBDL"}
+	file := contract.FileVersion{OriginalLanguage: "ja", Bytes: 123456789, Quality: "2160p", Verified: true, SourceLabel: "WEBDL"}
+	file.Tracks = []contract.EmbeddedTrack{
+		{Kind: "audio", Language: "eng", Codec: "aac", Channels: 2},
+		{Kind: "audio", Language: "en-US", Codec: "aac", Channels: 2},
+		{Kind: "audio", Language: "por-BR", Codec: "aac", Channels: 2},
+		{Kind: "audio", Language: "jpn", Codec: "aac", Channels: 2, Commentary: true},
+		{Kind: "audio", Language: "jpn", Codec: "unknown", Channels: 2},
+		{Kind: "audio", Language: "fr", Codec: "aac"},
+		{Kind: "subtitle", Language: "ja", Codec: "srt", Channels: 2},
+	}
 	baseline := &contract.ScoreBaseline{Suffix: "2160p.WEB-DL", Score: 10}
 	active := installedRelease{Quality: file.Quality, File: processing.Receipt{Inode: 42}}
 	check := func(want bool, target string, b *contract.ScoreBaseline) {

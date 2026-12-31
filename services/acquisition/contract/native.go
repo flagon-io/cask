@@ -8,9 +8,10 @@ type PackExclusion struct {
 
 // MovieSearch is constructed by Discovery for a preview or approved job.
 type MovieSearch struct {
-	WaitedMinutes int             `json:"waited_minutes,omitempty"`
-	MovieEdition  string          `json:"movie_edition,omitempty"`
-	SkippedPacks  []PackExclusion `json:"skipped_packs,omitempty"`
+	OriginalLanguage string          `json:"original_language,omitempty"`
+	WaitedMinutes    int             `json:"waited_minutes,omitempty"`
+	MovieEdition     string          `json:"movie_edition,omitempty"`
+	SkippedPacks     []PackExclusion `json:"skipped_packs,omitempty"`
 	// Private to Discovery and Acquisition. Listing IDs remain bound to the
 	// current request even when a prior monitor supplied the exclusions.
 	ReleaseScope      string     `json:"release_scope,omitempty"`

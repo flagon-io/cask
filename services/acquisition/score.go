@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -43,9 +44,11 @@ func matchesLabels(suffix, raw string) bool {
 }
 
 type releaseLabels struct {
-	suffix string
-	group  string
-	size   int64
+	languages []string
+	original  string
+	suffix    string
+	group     string
+	size      int64
 }
 
 func (l releaseLabels) matchesFormat(f contract.FormatRule) bool {
@@ -102,13 +105,15 @@ func (l releaseLabels) matchesPrimary(f contract.FormatRule) bool {
 // infer a negative match from a missing or ambiguous source label.
 func (l releaseLabels) matchesConditions(conditions []contract.FormatCondition) bool {
 	suffix := l.suffix
-	var title, source, resolution, sized, group bool
+	var title, source, resolution, sized, group, language bool
 	for _, c := range conditions {
 		switch c.Kind {
 		case "title":
 			title = true
 		case "release_group":
 			group = true
+		case "language":
+			language = true
 		case "source":
 			source = true
 		case "resolution":
@@ -119,21 +124,24 @@ func (l releaseLabels) matchesConditions(conditions []contract.FormatCondition) 
 			return false
 		}
 	}
-	if title && !matchesConditionGroup(conditions, "title", suffix, 0) {
+	if title && !l.matchesConditionGroup(conditions, "title", suffix) {
 		return false
 	}
 	// As with manager regexes, no parsed group means no positive match.
 	// An inverted pattern can still match an untagged release.
-	if group && !matchesConditionGroup(conditions, "release_group", l.group, 0) {
+	if group && !l.matchesConditionGroup(conditions, "release_group", l.group) {
+		return false
+	}
+	if language && !l.matchesConditionGroup(conditions, "language", "") {
 		return false
 	}
 	if resolution {
 		values := resolutions.FindAllString(suffix, 2)
-		if len(values) != 1 || !matchesConditionGroup(conditions, "resolution", values[0], 0) {
+		if len(values) != 1 || !l.matchesConditionGroup(conditions, "resolution", values[0]) {
 			return false
 		}
 	}
-	if sized && (l.size <= 0 || !matchesConditionGroup(conditions, "size", "", l.size)) {
+	if sized && (l.size <= 0 || !l.matchesConditionGroup(conditions, "size", "")) {
 		return false
 	}
 	if source {
@@ -144,14 +152,14 @@ func (l releaseLabels) matchesConditions(conditions []contract.FormatCondition) 
 		case "Remux":
 			value = "Bluray"
 		case "WEB":
-			return matchesConditionGroup(conditions, "source", "WEBDL", 0) && matchesConditionGroup(conditions, "source", "WEBRip", 0)
+			return l.matchesConditionGroup(conditions, "source", "WEBDL") && l.matchesConditionGroup(conditions, "source", "WEBRip")
 		}
-		return matchesConditionGroup(conditions, "source", value, 0)
+		return l.matchesConditionGroup(conditions, "source", value)
 	}
-	return title || resolution || sized || group
+	return title || resolution || sized || group || language
 }
 
-func matchesConditionGroup(conditions []contract.FormatCondition, kind, value string, size int64) bool {
+func (l releaseLabels) matchesConditionGroup(conditions []contract.FormatCondition, kind, value string) bool {
 	anyMatch := false
 	for _, c := range conditions {
 		if c.Kind != kind {
@@ -163,7 +171,27 @@ func matchesConditionGroup(conditions []contract.FormatCondition, kind, value st
 			if !c.Valid() {
 				return false
 			}
-			match = c.Size.Contains(size)
+			match = c.Size.Contains(l.size)
+		case "language":
+			target := c.Value
+			if target == "original" {
+				target = l.original
+			}
+			if target == "" || len(l.languages) == 0 {
+				return false
+			}
+			// A multilingual release can satisfy both "contains" and
+			// "contains another language". Invert only after checking all.
+			match = false
+			for _, code := range l.languages {
+				if code == "und" && c.ExceptLanguage {
+					continue
+				}
+				if (code == target) != c.ExceptLanguage {
+					match = true
+					break
+				}
+			}
 		case "title", "release_group":
 			re := (contract.FormatRule{Regex: true, Labels: c.Value}).Pattern()
 			if re == nil {
@@ -255,8 +283,19 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 			return result, fail(400, "Check the regular expression in format "+strconv.Itoa(i+1)+". Use a short Go pattern that does not match empty text.")
 		}
 	}
+	if (in.OriginalLanguage != "" || in.Limits.UsesOriginalLanguage()) && !contract.ValidOriginalLanguage(in.OriginalLanguage) {
+		return result, fail(400, "Choose the title's original language for this profile.")
+	}
+	if len(in.AudioLanguages) > 64 {
+		return result, fail(400, "Use at most 64 audio languages.")
+	}
+	for _, code := range in.AudioLanguages {
+		if !medianame.ValidReleaseLanguage(code) {
+			return result, fail(400, "Check the audio language codes.")
+		}
+	}
 	raw := in.Suffix
-	if usesGroup {
+	if usesGroup || in.Limits.UsesLanguage() {
 		// A leading fansub tag precedes the series title and absolute
 		// episode number. Keep it out of the normalized title conditions.
 		result.ReleaseGroup, raw = leadingReleaseGroup(raw)
@@ -270,7 +309,13 @@ func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	}
 	rule := &contract.MovieRule{QualityLimits: in.Limits}
 	result.Normalized = suffix
-	labels := releaseLabels{suffix: suffix, group: result.ReleaseGroup, size: in.SizeBytes}
+	if in.Limits.UsesLanguage() {
+		result.Languages = in.AudioLanguages
+		if len(result.Languages) == 0 {
+			result.Languages = medianame.ReleaseLanguages(suffix, result.ReleaseGroup, in.OriginalLanguage)
+		}
+	}
+	labels := releaseLabels{suffix: suffix, group: result.ReleaseGroup, size: in.SizeBytes, languages: result.Languages, original: in.OriginalLanguage}
 	if found := resolutions.FindAllString(suffix, 2); len(found) == 1 {
 		result.Resolution = found[0]
 	}

@@ -473,6 +473,11 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 	active = installedRelease{File: local.File, Quality: local.Quality}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%#v", id, active))))
 	file := versionInfo(s.roots.library, fingerprint, active)
+	file.AudioLanguages = inspectedLanguages(local.Tracks)
+	file.OriginalLanguage = m.OriginalLanguage
+	if j.Rule != nil && j.Rule.UsesOriginalLanguage() {
+		file.OriginalLanguage = s.originalLanguage(ctx, m)
+	}
 	file.LinkedMovie = target.LinkedMovie
 	file.LooseMovie = target.LinkedMovie && local.File.LooseMovie()
 	file.LinkedSeries = local.LinkedSeries

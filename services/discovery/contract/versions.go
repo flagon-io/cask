@@ -13,6 +13,8 @@ type EmbeddedTrack struct {
 }
 
 type FileVersion struct {
+	AudioLanguages    []string        `json:"audio_languages,omitempty" maxItems:"64" doc:"Recognized audio languages for review, excluding commentary and subtitles."`
+	OriginalLanguage  string          `json:"original_language,omitempty" doc:"Title language from the metadata provider for score review."`
 	SourceLabel       string          `json:"source_label,omitempty" doc:"Recognized filename source for review, or ambiguous if the labels conflict. This is not a stream measurement."`
 	QualityTier       int             `json:"quality_tier,omitempty" doc:"One-based quality group under this monitor's fixed rule."`
 	ReplacementStem   string          `json:"replacement_stem,omitempty" doc:"Reviewed basename without the extension for upgrades that remove old release tags."`

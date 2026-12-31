@@ -4524,6 +4524,17 @@
             "format": "date-time",
             "type": "string"
           },
+          "audio_languages": {
+            "description": "Recognized audio languages for review, excluding commentary and subtitles.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "bytes": {
             "format": "int64",
             "type": "integer"
@@ -4569,6 +4580,10 @@
           "loose_movie": {
             "description": "The reviewed movie is directly under the movies root and will remain there.",
             "type": "boolean"
+          },
+          "original_language": {
+            "description": "Title language from the metadata provider for score review.",
+            "type": "string"
           },
           "protected_original": {
             "description": "Adopted or legacy version excluded from automatic backup removal.",
@@ -4753,13 +4768,18 @@
       "FormatCondition": {
         "additionalProperties": false,
         "properties": {
+          "except_language": {
+            "description": "Match when any detected language differs from the specified language. Applies before inversion.",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "title",
               "source",
               "resolution",
               "size",
-              "release_group"
+              "release_group",
+              "language"
             ],
             "type": "string"
           },
@@ -4776,7 +4796,7 @@
             "description": "Only for size conditions. Applies to the whole release, including packs."
           },
           "value": {
-            "description": "Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size.",
+            "description": "Go pattern over normalized title labels or the parsed release group, source name, resolution or language code (including original or und). Empty for size.",
             "maxLength": 100,
             "type": "string"
           }
@@ -4824,6 +4844,16 @@
               "$ref": "#/components/schemas/ScoreContribution"
             },
             "type": "array"
+          },
+          "languages": {
+            "description": "Language codes used for scoring from audio tags or release labels. Unknown is und.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "matched": {
             "items": {
@@ -4984,8 +5014,24 @@
             "readOnly": true,
             "type": "string"
           },
+          "audio_languages": {
+            "description": "Audio language codes for a file review. When present these replace release language labels.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "limits": {
             "$ref": "#/components/schemas/QualityLimits"
+          },
+          "original_language": {
+            "description": "Original language code for testing original-language rules.",
+            "maxLength": 6,
+            "type": "string"
           },
           "size_bytes": {
             "description": "Whole release or inspected file size in bytes. Required for size conditions.",
@@ -6760,6 +6806,10 @@
           "movie_window": {
             "$ref": "#/components/schemas/MovieWindow",
             "description": "Regional release selected for a direct movie monitor."
+          },
+          "original_language": {
+            "description": "Original language code from the metadata provider, when supported.",
+            "type": "string"
           },
           "overview": {
             "type": "string"

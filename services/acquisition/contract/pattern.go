@@ -47,9 +47,11 @@ func (f FormatRule) Pattern() *regexp.Regexp {
 }
 
 type FormatSample struct {
-	SizeBytes int64         `json:"size_bytes,omitempty" minimum:"1" doc:"Whole release or inspected file size in bytes. Required for size conditions."`
-	Limits    QualityLimits `json:"limits"`
-	Suffix    string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
+	AudioLanguages   []string      `json:"audio_languages,omitempty" maxItems:"64" doc:"Audio language codes for a file review. When present these replace release language labels."`
+	OriginalLanguage string        `json:"original_language,omitempty" maxLength:"6" doc:"Original language code for testing original-language rules."`
+	SizeBytes        int64         `json:"size_bytes,omitempty" minimum:"1" doc:"Whole release or inspected file size in bytes. Required for size conditions."`
+	Limits           QualityLimits `json:"limits"`
+	Suffix           string        `json:"suffix" minLength:"1" maxLength:"512" doc:"Release text following movie/year or episode identity. No indexer query is performed."`
 }
 type FormatMatch struct {
 	Name   string `json:"name"`
@@ -57,6 +59,7 @@ type FormatMatch struct {
 }
 
 type FormatResult struct {
+	Languages    []string            `json:"languages,omitempty" doc:"Language codes used for scoring from audio tags or release labels. Unknown is und."`
 	ReleaseGroup string              `json:"release_group,omitempty" doc:"Release group parsed before label normalization, when recognized."`
 	Resolution   string              `json:"resolution,omitempty" doc:"Single resolution found in the sample release labels."`
 	Source       string              `json:"source,omitempty" doc:"Recognized source, or ambiguous for conflicting release labels."`

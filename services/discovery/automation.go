@@ -173,6 +173,9 @@ func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acqui
 	if err := s.attachBoxTitles(ctx, &q, r.Media, episodes); err != nil {
 		return preview, selection, err
 	}
+	if err := s.attachOriginalLanguage(ctx, &q, r.Media); err != nil {
+		return preview, selection, err
+	}
 	s.attachRuntime(ctx, &q, r.Media, episodes)
 	if s.catalog == nil || s.acquisition == nil {
 		return preview, selection, failure(503, "Could not reach the selected source")

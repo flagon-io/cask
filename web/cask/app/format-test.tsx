@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { SelectField, SelectItem } from "@/components/ui/select";
+import { languageChoices, languageName } from "./format-languages";
 import { sizeBytes } from "./format-conditions";
 import { reasons } from "./release-rejections";
 
@@ -19,12 +21,16 @@ export function FormatTest({ limits, valid }: {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ key: string; data?: Schema["FormatResult"]; error?: string }>();
   const [size, setSize] = useState("");
+  const [original, setOriginal] = useState("");
+  const usesLanguage = limits.formats?.some(f => f.conditions?.some(c => c.kind === "language"));
+  const needsOriginal = limits.formats?.some(f => f.conditions?.some(c => c.kind === "language" && c.value === "original"));
+  const originalLanguage = usesLanguage && original ? original : undefined;
   const needsSize = limits.formats?.some(f => f.conditions?.some(c => c.kind === "size"));
   const usesGroup = limits.formats?.some(f => f.conditions?.some(c => c.kind === "release_group"));
   const bytes = needsSize ? sizeBytes(Number(size)) : undefined;
-  const ready = valid && !busy && !!suffix.trim() &&
+  const ready = valid && !busy && !!suffix.trim() && (!needsOriginal || !!originalLanguage) &&
     (bytes === undefined || (Number.isSafeInteger(bytes) && bytes > 0));
-  const key = JSON.stringify([limits, suffix, bytes]);
+  const key = JSON.stringify([limits, suffix, bytes, originalLanguage]);
   const result = report?.key === key ? report : undefined;
 
   async function run() {
@@ -33,7 +39,7 @@ export function FormatTest({ limits, valid }: {
     try {
       const api = await authenticatedApiClient();
       const { data, error } = await api.POST("/api/v1/acquisition/format-test", {
-        body: { limits, suffix, size_bytes: bytes },
+        body: { limits, suffix, size_bytes: bytes, original_language: originalLanguage },
       });
       setReport({ key, data, error: data ? undefined : error?.detail ?? "Check the profile settings." });
     } catch {
@@ -53,6 +59,13 @@ export function FormatTest({ limits, valid }: {
           onChange={e => setSuffix(e.target.value)}
           onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (ready) void run(); } }}/>
       </Label>
+      {usesLanguage && <Label>Sample original language
+        <SelectField value={original} onValueChange={setOriginal}>
+          <SelectItem value="">{needsOriginal ? "Choose a language" : "Unknown"}</SelectItem>
+          {languageChoices.filter(v => v !== "original" && v !== "und").map(v =>
+            <SelectItem key={v} value={v}>{languageName(v)}</SelectItem>)}
+        </SelectField>
+      </Label>}
       {needsSize && <Label>Sample size (GiB)
         <Input type="number" min={0} step="any" placeholder="Whole release" value={size}
           onChange={e => setSize(e.target.value)}
@@ -65,6 +78,7 @@ export function FormatTest({ limits, valid }: {
       {result?.data && <div role="status" style={{overflowWrap:"anywhere"}}>
         <strong>{result.data.rejection ? reasons[result.data.rejection] : "Label checks passed"} · {result.data.score} points</strong>
         <p>Normalized text · {result.data.normalized}</p>
+        {result.data.languages && <p>Language labels {result.data.languages.map(languageName).join(", ")}</p>}
         {usesGroup && <p>Release group {result.data.release_group ?? "unknown"}</p>}
         {!!result.data.matched.length && <p>Matching formats · {result.data.matched.join(", ")}</p>}
         {result.data.matches?.map(match =>

@@ -95,7 +95,7 @@ func TestUnsupportedManagerFormats(t *testing.T) {
 		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":"0"},{"name":"max","value":2}]}`,
 		`{"implementation":"SizeSpecification","fields":[{"name":"max","value":0},{"name":"max","value":2}]}`,
 		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":3},{"name":"max","value":2}]}`,
-		`{"implementation":"LanguageSpecification","fields":[{"name":"value","value":1}]}`,
+		`{"implementation":"LanguageSpecification","fields":[{"name":"value","value":999}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":"(?=cam)"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":".*"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":2}]}`,

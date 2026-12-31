@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -27,8 +28,9 @@ type tmdb struct {
 }
 
 type tmdbMedia struct {
-	Regional regionalDates `json:"release_dates"`
-	Seasons  []struct {
+	OriginalLanguage string        `json:"original_language"`
+	Regional         regionalDates `json:"release_dates"`
+	Seasons          []struct {
 		Number *int `json:"season_number"`
 	} `json:"seasons"`
 	Collection *struct {
@@ -129,6 +131,9 @@ func (m tmdbMedia) media(kind string) (contract.Media, bool) {
 		return contract.Media{}, false
 	}
 	v := contract.Media{Kind: kind, TMDBID: m.ID, Title: shorten(title, 250), Overview: shorten(m.Overview, 1600)}
+	if code := medianame.TrackLanguage(m.OriginalLanguage); medianame.ValidReleaseLanguage(code) {
+		v.OriginalLanguage = code
+	}
 	if _, err := time.Parse(time.DateOnly, date); err == nil {
 		v.ReleaseDate = date
 	}

@@ -43,6 +43,33 @@ func (s *Service) attachBoxTitles(ctx context.Context, q *acquisition.MovieSearc
 	return nil
 }
 
+// Older requests can predate the language snapshot. Resolve their original
+// language only when it affects release selection.
+func (s *Service) originalLanguage(ctx context.Context, m contract.Media) string {
+	if m.OriginalLanguage != "" {
+		return m.OriginalLanguage
+	}
+	detail, err := s.provider.detail(ctx, s.token(), m.Kind, m.TMDBID)
+	if err != nil {
+		return ""
+	}
+	return detail.OriginalLanguage
+}
+
+func (s *Service) attachOriginalLanguage(ctx context.Context, q *acquisition.MovieSearch, m contract.Media) error {
+	if q.Rule == nil || !q.Rule.UsesLanguage() {
+		return nil
+	}
+	q.OriginalLanguage = m.OriginalLanguage
+	if q.Rule.UsesOriginalLanguage() {
+		q.OriginalLanguage = s.originalLanguage(ctx, m)
+		if !acquisition.ValidOriginalLanguage(q.OriginalLanguage) {
+			return failure(409, "Cannot verify the original language. Check TMDB or choose another profile.")
+		}
+	}
+	return nil
+}
+
 func (s *Service) attachRuntime(ctx context.Context, q *acquisition.MovieSearch, m contract.Media, episodes []contract.Episode) {
 	if q.Rule == nil || !q.Rule.UsesRuntime() {
 		return
