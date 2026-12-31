@@ -52,6 +52,10 @@ func (s *Service) runVideoChecks(ctx context.Context, batch, refresh time.Durati
 		if _, err := os.Stat(s.videoIndexPath()); !errors.Is(err, os.ErrNotExist) {
 			if err := s.checkVideoSchedule(ctx, &watch, open); err != nil && ctx.Err() == nil {
 				slog.Warn("Could not refresh the video file index")
+			} else if ctx.Err() == nil {
+				if err := s.scheduledStreams(ctx); err != nil && ctx.Err() == nil {
+					slog.Warn("Could not inspect indexed videos")
+				}
 			}
 		}
 		deadline := time.NewTimer(refresh)

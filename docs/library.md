@@ -5,6 +5,7 @@
 - [Local library](#local-library)
 - [Import files from disk](#import-files-from-disk)
 - [Track movie and episode file changes](#track-movie-and-episode-file-changes)
+- [Inspect video and audio streams](#inspect-video-and-audio-streams)
 - [Browse your library](#browse-your-library)
 - [Keep a restricted catalog separate](#keep-a-restricted-catalog-separate)
 - [Check music, books, audiobooks and comics](#check-music-books-audiobooks-and-comics)
@@ -62,6 +63,18 @@ Watch mode also scans every 15 minutes to catch missed events. Some network moun
 - **All files** searches the current inventory by relative path. A listed file may still need matching or conversion before playback.
 
 Scans follow the same video extensions, folder exclusions and directory limits as the local library. A failed scan keeps the last complete inventory. If a previously scanned top-level media directory disappears, restore the mount or directory before scanning again. An accessible but empty directory may look like missing files. Manual scans have a short request timeout. For a large library, schedule a scan to allow up to three minutes. File history never edits, deletes or automatically reacquires a video.
+
+## Inspect video and audio streams
+
+In **Library > File history**, run **Scan files** and choose **Inspect streams**. This administrator check covers indexed movie and TV files, including existing collections and videos added through **Import files**. It checks the whole inventory even when you have a search or filter open.
+
+- Open **All files** for resolution, video and main audio codecs, audio and subtitle track counts and inspection times. Labelled commentary counts as a track but cannot satisfy the main audio check.
+- Use **Unchecked** to see what's left. Each click spends up to nine seconds on up to 500 files. Unchecked videos go first, then the oldest inspections. Click again to continue.
+- Use **Stream warnings** to find files with no recognized main audio, unreadable or unsupported formats, and files that need a fresh scan. If a video changed or disappeared, check the mount and choose **Scan files** again. A successful scan discards results for changed or missing files.
+
+For automatic checks, choose **Hourly**, **Daily** or **Watch folders** and enable **Inspect indexed video and audio streams in the background**. This is off by default. Catalog works through pending files at startup and about every 15 minutes, even between inventory scans. Hourly and daily schedules allow 45 seconds per batch. Watch mode also checks after folder changes and uses nine seconds per batch. Background checks skip results less than 24 hours old. Choosing **Manual** disables background inspection and keeps past results.
+
+Catalog reads metadata from MP4, MOV, Matroska and WebM family files. A warning can mean that a format is unsupported or a check timed out. A recognized stream cannot guarantee playback or audible dialogue. These checks never download, convert or repair files. For recovery of managed imports, see [Wanted file checks](recovery.md).
 
 ## Browse your library
 

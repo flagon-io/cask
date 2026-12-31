@@ -1,11 +1,26 @@
 package contract
 
 type VideoIndexSettings struct {
+	Streams *bool `json:"streams,omitempty" doc:"Opt in to bounded background stream inspections alongside automatic file scans. Omit to preserve the setting."`
+
 	Revision int    `json:"revision" minimum:"0"`
 	Interval string `json:"interval" enum:"manual,hourly,daily,watch" doc:"Watch batches filesystem notifications with a 15 minute reconciliation scan."`
 }
 
+type VideoStreams struct {
+	State       string `json:"state" enum:"ok,no_audio,unknown,rescan"`
+	Checked     string `json:"checked" format:"date-time"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	Video       string `json:"video,omitempty"`
+	Audio       string `json:"audio,omitempty" doc:"First recognized audio codec excluding labelled commentary."`
+	AudioTracks int    `json:"audio_tracks"`
+	Subtitles   int    `json:"subtitles"`
+}
+
 type VideoIndexEntry struct {
+	Streams *VideoStreams `json:"streams,omitempty"`
+
 	File   string `json:"file" doc:"Path relative to the configured media root."`
 	Kind   string `json:"kind" enum:"movie,series"`
 	Bytes  int64  `json:"bytes" minimum:"0"`
@@ -15,6 +30,10 @@ type VideoIndexEntry struct {
 }
 
 type VideoIndexPage struct {
+	Unchecked      int  `json:"unchecked" doc:"Present videos without an inspection matching their indexed file identity."`
+	StreamWarnings int  `json:"stream_warnings"`
+	Inspecting     bool `json:"inspecting,omitempty"`
+
 	WatchStatus string             `json:"watch_status,omitempty" enum:"starting,active,fallback" doc:"Fallback means directory notifications are unavailable and a periodic scan will retry."`
 	Settings    VideoIndexSettings `json:"settings"`
 	LastScan    string             `json:"last_scan,omitempty" format:"date-time"`

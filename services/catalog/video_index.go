@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,6 +26,14 @@ const videoIndexSchema = `
  INSERT OR IGNORE INTO settings VALUES(1,0,'manual','',0,'[]');
  CREATE TABLE IF NOT EXISTS files(
   path TEXT PRIMARY KEY, kind TEXT, bytes INTEGER, issue TEXT, signature TEXT, change TEXT, at TEXT
+ ) WITHOUT ROWID;
+ CREATE TABLE IF NOT EXISTS stream_settings(
+  id INTEGER PRIMARY KEY CHECK (id=1), enabled INTEGER NOT NULL
+ );
+ INSERT OR IGNORE INTO stream_settings VALUES(1,0);
+ CREATE TABLE IF NOT EXISTS video_streams(
+  file TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, state TEXT NOT NULL,
+  checked TEXT NOT NULL, result TEXT NOT NULL
  ) WITHOUT ROWID;
  CREATE TABLE IF NOT EXISTS changes(
   path TEXT, kind TEXT, bytes INTEGER, issue TEXT, change TEXT, at TEXT
@@ -77,10 +84,7 @@ func (v *videoIndexScan) add(ctx context.Context, path, kind, issue string, info
 	if !utf8.ValidString(path) || len(path) > 4096 {
 		return errPersistence
 	}
-	signature := movieKey(path, info)
-	if signature == "" {
-		signature = fmt.Sprintf("%d/%d", info.ModTime().UnixNano(), info.Size())
-	}
+	signature := indexSignature(path, info)
 	_, err := v.insert.ExecContext(ctx, filepath.ToSlash(path), kind, info.Size(), issue, signature, scope, first, last)
 	return err
 }
@@ -158,7 +162,8 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time, wat
  WHERE change<>'missing' AND NOT EXISTS(SELECT 1 FROM observed WHERE observed.path=files.path)`, at); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DROP TABLE observed;
+	if _, err := tx.ExecContext(ctx, `DELETE FROM video_streams WHERE state='rescan' OR NOT EXISTS(SELECT 1 FROM observed WHERE observed.path=video_streams.file AND observed.signature=video_streams.fingerprint);
+ DROP TABLE observed;
  DELETE FROM changes WHERE rowid < (SELECT rowid FROM changes ORDER BY rowid DESC LIMIT 1 OFFSET 9999);
  DELETE FROM files WHERE path IN (SELECT path FROM files WHERE change='missing' ORDER BY at DESC,path LIMIT -1 OFFSET 250000)`); err != nil {
 		return err
@@ -220,20 +225,29 @@ func (s *Service) checkVideoSchedule(ctx context.Context, watch *videoWatch, ope
 
 func videoIndexPage(ctx context.Context, db *sql.DB, view, search string, offset int) (contract.VideoIndexPage, error) {
 	page := contract.VideoIndexPage{Entries: []contract.VideoIndexEntry{}}
-	if err := db.QueryRowContext(ctx, "SELECT revision,cadence,scanned,failed FROM settings WHERE id=1").Scan(&page.Settings.Revision, &page.Settings.Interval, &page.LastScan, &page.Failed); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT revision,cadence,scanned,failed,(SELECT enabled FROM stream_settings WHERE id=1) FROM settings WHERE id=1").Scan(&page.Settings.Revision, &page.Settings.Interval, &page.LastScan, &page.Failed, &page.Settings.Streams); err != nil {
 		return page, err
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE change<>'missing'),count(*) FILTER (WHERE change='missing'),count(*) FILTER (WHERE issue<>'' AND change<>'missing') FROM files`).Scan(&page.Present, &page.Missing, &page.Issues); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE change<>'missing'),count(*) FILTER (WHERE change='missing'),count(*) FILTER (WHERE issue<>'' AND change<>'missing'),
+ count(*) FILTER (WHERE change<>'missing' AND state IS NULL),
+ count(*) FILTER (WHERE change<>'missing' AND state<>'ok')`+indexedStreams).Scan(&page.Present, &page.Missing, &page.Issues, &page.Unchecked, &page.StreamWarnings); err != nil {
 		return page, err
 	}
-	query, order := " FROM files WHERE change<>'missing'", " ORDER BY path"
+	query, order := indexedStreams+" WHERE change<>'missing'", " ORDER BY path"
+	streams := "coalesce(result,'')"
 	switch view {
 	case "missing":
 		query = " FROM files WHERE change='missing'"
+		streams = "''"
+	case "streams":
+		query += " AND state<>'ok'"
+	case "unchecked":
+		query += " AND state IS NULL"
 	case "issues":
 		query += " AND issue<>''"
 	case "changes":
 		query = " FROM changes WHERE 1"
+		streams = "''"
 		order = " ORDER BY rowid DESC"
 	}
 	query += " AND instr(lower(path),lower(?))>0"
@@ -241,15 +255,19 @@ func videoIndexPage(ctx context.Context, db *sql.DB, view, search string, offset
 	if err := db.QueryRowContext(ctx, "SELECT count(*)"+query, search).Scan(&page.Total); err != nil {
 		return page, err
 	}
-	rows, err := db.QueryContext(ctx, "SELECT path,kind,bytes,issue,change,at"+query+order+" LIMIT 50 OFFSET ?", search, offset)
+	rows, err := db.QueryContext(ctx, "SELECT path,kind,bytes,issue,change,at,"+streams+query+order+" LIMIT 50 OFFSET ?", search, offset)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e contract.VideoIndexEntry
-		if err := rows.Scan(&e.File, &e.Kind, &e.Bytes, &e.Issue, &e.Change, &e.At); err != nil {
+		var data string
+		if err := rows.Scan(&e.File, &e.Kind, &e.Bytes, &e.Issue, &e.Change, &e.At, &data); err != nil {
 			return page, err
+		}
+		if data != "" && json.Unmarshal([]byte(data), &e.Streams) != nil {
+			return page, errPersistence
 		}
 		page.Entries = append(page.Entries, e)
 	}
