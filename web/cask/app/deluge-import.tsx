@@ -194,6 +194,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
   const [reading, setReading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [options, setOptions] = useState<Option[]>();
+  const [matchFilter, setMatchFilter] = useState("");
   const [chosen, setChosen] = useState<(Option & { assignment?: string })[]>([]);
   const [groups, setGroups] = useState<S["DelugeAssignmentGroup"][]>([]);
   const [editing, setEditing] = useState("");
@@ -243,6 +244,7 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     setChosen([]);
     setGroups([]);
     setOptions(undefined);
+    setMatchFilter("");
     setError("");
     setEditing("");
     setConfirmed(false);
@@ -250,6 +252,16 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
     setDirect(target);
     setReading(true);
   }
+
+  const query = matchFilter.trim().toLowerCase();
+  const filtered = (options ?? []).filter(v => !query || [
+    v.title, v.name, v.episode_title, v.air_date, v.quality, ...(v.parts ?? []),
+    ...("transfer_title" in v ? [v.client, v.transfer_title] : []),
+  ].some(text => text?.toLowerCase().includes(query)));
+  // Keep checked files visible through filter changes so confirmation
+  // always shows every import, including choices from another season.
+  const pinned = query ? (options ?? []).filter(v => chosen.includes(v) && !filtered.includes(v)) : [];
+  const visible = [...pinned, ...filtered];
 
   async function queue() {
     if (count) return close();
@@ -318,18 +330,24 @@ function ImportReview({ transfer, close, refresh }: { transfer?: Transfer; close
       {options && (options.length > 0 || groups.length > 0) && <>
         <p>Choose up to 12 matches. A movie set counts as one match. A combined video covers every episode in its range. {direct ? "Each match creates a one-time Wanted entry." : "Selected episodes from approved requests will appear in Wanted."} Cask will verify library ownership, then
           hardlink or copy the selected files. Deluge keeps the original files and seeding settings.</p>
+        {options.length > 12 && <>
+          <Input type="search" aria-label="Filter Deluge matches" placeholder="Filter by title, episode, date or filename"
+            value={matchFilter} onChange={e => setMatchFilter(e.target.value)} />
+          <small role="status">{filtered.length} of {options.length} matches. {chosen.length} selected. Selected files stay visible.</small>
+        </>}
         {!transfer && <div className="actions">
-          <Button variant="secondary" size="sm" disabled={busy || reading}
+          <Button variant="secondary" size="sm" disabled={busy || reading || !filtered.length}
             onClick={() => {
               const counts = new Map<string, number>();
               for (const v of options) for (const id of coveredIDs(v)) counts.set(id, (counts.get(id) ?? 0) + 1);
-              setChosen(options.filter(v => coveredIDs(v).every(id => counts.get(id) === 1)).slice(0,12));
+              const unique = filtered.filter(v => !chosen.includes(v) && coveredIDs(v).every(id => counts.get(id) === 1));
+              setChosen([...chosen, ...unique].slice(0,12));
               setConfirmed(false);
             }}>Select unique matches</Button>
           <Button variant="secondary" size="sm" disabled={busy || !chosen.length}
             onClick={() => { setChosen([]); setConfirmed(false); }}>Clear selection</Button>
         </div>}
-        {options.map((option) => {
+        {visible.map((option) => {
           const checked = chosen.includes(option);
           return <label key={option.key} className="monitor-check">
             <input type="checkbox" checked={checked}

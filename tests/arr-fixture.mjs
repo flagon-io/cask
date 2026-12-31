@@ -405,7 +405,8 @@ createServer(async (req,res) => {
     else if(path==="/tv/2000/season/3")body={season_number:3,episodes:[{season_number:3,episode_number:1,id:9031,name:"Double feature",air_date:"2026-01-01"},{season_number:3,episode_number:2,id:9032,name:"Finale",air_date:process.env.CASK_FIXTURE_MULTI&&existsSync("/tmp/postponed")?"2099-01-01":"2026-01-08"}]};
     else if(path==="/tv/2000/season/2"){
       body={season_number:2,episodes:[{season_number:2,episode_number:1,name:"Return",air_date:"2025-01-01"},{season_number:2,episode_number:2,name:"Departure",air_date:"2025-01-08"},{season_number:2,episode_number:3,name:"Unselected",air_date:"2025-01-15"}]};
-      if(process.env.CASK_FIXTURE_LIBRARY_BATCH)for(let n=4;n<=14;n++){
+      const lastEpisode=process.env.CASK_FIXTURE_LONG_SEASON?60:process.env.CASK_FIXTURE_LIBRARY_BATCH?14:3;
+      for(let n=4;n<=lastEpisode;n++){
         body.episodes.push({season_number:2,episode_number:n,id:9011+n,name:"Episode "+n,air_date:"2025-04-01"});
       }
       if(process.env.CASK_FIXTURE_ORDER||process.env.CASK_FIXTURE_MULTI||process.env.CASK_FIXTURE_EPISODE_IDS)body.episodes.forEach(ep=>ep.id=9011+ep.episode_number);

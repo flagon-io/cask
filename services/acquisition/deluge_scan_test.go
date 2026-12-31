@@ -16,7 +16,7 @@ import (
 
 func TestScanDelugeBacklog(t *testing.T) {
 	var observations, inspections atomic.Int32
-	var removed atomic.Bool
+	var removed, boxSet atomic.Bool
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Method string }
 		if json.NewDecoder(r.Body).Decode(&req) != nil {
@@ -50,6 +50,16 @@ func TestScanDelugeBacklog(t *testing.T) {
 			result = rows
 		case "core.get_torrent_status":
 			inspections.Add(1)
+			if boxSet.Load() {
+				files := make([]any, contract.MaxDelugeVideos)
+				selected := make([]int, len(files))
+				for i := range files {
+					files[i] = map[string]any{"index": i, "path": strings.Repeat("folder/", 110) + fmt.Sprintf("Planet.S01E%03d.webm", i+1), "size": 8745000}
+					selected[i] = 1
+				}
+				result = map[string]any{"state": "Seeding", "is_finished": true, "progress": 100, "save_path": "/downloads", "files": files, "file_progress": selected, "file_priorities": selected}
+				break
+			}
 			result = map[string]any{"state": "Paused", "is_finished": true, "progress": 100, "save_path": "/downloads", "files": []any{map[string]any{"index": 0, "path": "Planet.2023.webm", "size": 8745000}}, "file_progress": []float64{1}, "file_priorities": []int{1}}
 		default:
 			t.Error("unexpected write or method", req.Method)
@@ -91,6 +101,33 @@ func TestScanDelugeBacklog(t *testing.T) {
 	removed.Store(true)
 	if _, err := s.scanDeluge(ctx, selected); err == nil || inspections.Load() != 9 {
 		t.Fatal("changed transfer accepted")
+	}
+	removed.Store(false)
+	boxSet.Store(true)
+	in.After = ""
+	var all []contract.ExistingTransfer
+	for {
+		page, err := s.scanDeluge(ctx, in)
+		data, _ := json.Marshal(page)
+		if err != nil || len(data) >= 2<<20 || len(page.Sources) == 0 || len(page.Sources) >= 6 || len(all) > 7 {
+			t.Fatal("oversized scan", len(page.Sources), len(data), err)
+		}
+		for _, item := range page.Sources {
+			if len(item.Snapshot.File.Videos) != contract.MaxDelugeVideos || len(all) > 0 && item.TransferID <= all[len(all)-1].TransferID {
+				t.Fatal("pack truncated or repeated")
+			}
+			all = append(all, item.ExistingTransfer)
+		}
+		if page.Next == "" {
+			break
+		}
+		in.After = page.Next
+	}
+	if len(all) != 7 {
+		t.Fatal("missing transfer", len(all))
+	}
+	if _, err := s.scanDeluge(ctx, contract.DelugeScan{Selected: all}); err == nil {
+		t.Fatal("returned partial confirmation")
 	}
 }
 

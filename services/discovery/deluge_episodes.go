@@ -62,7 +62,7 @@ func (s *Service) delugeSeason(ctx context.Context, seasons, shared delugeSeason
 	if list, ok := seasons[key]; ok {
 		return list, nil
 	}
-	if len(seasons) >= 12 {
+	if len(seasons) >= 100 {
 		return contract.Season{}, failure(409, "Too many matching seasons in this torrent. Select individual episodes in Wanted.")
 	}
 	if list, ok := shared[key]; ok {

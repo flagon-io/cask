@@ -57,7 +57,7 @@ Keep each job in a separate completed folder. The client can report the final vi
 
 With Deluge, qBittorrent and Transmission, Cask can import a feature or episode bundled with previews. It skips videos in dedicated folders such as `Samples`, `Trailers` and `Extras`, plus explicit filename endings such as `.sample.mkv` or `-trailer.mp4`. All files stay in the transfer for seeding. When previews are present the remaining video must identify the movie by title and year or identify the selected episode. Exactly one complete video must match the requested scope. If several possible videos remain, an administrator can select **Choose video** on the failed import in **Requests** or **Wanted**. Review the filenames and sizes, then choose **Import selected video**. Cask retries the original import without adding a torrent. The selection applies only to this job, including later restoration from the same download.
 
-The picker handles up to 50 complete candidates. It excludes conflicting movie IDs, editions and episode numbers. Check the original client if the filenames are unclear or no matching files are available. If the selected file changes or another manager claims the title, Cask stops before publishing.
+The picker for failed imports handles up to 50 complete candidates. For a torrent already in Deluge, [Find in Deluge](deluge.md#find-wanted-movies-and-episodes-in-deluge) can review up to 500 selected videos per transfer. It excludes conflicting movie IDs, editions and episode numbers. Check the original client if the filenames are unclear or no matching files are available. If the selected file changes or another manager claims the title, Cask stops before publishing.
 
 ## Import a split movie from Deluge
 
