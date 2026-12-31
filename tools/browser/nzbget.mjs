@@ -58,10 +58,13 @@ const relay=createServer(async(req,res)=>{
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
     const body=Buffer.concat(chunks);
+    // NZBGet can request all articles before its append response reaches
+    // this relay. Count submissions when forwarded, including duplicates.
+    const submission=JSON.parse(body).method==="append" ? ++submissions : 0;
     const upstream=await fetch(rpcURL,{method:"POST",body,signal:AbortSignal.timeout(5000),
       headers:{Authorization:req.headers.authorization,"Content-Type":"application/json"}});
     const data=await upstream.text();
-    if(JSON.parse(body).method==="append"&&++submissions===2){
+    if(submission===2){
       accepted.resolve(JSON.parse(data).result);
       await resume.promise;
     }
