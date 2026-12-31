@@ -10,7 +10,11 @@ const api=base+"/api/v1/monitors/local-imports";
 let browser;
 try{
   await mkdir(intake+"batch",{recursive:true});
-  for(const name of ["feature.webm","batch/S02E01.webm","batch/return.webm","batch/sample.webm"])await writeFile(intake+name,video,{flag:"wx"});
+  const show="Fixture Discovery Series (2024)/Season 02";
+  await mkdir(intake+show,{recursive:true});
+  const movie="Fixture.Second.Movie.2026.720p.webm";
+  const sources=["feature.webm","batch/S02E01.webm","batch/return.webm",movie,show+"/S02E03.webm"];
+  for(const name of [...sources,"batch/sample.webm"])await writeFile(intake+name,video,{flag:"wx"});
   await symlink(intake+"feature.webm",intake+"alias.webm");
   run("node",["arr-fixture.mjs"]);
   const app=await startCask(2);
@@ -31,8 +35,20 @@ try{
   ]);
   assert.equal(list.status(),200);
   const files=await list.json();
-  assert.deepEqual(files.files.map(f=>f.name).sort(),["batch/S02E01.webm","batch/return.webm","feature.webm"]);
+  assert.deepEqual(files.files.map(f=>f.name).sort(),sources.sort());
   assert.ok(!JSON.stringify(files).includes("/data/"));
+  await button(dialog,"Select visible").click();
+  const [match]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===api+"/match"),
+    button(dialog,"Auto-match selected (5)").click()
+  ]);
+  assert.equal(match.status(),200);
+  assert.equal((await member.request.post(match.url(),{headers,data:match.request().postDataJSON()})).status(),403);
+  assert.deepEqual((await match.json()).items.flatMap(i=>i.choice?[i.choice.tmdb_id]:[]).sort(),[1001,2000]);
+  await dialog.getByText(/3 files need manual matching/).waitFor();
+  await dialog.getByText(/Fixture Second Movie.*TMDB 1001/).waitFor();
+  await dialog.getByText(/Fixture Discovery Series.*Unselected.*TMDB 2000/).waitFor();
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dialog.getByRole("checkbox",{name:/feature.webm/}).check();
   await button(dialog,"Match selected (1)").click();
   await dialog.getByLabel("Find a title").fill("#1003");
@@ -50,10 +66,10 @@ try{
   ]);
   assert.equal(response.status(),200);
   const preview=await response.json();
-  assert.equal(preview.items.length,3);
+  assert.equal(preview.items.length,5);
   assert.ok(preview.shared);
   assert.equal((await member.request.post(response.url(),{headers,data:response.request().postDataJSON()})).status(),403);
-  const queue=button(dialog,"Queue imports (3)");
+  const queue=button(dialog,"Queue imports (5)");
   await queue.waitFor();
   assert.ok(await queue.isDisabled());
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -66,20 +82,20 @@ try{
   const data=saved.request().postDataJSON();
   assert.equal((await member.request.put(api,{headers,data})).status(),403);
   assert.equal((await owner.request.put(api,{headers:await auth(owner),data})).status(),200);
-  await dialog.getByText("imported",{exact:true}).nth(2).waitFor({timeout:55000});
-  assert.equal(await dialog.getByRole("listitem").count(),3);
+  await dialog.getByText("imported",{exact:true}).nth(4).waitFor({timeout:55000});
+  assert.equal(await dialog.getByRole("listitem").count(),5);
   for(const item of preview.items){
     const dst=await stat("/data/media/"+item.destination,{bigint:true});
     const src=await stat(intake+item.name,{bigint:true});
     assert.equal(dst.dev,src.dev);
     assert.equal(dst.ino,src.ino);
   }
-  console.log("PASS: admin-only mixed batch, automatic episode labels, manual episode assignment, replay and hardlinks");
+  console.log("PASS: admin-only mixed batch, automatic movie and episode suggestions, manual episode assignment, replay and hardlinks");
   await restart(app,null,null,2);
   await owner.reload();
   await button(owner,"Import files").click();
   await button(dialog,"Recent jobs").click();
-  await dialog.getByText("imported",{exact:true}).nth(2).waitFor();
+  await dialog.getByText("imported",{exact:true}).nth(4).waitFor();
   await button(dialog,"Files").click();
   await button(dialog,"Scan folder").click();
   await dialog.getByLabel(/Show queued and previously imported files/).check();
@@ -87,6 +103,7 @@ try{
   await member.bringToFront();
   await member.goto(base+"/#library");
   await member.reload();
+  await button(member,"Fixture Second Movie").waitFor();
   await button(member,"Fixture Automatic Movie").waitFor();
   assert.equal(await button(member,"Import files").count(),0);
   await button(member,"Fixture Discovery Series").click();
@@ -95,8 +112,10 @@ try{
   await player.getByText("S02E01",{exact:true}).waitFor();
   await button(player,"Next S02E02").click();
   await player.getByText("S02E02",{exact:true}).waitFor();
+  await button(player,"Next S02E03").click();
+  await player.getByText("S02E03",{exact:true}).waitFor();
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
-  console.log("PASS: local import history and member playback of both episodes survived restart without a download client");
+  console.log("PASS: local import history and member playback of all three episodes survived restart without a download client");
 }finally{
   shutdown();
   await browser?.close();

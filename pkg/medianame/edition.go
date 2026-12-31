@@ -90,6 +90,19 @@ func EditionPath(relative, title, year, id string) bool {
 	return EditionFile(name, title, year, id)
 }
 
+// DetectedEdition returns only an unambiguous cut from the movie filename.
+func DetectedEdition(relative, title, year string) string {
+	if !UnlabelledEdition(path.Dir(relative), title, year) {
+		return ""
+	}
+	for _, e := range editions {
+		if EditionFile(path.Base(relative), title, year, e.id) {
+			return e.id
+		}
+	}
+	return ""
+}
+
 // LibraryEdition recognizes only the canonical filename suffix. Never
 // return arbitrary filename text to playback clients.
 func LibraryEdition(name string) string {

@@ -97,6 +97,10 @@ type DelugeFollowInput struct {
 type LocalImportsInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 }
+type MatchLocalImportsInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.LocalImportMatchInput
+}
 type LocalImportSelectionInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.LocalImportSelection
@@ -263,6 +267,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	})
 	huma.Register(hapi, op("list-local-import-jobs", "GET", "monitors/local-imports/jobs", "List current and recent local import jobs"), func(ctx context.Context, i *LocalImportsInput) (*connectionOutput[contract.LocalImportJobs], error) {
 		return discoveryCall[contract.LocalImportJobs](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "jobs"), "GET", i.Authorization, nil, true)
+	})
+	huma.Register(hapi, op("match-local-imports", "POST", "monitors/local-imports/match", "Suggest TMDB identities for selected local videos without importing them"), func(ctx context.Context, i *MatchLocalImportsInput) (*connectionOutput[contract.LocalImportMatches], error) {
+		return discoveryCall[contract.LocalImportMatches](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "match"), "POST", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("review-local-imports", "POST", "monitors/local-imports/review", "Check local movie and episode files and preview library destinations"), func(ctx context.Context, i *LocalImportSelectionInput) (*connectionOutput[contract.LocalImportReview], error) {
 		return discoveryCall[contract.LocalImportReview](ctx, cfg, verifier, client, monitors.JoinPath("local-imports", "review"), "POST", i.Authorization, i.Body, true)
