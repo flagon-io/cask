@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdir,rename,writeFile} from "node:fs/promises";
+import {mkdir,readFile,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {choose} from "./select.mjs";
 import {button,video,session,startCask,shutdown,run,restart} from "./transfer-setup.mjs";
@@ -71,6 +71,8 @@ try{
   await item.getByText("Complete",{exact:true}).waitFor();
   await panel.getByText("Scan history (2)").click();
   await button(panel,"Comics").click();
+  await item.getByText("Reading order").click();
+  assert.deepEqual(await item.locator("ol li").allTextContents(),["Sunrise #1-3.cbz","Sunrise #3.5.cbz","Sunrise #4.pdf"]);
   await panel.getByText("Series and volumes (0)").click();
   await panel.getByLabel("Series folder").fill("Volume 2");
   await panel.getByLabel("Specific volume").check();
@@ -118,6 +120,13 @@ try{
   await button(panel,"Scan folder").click();
   await item.getByText("Orbit #12").waitFor();
   await panel.getByText(/^Missing #13, #14/).waitFor();
+  await button(panel,"Edit schedule").click();
+  await panel.getByLabel("calendar",{exact:true}).check();
+  await panel.getByLabel("Following issues (calendar only)").fill("15 2020-04-30, 18 2099-01-15");
+  await button(panel,"Save schedule").click();
+  await panel.getByText("Missing #15",{exact:true}).waitFor();
+  await panel.getByText("Due 2099-01-15 (#18)").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await add(magazine,"Second #012.pdf");
   await button(panel,"Scan folder").click();
   await item.getByText("Check files").waitFor();
@@ -188,6 +197,23 @@ try{
   await button(panel,"Read remaining tags").click();
   await panel.getByText(/files left to inspect/).waitFor({state:"hidden"});
   await panel.getByText("1-50 of 132",{exact:true}).waitFor();
+  const inboxUrl = base+"/api/v1/catalog/collections/inbox?kind=books";
+  assert.equal((await member.request.post(inboxUrl,{headers:{Authorization:"Bearer "+token},data:{}})).status(),403);
+  const bookName="Sunset {isbn-9780131103627}.pdf";
+  await add("books/.incoming/New release",bookName);
+  await panel.getByText("Import watched releases").click();
+  await button(panel,"Review inbox").click();
+  await panel.getByText("1 ready to copy / 0 skipped").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(panel,"Copy release").click();
+  await panel.getByText("Copied to books.",{exact:false}).waitFor();
+  await panel.getByText("1-50 of 133",{exact:true}).waitFor();
+  for(const folder of ["books/.incoming/New release","books/New release"]){
+    assert.equal(await readFile(root+folder+"/"+bookName,"utf8"),"fixture");
+  }
+  await button(panel,"Review inbox").click();
+  await panel.getByText("0 ready to copy / 1 skipped").waitFor();
+  console.log("PASS: administrator reviewed and copied a watched ISBN once, preserving the source and denying member access");
   console.log("PASS: embedded music tags, track gap, creator search, timed audiobook chapters and continued metadata scans");
   await button(panel,"Close libraries").click();
   await button(shortcuts,"Audiobooks").click();
@@ -216,6 +242,10 @@ try{
   };
   const baseline=await scanFiles();
   assert.equal(baseline.present,1);
+  assert.equal(baseline.growth.bytes,video.length);
+  assert.equal(baseline.growth.change_bytes,0);
+  await files.getByText("Video storage trend").click();
+  await files.getByText(/Scan over at least seven days/).waitFor();
   assert.equal(baseline.unchecked,1);
   assert.equal((await member.request.post(indexURL+"/streams",{headers:{Authorization:"Bearer "+token}})).status(),403);
   await button(files,"Unchecked").click();

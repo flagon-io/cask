@@ -247,6 +247,7 @@ func (s *Service) Handler(token string) http.Handler {
 	}
 	mux.Handle("POST /v1/video-index/streams", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
 	mux.Handle("PUT /v1/video-index", auth.RequireService(token, http.HandlerFunc(s.serveVideoIndex)))
+	mux.Handle("POST /v1/collections/inbox", auth.RequireService(token, http.HandlerFunc(s.serveCollectionInbox)))
 	mux.Handle("PUT /v1/collections/watches", auth.RequireService(token, http.HandlerFunc(s.serveWatches)))
 	mux.Handle("POST /v1/comparison/sonarr-episodes", auth.RequireService(token, http.HandlerFunc(s.verifySonarrEpisodes)))
 	mux.Handle("POST /v1/comparison/wanted", auth.RequireService(token, http.HandlerFunc(s.verifyWanted)))

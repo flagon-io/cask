@@ -41,6 +41,51 @@ func TestAlbumCollaborations(t *testing.T) {
 	}
 }
 
+func TestComicInfoOrder(t *testing.T) {
+	g := newCollectionGroup("comics", "Sky {comicvine-12} [issues-101-103]")
+	add := func(name, number string) {
+		f, err := os.CreateTemp(t.TempDir(), "*.cbz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		z := zip.NewWriter(f)
+		w, err := z.Create("ComicInfo.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte("<ComicInfo><Series>Sky</Series><Publisher>House</Publisher><Number>" + number + "</Number></ComicInfo>")); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		st, _ := f.Stat()
+		tags := comicTags(f, st.Size())
+		if tags.Unreadable || tags.Issue != number {
+			t.Fatal(tags)
+		}
+		g.add("comics", name, "cbz", 1, false, false, tags)
+	}
+	add("Last", "103")
+	add("First #0101", "101")
+	add("Extra", "101.5")
+	result := g.finish("comics")
+	if result.Metadata.Publisher != "House" || result.State != "incomplete" || strings.Join(result.Gaps, ",") != "102" || strings.Join(result.ReadingOrder, ",") != "First #0101.cbz,Extra.cbz,Last.cbz" {
+		t.Fatal(result)
+	}
+	add("Middle #102", "104")
+	if g.State != "conflict" {
+		t.Fatal("accepted disagreeing ComicInfo number")
+	}
+	g = newCollectionGroup("comics", "Sky [issues-0-1]")
+	add("Prologue", "0")
+	add("Pilot", "1")
+	if g.finish("comics").State != "complete" {
+		t.Fatal("lost issue zero")
+	}
+}
+
 func tagBook(t *testing.T, target, doc string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {

@@ -64,6 +64,8 @@ Watch mode also scans every 15 minutes to catch missed events. Some network moun
 
 Scans follow the same video extensions, folder exclusions and directory limits as the local library. A failed scan keeps the last complete inventory. If a previously scanned top-level media directory disappears, restore the mount or directory before scanning again. An accessible but empty directory may look like missing files. Manual scans have a short request timeout. For a large library, schedule a scan to allow up to three minutes. File history never edits, deletes or automatically reacquires a video.
 
+Open **Video storage trend** to compare total movie and episode bytes with the oldest successful daily scan in the last 30 days. Each successful scan replaces that UTC day's sample. After at least seven days between observations, Cask projects the net daily change forward 30 days from the latest scan, with a floor of zero. Filters leave the trend unchanged. Hardlinks count per path. Use System health to check actual space on disk. A forecast never triggers cleanup.
+
 ## Inspect video and audio streams
 
 In **Library > File history**, run **Scan files** and choose **Inspect streams**. This administrator check covers indexed movie and TV files, including existing collections and videos added through **Import files**. It checks the whole inventory even when you have a search or filter open.

@@ -47,4 +47,4 @@
 .publication-watches fieldset {display:flex;flex-wrap:wrap;gap:10px;grid-column:1/-1}
 .publication-watches legend {font-size:.85rem;margin-bottom:6px}
 .publication-watches fieldset label,.publication-watches .publication-edition {display:flex;align-items:center;min-height:34px}
-.publication-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.publication-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}

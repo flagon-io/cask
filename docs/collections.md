@@ -36,7 +36,9 @@ Under **Audiobooks**, open **Authors and audio editions** to watch an author fol
 
 ## Comics
 
-Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Whole issues start at one. Label a collected edition `Sunrise #1-3.cbz` or `Sunrise #1-#3.pdf` to cover three issues with one file. Adding a separate `Sunrise #2.cbz` flags the overlap for review. A decimal issue like `#1.5` is an extra file. It cannot fill issue 1 or 2, and `#1.50` counts as the same extra. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Whole issues start at one by default. Use `[issues-0-5]` to include issue zero or `[issues-101-106]` for a later six-issue run. Each range can cover up to 10,000 issues. Label a collected edition `Sunrise #1-3.cbz` or `Sunrise #1-#3.pdf` to cover three issues with one file. Adding a separate `Sunrise #2.cbz` flags the overlap for review. A decimal issue like `#1.5` is an extra file. It cannot fill issue 1 or 2, and `#1.50` counts as the same extra. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+
+For CBZ files, a single root-level `ComicInfo.xml` up to 512 KiB can supply series, publisher and issue number. Cask checks that the number agrees with any explicit filename label. A disagreement needs review. It reads no pages or remote URLs. **Reading order** shows up to 32 files sorted by issue number, with decimal extras in sequence and a collected edition listed once. A conflict or ambiguous numbering hides the order.
 
 Under **Series and volumes**, follow a parent folder or choose **Specific volume** and enter a numeric Comic Vine volume ID and publication date. Add an issue count to the volume folder to identify gaps in that edition. Without an expected total, the volume needs review.
 
@@ -44,9 +46,27 @@ Under **Series and volumes**, follow a parent folder or choose **Specific volume
 
 Under **Books**, open **Authors and editions** to follow an author folder by name or enter a specific ISBN and publication date. The folder count includes all titles in folders of that name. An edition matches by ISBN across the books library. Under **Magazines**, open **Issue schedules** and enter the title, ISSN, first expected number, date and frequency. Cask checks ISSN digits and groups copies by ISSN and number. For example, `#012` and `#12` produce one issue flagged for review. Both files are preserved.
 
+Choose **calendar** for irregular issues. Set the first issue and date, then enter subsequent issue numbers and dates under **Following issues**, for example `15 2027-03-01, 18 2027-07-20`. Numbers must increase and dates cannot go backwards. Only listed numbers count, with up to 100 additional dates per title and 1,000 across the shelf. Use **Edit schedule** to correct dates or add later issues. Review and copy from the inbox uses the same due dates. Switching back to a regular frequency discards the custom dates.
+
 ## Scheduled checks
 
-On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not look up publisher catalogs or acquire books and magazines. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not query publisher catalogs or submit downloads for these shelves. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+
+## Import watched releases
+
+An administrator can review completed local releases against a shelf's active watches. Use a lowercase shelf directory. Inside its hidden `.incoming` directory place one complete release per folder. The folder name becomes the destination inside the shelf. Ordinary scans ignore the inbox.
+
+| Example under the library root | Watch |
+| --- | --- |
+| `music/.incoming/Sunrise {mbid-00000000-0000-4000-8000-000000000001} [tracks-2]/01.flac` and `02.flac` | Release UUID, embedded artist or release group |
+| `books/.incoming/Author/Sunrise {isbn-9780306406157}.pdf` | Author folder or ISBN |
+| `audiobooks/.incoming/Sunrise {isbn-9780306406157} [chapters-1]/01.flac` | ISBN |
+| `magazines/.incoming/Orbit May {issn-0317-8471}/Orbit #12.pdf` | Due issue in an ISSN schedule |
+| `comics/.incoming/Sunrise {comicvine-1200} [issues-2]/Sunrise #1-2.cbz` | Comic Vine volume |
+
+Open **Import watched releases** and choose **Review inbox**. Check the ID, formats, size and destination. **Copy release** stages an independent copy, verifies the source and watches again and publishes the folder together. Existing folders and existing provider IDs are skipped. Use a unique folder per edition. A different lossless release of the same album can satisfy a group watch while retaining the earlier edition. Rescan after a timeout before retrying. Move processed inbox folders out when ready. No scan or copy deletes the original.
+
+The inbox accepts up to 32 folders, each with up to 64 files and 8 GiB total. Use one file per book or magazine issue. Include only supported media, without subfolders or links. Supply a stable release ID and complete track, chapter or issue totals. File labels are local assertions. Cask does not check publisher records or validate the contents of PDFs or comics. Finish pending shelf metadata scans before copying. Keep batches small enough for 128 new probes in four seconds and a 40-second copy and verification request. Publication requires Linux support for atomic rename without replacement. After a crash, inspect hidden `.cask-incoming-*` staging folders before reclaiming space.
 
 ## Scan history
 

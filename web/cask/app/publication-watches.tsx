@@ -26,6 +26,8 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
   const heading = {music:"Artists and releases", comics:"Series and volumes", books:"Authors and editions",
     audiobooks:"Authors and audio editions", magazines:"Issue schedules"}[kind];
   const watches = report.items.map(item => item.watch);
+  const [editing, setEditing] = useState<{index:number; revision:number}>();
+  const current = editing && editing.revision === report.revision ? watches[editing.index] : undefined;
   const disabled = busy || saving;
   async function save(next: Watch[], form?: HTMLFormElement) {
     setSaving(true);
@@ -44,6 +46,7 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
         throw Error();
       } else {
         form?.reset();
+        setEditing(undefined);
         setEdition(false);
         reload();
       }
@@ -65,19 +68,32 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
       watch.identifier = value("identifier");
       watch.first_date = value("date");
     }
+    if (watch.frequency === "calendar" && value("calendar")) {
+      const rows = value("calendar").split(",").map(field => field.trim().match(/^(\d{1,5})\s+(\d{4}-\d{2}-\d{2})$/));
+      if (rows.some(row => !row)) {
+        setError("Use an issue number and date for each entry, separated by commas. For example, 15 2027-03-01, 18 2027-07-20.");
+        return;
+      }
+      watch.following_issues = rows.map(row => ({number:Number(row![1]), date:row![2]}));
+    }
     if (music) {
       if (!edition && value("album_artist_id")) watch.album_artist_id = value("album_artist_id");
       watch.require_lossless = fields.has("lossless") || undefined;
       watch.release_group = edition && fields.has("group") || undefined;
     }
-    void save([...watches, watch], event.currentTarget);
+    if (editing && !current) {
+      setEditing(undefined);
+      setError("The schedule changed. Open it again to edit the latest version.");
+      return;
+    }
+    void save(editing ? watches.map((w,i) => i===editing.index ? watch : w) : [...watches, watch], event.currentTarget);
   }
   return <section className="publication-watches">
     {report.failed && <p role="alert">Scheduled scan failed. Check the folder and scan again. Previous results are shown.</p>}
     <details>
       <summary>{heading} ({watches.length})</summary>
       <p>Follow local arrivals every 15 minutes. Scan the folder for an immediate check. Files stay in place.</p>
-      <form onSubmit={add}>
+      <form onSubmit={add} key={current?.identifier ?? "new"}>
         {!serial && <>
           <label>{music ? "Artist or folder" : comics ? "Series folder" : "Author folder"}<Input name="author" required maxLength={160}/></label>
           <label className="publication-edition"><input type="checkbox" checked={edition}
@@ -87,21 +103,27 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
           {music && <label className="publication-edition"><input type="checkbox" name="lossless"/> Require lossless audio</label>}
         </>}
         {(serial || edition) && <>
-          <label>{serial ? "Magazine title" : music ? "Album title" : comics ? "Volume title" : "Book title"}<Input name="title" required maxLength={160}/></label>
+          <label>{serial ? "Magazine title" : music ? "Album title" : comics ? "Volume title" : "Book title"}<Input name="title" defaultValue={current?.title} required maxLength={160}/></label>
           <label>{serial ? "ISSN" : music ? "MusicBrainz UUID" : comics ? "Comic Vine volume ID" : "ISBN"}
-            <Input name="identifier" required maxLength={music ? 36 : 24}/></label>
+            <Input name="identifier" defaultValue={current?.identifier} readOnly={!!current} required maxLength={music ? 36 : 24}/></label>
           {music && <label className="publication-edition"><input type="checkbox" name="group"/> Use a release group ID and accept any edition</label>}
-          <label>{serial ? "First issue date" : music ? "Release date" : "Publication date"}<Input type="date" name="date" required min="1900-01-01" max="9998-12-31"/></label>
+          <label>{serial ? "First issue date" : music ? "Release date" : "Publication date"}<Input type="date" name="date" defaultValue={current?.first_date} required min="1900-01-01" max="9998-12-31"/></label>
         </>}
         {serial && <>
-          <label>First issue number<Input name="issue" type="number" min={1} max={99999} defaultValue={1} required/></label>
+          <label>First issue number<Input name="issue" type="number" min={1} max={99999} defaultValue={current?.first_issue ?? 1} required/></label>
           <fieldset><legend>Frequency</legend>
-            {["weekly","monthly","quarterly","yearly"].map(value=><label key={value}>
-              <input type="radio" name="frequency" value={value} defaultChecked={value==="monthly"}/>{value}
+            {["weekly","monthly","quarterly","yearly","calendar"].map(value=><label key={value}>
+              <input type="radio" name="frequency" value={value} defaultChecked={value===(current?.frequency ?? "monthly")}/>{value}
             </label>)}
           </fieldset>
+          <label>Following issues (calendar only)
+            <Input name="calendar" maxLength={1900} placeholder="15 2027-03-01, 18 2027-07-20"
+              defaultValue={current?.following_issues?.map(i => i.number+" "+i.date).join(", ")}/>
+          </label>
+          <small>Choose calendar for irregular issues. After the first issue, enter each number and date in order. Only listed issues are expected.</small>
         </>}
-        <Button type="submit" disabled={disabled || watches.length>=100}>Add watch</Button>
+        <Button type="submit" disabled={disabled || (!current && watches.length>=100)}>{current ? "Save schedule" : "Add watch"}</Button>
+        {editing && <Button type="button" variant="secondary" disabled={disabled} onClick={()=>setEditing(undefined)}>Cancel edit</Button>}
       </form>
       {error && <p role="alert">{error}</p>}
     </details>
@@ -119,7 +141,12 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
             {scanned && !!gaps?.length && <small>Missing {gaps.join(", ")}{(missing>gaps.length || (!!incomplete && gaps.length===12))?"...":""}</small>}
             {next_date && <small>Due {next_date}{next_issue ? " (#"+next_issue+")" : ""}</small>}
           </div>
-          <Button variant="secondary" disabled={disabled} onClick={()=>save(watches.filter((_, i)=>i!==index))}>Unfollow</Button>
+          {serial && <Button variant="secondary" disabled={disabled} onClick={event=>{
+            setEditing({index,revision:report.revision});
+            const form = event.currentTarget.closest("section")?.querySelector("details");
+            if (form) {form.open=true; form.scrollIntoView({block:"nearest"})}
+          }}>Edit schedule</Button>}
+          <Button variant="secondary" disabled={disabled || !!editing} onClick={()=>save(watches.filter((_, i)=>i!==index))}>Unfollow</Button>
         </div>
       )}
     </div>

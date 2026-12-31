@@ -61,6 +61,8 @@ type collectionGroup struct {
 	totals      []int
 	numbers     map[[2]int]bool
 	issues      []issueSpan
+	firstIssue  int
+	readings    []comicFile
 	fractional  map[string]bool
 	ambiguous   bool
 	tagTotals   map[int]int
@@ -74,7 +76,19 @@ func newCollectionGroup(kind, folder string) *collectionGroup {
 	if parent := filepath.Dir(folder); parent != "." {
 		g.Creator = filepath.Base(parent)
 	}
-	if m := expectedTag.FindStringSubmatch(name); m != nil {
+	g.firstIssue = 1
+	if m := issueRange.FindStringSubmatch(name); kind == "comics" && m != nil {
+		start, _ := strconv.Atoi(m[1])
+		end, _ := strconv.Atoi(m[2])
+		name = strings.TrimSuffix(name, m[0])
+		if end < start || end-start >= 10000 {
+			g.State = "conflict"
+		} else {
+			g.firstIssue = start
+			g.Expected = end - start + 1
+			g.totals = []int{g.Expected}
+		}
+	} else if m := expectedTag.FindStringSubmatch(name); m != nil {
 		name = strings.TrimSuffix(name, m[0])
 		unit := map[string]string{"music": "tracks", "audiobooks": "chapters", "comics": "issues"}[kind]
 		if !strings.EqualFold(unit, m[1]) {
@@ -127,14 +141,14 @@ func (g *collectionGroup) add(kind, stem, format string, disc int, explicitDisc,
 		g.State = "conflict"
 		return
 	}
-	if kind == "music" || kind == "audiobooks" || format == "epub" || format == "fb2" {
+	if kind == "music" || kind == "audiobooks" || format == "epub" || format == "fb2" || kind == "comics" && format == "cbz" {
 		g.mergeTags(t)
 	}
 	if kind == "books" || kind == "magazines" {
 		return
 	}
 	if kind == "comics" {
-		g.addIssues(stem)
+		g.addIssues(stem, format, t.Issue)
 		return
 	}
 	match := unitNumber.FindStringSubmatch(stem)
@@ -390,7 +404,12 @@ func scanWithTags(ctx context.Context, library, kind string, cache *tagCache) ([
 				if err != nil {
 					return err
 				}
-				groups[base].add(kind, stem, format, disc, explicitDisc, info.Size() == 0, tags)
+				group := groups[base]
+				previous := len(group.readings)
+				group.add(kind, stem, format, disc, explicitDisc, info.Size() == 0, tags)
+				if len(group.readings) > previous {
+					group.readings[previous].name = name
+				}
 			}
 		}
 	}
