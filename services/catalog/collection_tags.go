@@ -21,11 +21,11 @@ import (
 // Keep probes out of the SQLite transaction. Only commit new observations and
 // evict stale tags together with a successful inventory. No paths are stored.
 type collectionTags struct {
-	Title, Creator, ReleaseGroup, ProviderID, Language, Narrator, Publisher, Codec string
-	Track, Tracks, Disc, Discs, Chapters                                           int
-	ChapterTitles                                                                  []string
-	Unreadable, Conflict                                                           bool
-	Pending                                                                        bool `json:"-"`
+	Title, Creator, AlbumArtistID, ReleaseGroup, ProviderID, Language, Narrator, Publisher, Codec string
+	Track, Tracks, Disc, Discs, Chapters                                                          int
+	ChapterTitles                                                                                 []string
+	Unreadable, Conflict                                                                          bool
+	Pending                                                                                       bool `json:"-"`
 }
 
 type tagCache struct {
@@ -68,7 +68,7 @@ func (c *tagCache) save(ctx context.Context, tx *sql.Tx, kind string) error {
 
 func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, format string, info fs.FileInfo) (collectionTags, error) {
 	var out collectionTags
-	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && format == "epub")
+	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
 	if c == nil || info.Size() == 0 || !eligible {
 		return out, nil
 	}
@@ -78,6 +78,10 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	}
 	id := sha256.Sum256([]byte(fmt.Sprintf("%s/%s\x00%d:%d:%d:%d:%v", folder, name, stat.Dev, stat.Ino, info.Size(), info.ModTime().UnixNano(), stat.Ctim)))
 	key := string(id[:])
+	if kind == "music" {
+		// Reinspect cached albums once to include MusicBrainz artist IDs.
+		key = "artist-v1:" + key
+	}
 	if data, ok := c.previous[key]; ok {
 		delete(c.previous, key)
 		if json.Unmarshal(data, &out) != nil {
@@ -106,6 +110,8 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	}
 	if format == "epub" {
 		out = epubTags(f, info.Size())
+	} else if format == "fb2" {
+		out = fb2Tags(f)
 	} else {
 		out = audioTags(ctx, f, kind)
 	}
@@ -149,7 +155,7 @@ func (g *collectionGroup) mergeTags(t collectionTags) {
 	}
 	for dst, src := range map[*string]string{
 		&m.Title: t.Title, &m.Creator: t.Creator, &m.Language: t.Language, &m.Narrator: t.Narrator,
-		&m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
+		&m.AlbumArtistID: t.AlbumArtistID, &m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
 	} {
 		if src == "" {
 			continue

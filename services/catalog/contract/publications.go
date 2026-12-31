@@ -2,6 +2,7 @@ package contract
 
 // A watch belongs to one shelf. Dates use UTC calendar days.
 type PublicationWatch struct {
+	AlbumArtistID   string `json:"album_artist_id,omitempty" maxLength:"36" doc:"Match albums by MusicBrainz album artist UUID instead of a name. Music artist watches only."`
 	ReleaseGroup    bool   `json:"release_group,omitempty" doc:"Match any edition of this MusicBrainz release group."`
 	RequireLossless bool   `json:"require_lossless,omitempty" doc:"Flag music encoded in a lossy format."`
 	Author          string `json:"author,omitempty" maxLength:"160"`

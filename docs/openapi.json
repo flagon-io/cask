@@ -1820,6 +1820,10 @@
       "CollectionMetadata": {
         "additionalProperties": false,
         "properties": {
+          "album_artist_id": {
+            "description": "MusicBrainz album artist UUID from local tags.",
+            "type": "string"
+          },
           "chapter_titles": {
             "items": {
               "type": "string"
@@ -10797,6 +10801,11 @@
       "PublicationWatch": {
         "additionalProperties": false,
         "properties": {
+          "album_artist_id": {
+            "description": "Match albums by MusicBrainz album artist UUID instead of a name. Music artist watches only.",
+            "maxLength": 36,
+            "type": "string"
+          },
           "author": {
             "maxLength": 160,
             "type": "string"

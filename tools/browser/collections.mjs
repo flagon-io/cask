@@ -7,9 +7,9 @@ import {button,video,session,startCask,shutdown,run,restart} from "./transfer-se
 
 const base="http://127.0.0.1:8080";
 const root="/data/media/";
-async function add(folder,file){
+async function add(folder,file,data="fixture"){
   await mkdir(root+folder,{recursive:true});
-  await writeFile(root+folder+"/"+file,"fixture",{flag:"wx"});
+  await writeFile(root+folder+"/"+file,data,{flag:"wx"});
 }
 let browser;
 try{
@@ -20,8 +20,11 @@ try{
   await add(album+"/CD 1","02.flac");
   await add(album+"/CD 2","02.flac");
   await add("audiobooks/Author/Sunrise {isbn-9780306406157} [chapters-2]","01.m4b");
-  await add("books/Author","Sunrise {isbn-9780306406157}.epub");
-  await add("comics/Volume 2/Sunrise {comicvine-1200} [issues-1]","Sunrise #1.cbz");
+  await add("books/Author","Sunrise.fb2",'<FictionBook><description><title-info><author><first-name>River</first-name><last-name>Lane</last-name></author><book-title>Sunrise</book-title></title-info><publish-info><isbn>978-0-306-40615-7</isbn></publish-info></description><body/></FictionBook>');
+  const comics="comics/Volume 2/Sunrise {comicvine-1200} [issues-4]";
+  await add(comics,"Sunrise #1-3.cbz");
+  await add(comics,"Sunrise #3.5.cbz");
+  await add(comics,"Sunrise #4.pdf");
   const magazine="magazines/Orbit {issn-0317-8471}";
   await add(magazine,"Orbit #12.pdf");
   run("node",["arr-fixture.mjs"]);
@@ -57,6 +60,7 @@ try{
     await item.getByText("Sunrise",{exact:true}).waitFor();
     assert.equal(await item.count(),1);
     assert.ok((await item.innerText()).includes(id));
+    if(label==="Books")assert.ok((await item.innerText()).includes("River Lane"));
     assert.ok((await item.innerText()).includes(state));
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
@@ -75,6 +79,10 @@ try{
   await panel.getByLabel("Publication date").fill("2020-01-01");
   await button(panel,"Add watch").click();
   await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await add(comics,"Sunrise #2.cbz");
+  await button(panel,"Scan folder").click();
+  await item.getByText("Check files",{exact:true}).waitFor();
+  await panel.getByText("0 present / 0 missing / 1 to review").waitFor();
   await button(panel,"Audiobooks").click();
   await item.getByText("Missing (1)",{exact:true}).waitFor();
   await panel.getByText("Authors and audio editions (0)").click();
@@ -125,7 +133,8 @@ try{
   await mkdir(audio,{recursive:true});
   const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
   const group="00000000-0000-4000-8000-000000000029";
-  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group);
+  const artist="00000000-0000-4000-8000-000000000030";
+  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+artist);
   for(const n of [1,3])track(n,"flac");
   await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
   silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
@@ -155,6 +164,14 @@ try{
   track(2,"flac");
   await button(panel,"Scan folder").click();
   await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await panel.getByLabel("Artist or folder").fill("Alias");
+  await panel.getByLabel("MusicBrainz album artist UUID").fill(artist);
+  await button(panel,"Add watch").click();
+  const artistWatch=panel.locator(".publication-row").filter({hasText:"Alias"});
+  await artistWatch.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await panel.getByRole("searchbox").fill(artist);
+  await tagged.getByText("Album artist "+artist).waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("PASS: per-shelf watches, comic volume, independent audiobook, missing track, lossy copy, lossless completion");
   await button(panel,"Audiobooks").click();
