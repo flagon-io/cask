@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { AlbumComparison } from "./collection-metadata";
 import { CollectionInbox } from "./collection-inbox";
 import { PublicationWatches } from "./publication-watches";
 import "./local-collections.css";
@@ -167,8 +168,9 @@ function CollectionBrowser({ initial, close }: { initial: Kind; close: () => voi
         {data.items.map((item,i)=><li key={JSON.stringify([item.title,item.creator,item.provider_id,i])}>
           <div><strong>{item.title}</strong><small>{[item.creator,item.provider_id].filter(Boolean).join(" / ")}</small>
             <EmbeddedDetails item={item} />
+            {kind === "music" && <AlbumComparison key={JSON.stringify(item)} item={item}/>}
             {!!item.reading_order?.length && item.state !== "conflict" && <details>
-              <summary>Reading order</summary>
+              <summary>{kind==="audiobooks" ? "Chapter files" : "Reading order"}</summary>
               <ol>{item.reading_order.map(name => <li key={name}>{name}</li>)}</ol>
               {item.files > item.reading_order.length && <small>Showing the first {item.reading_order.length} files</small>}
             </details>}

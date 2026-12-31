@@ -25,6 +25,8 @@
 .collection-scan {background:var(--bg);padding:12px;border-radius:10px}
 .collection-browser small {display:block;font-size:.8rem;color:var(--muted);margin-top:3px}
 .collection-browser p {margin:12px 0;line-height:1.5;color:var(--muted)}
+.collection-browser input[type=file] {display:block;width:100%;max-width:100%;font-size:.8rem;margin:8px 0}
+.collection-browser li > div:first-child {min-width:0}
 .collection-browser summary {cursor:pointer;font-weight:600}
 .collection-search {margin:18px 0;flex-wrap:wrap}
 .collection-search input[type=search] {flex:1 1 190px;min-width:0}

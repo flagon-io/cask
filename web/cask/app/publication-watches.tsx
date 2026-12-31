@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { AuthorCatalog } from "./collection-metadata";
 import { ShelfSearch } from "./shelf-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,6 +129,8 @@ export function PublicationWatches({ kind, report, scanned, busy, reload }: Prop
       </form>
       {error && <p role="alert">{error}</p>}
     </details>
+    {(kind === "books" || kind === "audiobooks") &&
+      <AuthorCatalog watches={watches} disabled={disabled} add={watch=>void save([...watches,watch])}/>}
     <div aria-live="polite">
       {report.items.map(({watch, present, missing, conflicts, incomplete, lossy, gaps, next_date, next_issue}, index) =>
         <div className="publication-row" key={watch.album_artist_id ? "artist:" + watch.album_artist_id : watch.identifier ? (watch.release_group ? "group:" : "edition:") + watch.identifier : "creator:" + watch.author}>

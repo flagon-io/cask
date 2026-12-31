@@ -209,6 +209,12 @@ func publicationReport(kind string, settings contract.PublicationSettings, items
 			add(item.ProviderID, item)
 		}
 		add("creator:"+strings.ToLower(item.Creator), item)
+		if (kind == "books" || kind == "audiobooks") && item.Metadata != nil {
+			creator := item.Metadata.Creator
+			if creator != "" && !strings.EqualFold(creator, item.Creator) {
+				add("creator:"+strings.ToLower(creator), item)
+			}
+		}
 		if kind == "music" && item.Metadata != nil {
 			m := item.Metadata
 			for _, artist := range m.AlbumArtistIDs {

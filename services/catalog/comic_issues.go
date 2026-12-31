@@ -15,7 +15,7 @@ var comicPrefix = regexp.MustCompile(`(?i)^issue[ ._-]*`)
 
 type issueSpan struct{ first, last int }
 
-type comicFile struct {
+type orderedFile struct {
 	position int64
 	name     string
 }
@@ -47,7 +47,7 @@ func (g *collectionGroup) addIssues(stem, format, issue string) {
 	first, _ := strconv.Atoi(m[1])
 	maxIssue := g.firstIssue + g.Expected - 1
 	fractional, _ := strconv.Atoi((m[3] + "0000")[:4])
-	g.readings = append(g.readings, comicFile{int64(first)*10000 + int64(fractional), stem + "." + format})
+	g.readings = append(g.readings, orderedFile{int64(first)*10000 + int64(fractional), stem + "." + format})
 	if m[3] != "" {
 		// Decimal issues are supplemental. Compare as exact decimal text.
 		fraction := strings.TrimRight(m[3], "0")
@@ -86,6 +86,13 @@ func sameIssue(a, b []string) bool {
 	return strings.TrimRight(a[3], "0") == strings.TrimRight(b[3], "0")
 }
 
+func (g *collectionGroup) setReadingOrder() {
+	slices.SortFunc(g.readings, func(a, b orderedFile) int { return int(a.position - b.position) })
+	for _, f := range g.readings[:min(len(g.readings), 32)] {
+		g.ReadingOrder = append(g.ReadingOrder, f.name)
+	}
+}
+
 // Keep one interval per file even for large collected editions.
 func (g *collectionGroup) finishIssues() {
 	slices.SortFunc(g.issues, func(a, b issueSpan) int { return a.first - b.first })
@@ -103,10 +110,7 @@ func (g *collectionGroup) finishIssues() {
 		return
 	}
 	if !g.ambiguous {
-		slices.SortFunc(g.readings, func(a, b comicFile) int { return int(a.position - b.position) })
-		for _, f := range g.readings[:min(len(g.readings), 32)] {
-			g.ReadingOrder = append(g.ReadingOrder, f.name)
-		}
+		g.setReadingOrder()
 	}
 	if g.ambiguous || g.Expected == 0 {
 		g.State = "unverified"
