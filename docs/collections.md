@@ -58,6 +58,14 @@ An administrator can expand **Find a release** on a missing edition, album, volu
 
 **Send to Deluge** repeats the search, verifies that the listing and bindings are unchanged, checks the torrent hash, size, file layout and allowed extensions, and scans the library again before submission. No magnets, nested folders, unrelated attachments or read-only clients are accepted. A lossless watch checks extensions before submission and needs verified audio codecs at import. A changed watch, occupied identity or incomplete scan blocks submission. Check **Activity** before retrying an uncertain result. Cask retains the last 512 dispatch receipts across restarts. Deluge also checks for an existing swarm.
 
+### Copy from Deluge after completion
+
+For a direct handoff, configure **Client folder** for Deluge before requesting the release. Set the mapped download subfolder if needed. Catalog needs the same read-only downloads mount as Discovery. New collection transfers use a separate `cask-collections/<dispatch UUID>` directory below that client root. Existing torrents and the daemon's defaults stay unchanged. With no explicit mapping use the manual inbox below.
+
+After the download finishes, reopen **Find a release**, select the source and client and choose **Check completed download**. Check the destination and size, then choose **Copy completed release**. Use **Scan folder** to refresh the watch. Catalog copies the files into a new folder and leaves the download available for seeding.
+
+This checks the most recent confirmed dispatch for that client and watch. Deluge must report every file selected, complete and seeding or paused. The layout must still match the verified torrent. Use a flat release folder with the same identifiers and totals as the inbox examples below. A standalone book file is also supported if its name or metadata supplies the watched ISBN. A title match at search time cannot substitute for an ID at import. A missing receipt, changed mapping, unidentifiable release or mismatched file blocks direct import. The local inbox remains available for independently prepared releases.
+
 ## Import watched releases
 
 An administrator can review completed local releases against a shelf's active watches. Use a lowercase shelf directory. Inside its hidden `.incoming` directory place one complete release per folder. The folder name becomes the destination inside the shelf. Ordinary scans ignore the inbox.

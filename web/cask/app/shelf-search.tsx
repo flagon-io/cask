@@ -34,20 +34,20 @@ export function ShelfSearch({kind, watch, revision, issues}: Pick<Search, "kind"
       setBusy(false);
     }
   }
-  async function search(selection?: string) {
+  async function search(selection?: string, completed = false) {
     setError("");
     setBusy(true);
     try {
       const api = await authenticatedApiClient();
       const {data} = await api.POST("/api/v1/acquisition/collections/search", {body:{
-        kind, watch, revision, source_id:source, client_id:client, selection,
+        kind, watch, revision, source_id:source, client_id:client, selection, completed,
         issue: issue ? Number(issue.slice(1)) : undefined,
       }});
       if (!data) throw Error();
       setResult(data);
     } catch {
       setResult(undefined);
-      setError(selection ? "Could not confirm the download. Check Activity and rescan the shelf before retrying." :
+      setError(completed ? "Check the completed client folder, file list, watch and embedded or labelled ID. Rescan the shelf before retrying." : selection ? "Could not confirm the download. Check Activity and rescan the shelf before retrying." :
         "Search unavailable. Rescan the shelf and check the watch and connections.");
     } finally {
       setBusy(false);
@@ -73,15 +73,23 @@ export function ShelfSearch({kind, watch, revision, issues}: Pick<Search, "kind"
       </SelectField>
       <Button variant="secondary" disabled={busy || !source || !client} onClick={() => search()}>Search this indexer</Button>
       {result?.status === "preview" && (result.items.length ? <>
-        <p>Check the title and edition. Each button sends one torrent to the selected client's default folder. Import is separate.</p>
+        <p>Check the title and edition. Each button sends one torrent to the selected client. A configured client root routes it into a separate cask-collections folder. Import is separate.</p>
         {result.items.map(item => <div key={item.selection}>
           <strong>{item.title}</strong>
           <small>{Math.ceil(item.bytes/1048576)} MiB</small>
           <Button disabled={busy} onClick={() => search(item.selection)}>Send to Deluge</Button>
         </div>)}
       </> : <small>No matching torrent files with a size and hash.</small>)}
-      {result?.status === "submitted" && <p role="status">Submitted. Follow the transfer in Activity. Place the completed release in {kind}/.incoming/ for review.</p>}
-      {result && result.status !== "preview" && result.status !== "submitted" &&
+      {result?.status === "submitted" && <p role="status">Submitted. Follow the transfer in Activity.</p>}
+      {clients.some(c => c.id === client && c.remote_download_root) ?
+        <Button variant="secondary" disabled={busy || !source} onClick={() => search(undefined, true)}>Check completed download</Button> :
+        client && <small>Place completed releases under {kind}/.incoming/ for review.</small>}
+      {result?.status === "ready" && result.items.map(item => <div key={item.selection}>
+        <small>Copy {Math.ceil(item.bytes/1048576)} MiB into {kind}/{item.title}/. The download stays in place.</small>
+        <Button disabled={busy} onClick={() => search(item.selection,true)}>Copy completed release</Button>
+      </div>)}
+      {result?.status === "imported" && <p role="status">Copied to the library. Scan the folder to refresh the watch.</p>}
+      {result && (result.status === "blocked" || result.status === "needs_review") &&
         <p role="alert">Check Activity and Deluge before trying another release. The download could not be confirmed.</p>}
     </>)}
   </details>;

@@ -15,7 +15,9 @@ async function add(folder,file,data="fixture"){
 }
 let browser;
 let uploads=0;
-const info="d6:lengthi333e4:name8:Book.pdf12:piece lengthi16384e6:pieces20:01234567890123456789e";
+const deliveryName="Sunset {isbn-9780131103627}.pdf";
+let deliveryDir="";
+const info="d6:lengthi333e4:name"+deliveryName.length+":"+deliveryName+"12:piece lengthi16384e6:pieces20:01234567890123456789e";
 const hash=createHash("sha1").update(info).digest("hex");
 const sourceId="00000000-0000-7000-8000-000000000011";
 const clientId="00000000-0000-7000-8000-000000000012";
@@ -31,7 +33,16 @@ const shelfFixture=createServer(async(req,res)=>{
   let result=true;
   if(rpc.method==="auth.login")res.setHeader("Set-Cookie","_session_id=test");
   if(rpc.method==="core.get_session_state")result=[];
+  if(rpc.method==="core.get_config_values")result={move_completed:false};
+  if(rpc.method==="core.get_torrent_status"){
+    result={state:"Seeding",is_finished:true,progress:100,save_path:deliveryDir,
+      files:[{path:deliveryName,index:0,size:333}],file_progress:[1],file_priorities:[1]};
+  }
   if(rpc.method==="core.add_torrent_file"){
+    deliveryDir=rpc.params[2].download_location;
+    assert.match(deliveryDir,/^\/data\/torrents\/cask-collections\/[a-f0-9-]{36}$/);
+    await mkdir(deliveryDir,{recursive:true});
+    await writeFile(deliveryDir+"/"+deliveryName,Buffer.alloc(333,1),{flag:"wx"});
     assert.equal(rpc.params[0],hash+".torrent");
     uploads++;
     result=hash;
@@ -143,7 +154,7 @@ try{
   for(const [id,kind,url] of [[sourceId,"torznab",origin+"/feed"],[clientId,"deluge",origin]]){
     const saved=await admin.request.put(base+"/api/v1/acquisition/connections/"+id,{
       headers:{Authorization:"Bearer "+auth,"If-None-Match":"*"},
-      data:{name:"Fixture "+kind,url,kind,is_enabled:true,secret:"fixture"}
+      data:{name:"Fixture "+kind,url,kind,is_enabled:true,secret:"fixture",...(kind==="deluge"?{remote_download_root:"/data/torrents"}:{})}
     });
     assert.equal(saved.status(),200);
   }
@@ -159,6 +170,17 @@ try{
   await button(missing,"Send to Deluge").click();
   await missing.getByText(/Submitted. Follow the transfer/).waitFor();
   assert.equal(uploads,1);
+  await button(missing,"Check completed download").click();
+  await button(missing,"Copy completed release").click();
+  await missing.getByText(/Copied to the library/).waitFor();
+  assert.deepEqual(await readFile(deliveryDir+"/"+deliveryName),Buffer.alloc(333,1));
+  assert.deepEqual(await readFile(root+"books/Sunset {isbn-9780131103627}/"+deliveryName),Buffer.alloc(333,1));
+  assert.equal(uploads,1);
+  await button(panel,"Scan folder").click();
+  await missing.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await panel.getByLabel("Author folder").fill("New release");
+  await button(panel,"Add watch").click();
+  await panel.getByText("Authors and editions (3)").waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("PASS: reviewed a missing ISBN, checked the verified torrent and sent it once with explicit approval");
   await button(panel,"Magazines").click();
@@ -248,10 +270,10 @@ try{
   await button(panel,"Scan folder").click();
   await button(panel,"Read remaining tags").click();
   await panel.getByText(/files left to inspect/).waitFor({state:"hidden"});
-  await panel.getByText("1-50 of 132",{exact:true}).waitFor();
+  await panel.getByText("1-50 of 133",{exact:true}).waitFor();
   const inboxUrl = base+"/api/v1/catalog/collections/inbox?kind=books";
   assert.equal((await member.request.post(inboxUrl,{headers:{Authorization:"Bearer "+token},data:{}})).status(),403);
-  const bookName="Sunset {isbn-9780131103627}.pdf";
+  const bookName="Moon {isbn-9780140328721}.pdf";
   await add("books/.incoming/New release",bookName);
   await panel.getByText("Import watched releases").click();
   await button(panel,"Review inbox").click();
@@ -259,7 +281,7 @@ try{
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await button(panel,"Copy release").click();
   await panel.getByText("Copied to books.",{exact:false}).waitFor();
-  await panel.getByText("1-50 of 133",{exact:true}).waitFor();
+  await panel.getByText("1-50 of 134",{exact:true}).waitFor();
   for(const folder of ["books/.incoming/New release","books/New release"]){
     assert.equal(await readFile(root+folder+"/"+bookName,"utf8"),"fixture");
   }

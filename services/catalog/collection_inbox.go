@@ -63,6 +63,7 @@ type packageFile struct {
 }
 
 type collectionPackage struct {
+	sourceName string
 	contract.CollectionOffer
 	files []packageFile
 }
@@ -196,6 +197,10 @@ func wantedPackage(kind string, item contract.CollectionEntry, settings contract
 }
 
 func (s *Service) reviewInbox(ctx context.Context, kind, selection string) (contract.CollectionInbox, error) {
+	return s.reviewPackages(ctx, kind, selection, nil)
+}
+
+func (s *Service) reviewPackages(ctx context.Context, kind, selection string, delivery *contract.ShelfDelivery) (contract.CollectionInbox, error) {
 	out := contract.CollectionInbox{Offers: []contract.CollectionOffer{}}
 	db, err := s.progressStore()
 	if err != nil || s.library == "" {
@@ -215,30 +220,49 @@ func (s *Service) reviewInbox(ctx context.Context, kind, selection string) (cont
 		return out, err
 	}
 	defer shelf.Close()
-	inbox, err := pinnedChild(shelf, ".incoming")
+	var inbox *os.Root
+	if delivery == nil {
+		inbox, err = pinnedChild(shelf, ".incoming")
+	} else {
+		if delivery.Revision != settings.Revision || delivery.Watch < 0 || delivery.Watch >= len(settings.Watches) {
+			return out, errStaleOffer
+		}
+		inbox, err = s.deliveryRoot(delivery)
+	}
 	if err != nil {
 		return out, err
 	}
 	defer inbox.Close()
-	entries, err := packageEntries(inbox, 32)
-	if err != nil {
-		return out, err
-	}
+
 	now := time.Now().UTC()
 	cache := &tagCache{remaining: 128, fresh: map[string][]byte{}}
 	var candidates []collectionPackage
 	seen := map[string]int{}
-	for _, entry := range entries {
-		if ctx.Err() != nil {
-			return out, ctx.Err()
-		}
-		p, err := inspectPackage(ctx, inbox, kind, entry.Name(), settings.Revision, cache)
+	if delivery != nil {
+		p, err := inspectDelivery(ctx, inbox, delivery, settings, cache, now)
 		if err != nil {
-			continue
+			return out, err
 		}
-		seen[p.Item.ProviderID]++
-		if wantedPackage(kind, p.Item, settings, now) {
-			candidates = append(candidates, p)
+		candidates = append(candidates, p)
+		seen[p.Item.ProviderID] = 1
+	} else {
+		entries, err := packageEntries(inbox, 32)
+		if err != nil {
+			return out, err
+		}
+		out.Skipped = len(entries)
+		for _, entry := range entries {
+			if ctx.Err() != nil {
+				return out, ctx.Err()
+			}
+			p, err := inspectPackage(ctx, inbox, kind, entry.Name(), settings.Revision, cache)
+			if err != nil {
+				continue
+			}
+			seen[p.Item.ProviderID]++
+			if wantedPackage(kind, p.Item, settings, now) {
+				candidates = append(candidates, p)
+			}
 		}
 	}
 	check := func() (map[string]bool, error) {
@@ -292,6 +316,16 @@ func (s *Service) reviewInbox(ctx context.Context, kind, selection string) (cont
 				if err != nil {
 					return err
 				}
+				if delivery != nil {
+					fresh, err := s.deliveryRoot(delivery)
+					if err != nil {
+						return err
+					}
+					defer fresh.Close()
+					if !sameChild(fresh, ".", inbox) {
+						return errStaleOffer
+					}
+				}
 				if current[id] {
 					return errStaleOffer
 				}
@@ -304,6 +338,6 @@ func (s *Service) reviewInbox(ctx context.Context, kind, selection string) (cont
 	if selection != "" {
 		return out, errStaleOffer
 	}
-	out.Skipped = len(entries) - len(out.Offers)
+	out.Skipped = max(0, out.Skipped-len(out.Offers))
 	return out, nil
 }
