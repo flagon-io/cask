@@ -59,17 +59,21 @@ export function TorrentVideos({ job, title, refresh, disabled }: {
     }
   }
 
+  const splitMovie = videos.some(v => v.parts?.length);
   return <>
     <Button variant="secondary" disabled={disabled} onClick={() => void inspect()}>Choose video</Button>
     {open && <Review title="Choose a torrent video" busy={busy} error={error}
-      close={() => setOpen(false)} apply={apply} commit="Import selected video" disabled={disabled || !key}>
-      <p>Select the completed file for <strong>{title}</strong>. Cask will retry the original import with its existing settings. All files stay in the torrent.</p>
+      close={() => setOpen(false)} apply={apply} commit={splitMovie ? "Import all parts" : "Import selected video"} disabled={disabled || !key}>
+      {splitMovie
+        ? <p>Check the order and confirm every part of <strong>{title}</strong> is listed, including the final disc. Cask will add them together and leave the torrent intact.</p>
+        : <p>Select the completed file for <strong>{title}</strong>. Cask will retry the original import with its existing settings. All files stay in the torrent.</p>}
       {busy && !videos.length && <p role="status">Checking files on the original client...</p>}
       {videos.map((video, index) => <label className="monitor-check" key={video.key}>
         <input type="radio" name="torrent-video" disabled={busy} checked={key === video.key}
           onChange={() => choose(video.key)}/>
         <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
           {index+1}. <bdi>{video.name}</bdi> ({video.size.toLocaleString()} bytes)
+          {video.parts?.map((name, part) => <span key={part} style={{display:"block"}}>Part {part+1} - <bdi>{name}</bdi></span>)}
         </span>
       </label>)}
     </Review>}

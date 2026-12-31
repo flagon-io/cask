@@ -4,18 +4,12 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
-
-// A final marker belongs to the file, never the movie folder. A year or
-// provider tag after "Part 2" is part of a title, not a disc marker.
-var discSuffix = regexp.MustCompile(`(?i)(?:^|[ ._-]+)(cd|disc|disk|pt|part)[ ._-]*(0?[1-9]|[1-9][0-9])(?:[ ._-]*of[ ._-]*(0?[1-9]|[1-9][0-9]))?$`)
 
 type moviePart struct {
 	stem, family, edition string
@@ -30,17 +24,11 @@ func parseMoviePart(name, group string) moviePart {
 	if edition != "" {
 		stem = strings.TrimSuffix(stem, " {edition-"+medianame.EditionLabel(edition)+"}")
 	}
-	m := discSuffix.FindStringSubmatchIndex(stem)
-	if m == nil || strings.EqualFold(stem, group) {
+	base, family, part, total := medianame.MoviePart(stem)
+	if part == 0 || strings.EqualFold(stem, group) {
 		return moviePart{}
 	}
-	base := stem[:m[0]]
-	family := strings.ToLower(stem[m[2]:m[3]])
-	part, _ := strconv.Atoi(stem[m[4]:m[5]])
-	total := 0
-	if m[6] >= 0 {
-		total, _ = strconv.Atoi(stem[m[6]:m[7]])
-	}
+	family = strings.ToLower(family)
 	if group == "" {
 		// Don't collapse loose sequels like "Film Part 1" into one movie.
 		label := localName.FindStringSubmatch(base)

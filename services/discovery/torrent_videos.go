@@ -13,6 +13,7 @@ import (
 )
 
 type videoCandidate struct {
+	parts  []processing.Receipt
 	option contract.TorrentVideoOption
 	source processing.Receipt
 	file   acquisition.TransferFile
@@ -28,6 +29,9 @@ func torrentVideoKey(j fulfillmentJob, candidate acquisition.TransferFile, sourc
 func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j fulfillmentJob, file acquisition.TransferFile) []videoCandidate {
 	if file.Usenet || file.Status != "ambiguous" || len(file.Videos) < 2 || len(file.Videos) > 50 || j.Selection == nil {
 		return nil
+	}
+	if set, ok := s.movieSet(ctx, r, j, file); ok {
+		return []videoCandidate{set}
 	}
 	var out []videoCandidate
 	seen := map[string]bool{}
@@ -52,7 +56,7 @@ func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j ful
 		}
 		seen[key] = true
 		option := contract.TorrentVideoOption{Key: key, Name: v.Name, Size: v.Size}
-		out = append(out, videoCandidate{option, source, candidate})
+		out = append(out, videoCandidate{option: option, source: source, file: candidate})
 	}
 	return out
 }

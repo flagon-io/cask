@@ -35,9 +35,10 @@ type FulfillmentAction struct {
 }
 
 type TorrentVideoOption struct {
-	Key  string `json:"key" pattern:"^[a-f0-9]{64}$"`
-	Name string `json:"name"`
-	Size int64  `json:"size" minimum:"1"`
+	Parts []string `json:"parts,omitempty" doc:"Ordered filenames for a split movie. One selection imports the complete set."`
+	Key   string   `json:"key" pattern:"^[a-f0-9]{64}$"`
+	Name  string   `json:"name"`
+	Size  int64    `json:"size" minimum:"1"`
 }
 
 type TorrentVideoReview struct {

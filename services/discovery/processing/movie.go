@@ -92,6 +92,10 @@ var ErrEncode = errors.New("video conversion failed")
 // Import never removes a download. Publish only a complete, synced output via
 // a same-directory no-replace link. Unsupported filesystems fail closed.
 func Import(ctx context.Context, downloads, library string, m Movie) error {
+	return importVideo(ctx, downloads, library, m, "", "")
+}
+
+func importVideo(ctx context.Context, downloads, library string, m Movie, stage, suffix string) error {
 	if m.ReacquireFolder != 0 && (m.Restore == nil || m.VerifiedQuality == "" || m.BeforePublish == nil || m.Restore.VacantFolder(library) != m.ReacquireFolder) {
 		return ErrChanged
 	}
@@ -189,6 +193,10 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 	dir, name, err := m.destination()
 	if err != nil {
 		return err
+	}
+	if stage != "" {
+		dir = stage
+		name += suffix
 	}
 	originalName := name + ext
 	if m.ReacquireFolder != 0 {
