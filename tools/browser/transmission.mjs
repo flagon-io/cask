@@ -3529,6 +3529,15 @@ async function test(){
   assert.ok(seeding.uploadedEver>=sent);
   assert.ok(seeding.uploadRatio>0);
   await owner.bringToFront();
+  if(client==="transmission"){
+    // Set labels only on this test's disposable daemon, outside Cask.
+    const changed=await fetch("http://127.0.0.1:9091/transmission/rpc",{
+      method:"POST",signal:AbortSignal.timeout(3000),
+      headers:{"X-Transmission-Session-Id":sid,Authorization:"Basic "+Buffer.from("fixture:fixture").toString("base64")},
+      body:JSON.stringify({method:"torrent-set",arguments:{ids:[movie.hash],labels:["archive","household"]}}),
+    });
+    assert.equal((await changed.json()).result,"success");
+  }
   if(checkLabel)await observe.populate();
   await button(owner,"Activity").click();
   if(checkLabel){
@@ -3563,6 +3572,15 @@ async function test(){
     console.log("PASS: Deluge confirmed the per-torrent ratio settings with daemon defaults intact");
   }
   await owner.getByText("Ratio "+seeding.uploadRatio.toFixed(2),{exact:true}).waitFor();
+  if(client==="transmission"){
+    await owner.getByLabel("Filter transfers").fill("household archive");
+    await button(owner,"Filter").click();
+    await owner.locator("table").getByText(/Label .*household/).waitFor();
+    const history=owner.locator("details").filter({hasText:"Torrent history"});
+    await history.locator("summary").click();
+    await history.getByText(/Label .*archive/).first().waitFor();
+    console.log("PASS: filtered Transmission labels in Activity and observed history");
+  }
   await owner.getByText("Uploaded "+(seeding.uploadedEver/1000).toFixed(1)+" KB",{exact:true}).waitFor();
   await owner.getByText(/^Up .*\/s$/).waitFor();
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

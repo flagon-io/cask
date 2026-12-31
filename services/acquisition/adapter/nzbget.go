@@ -49,6 +49,7 @@ func (s *nzbgetAdapter) call(ctx context.Context, c Connection, method string, p
 }
 
 type nzbgetJob struct {
+	Category                                                    string
 	NZBID                                                       int64
 	NZBName, Name, NZBFilename, Kind, Status, FinalDir, DestDir string
 	FileSizeHi, FileSizeLo, RemainingSizeHi, RemainingSizeLo    *uint32
@@ -139,7 +140,9 @@ func (s *nzbgetAdapter) Observe(ctx context.Context, c Connection) ([]Transfer, 
 		if paused && (state == "queued" || state == "downloading") {
 			state = "paused"
 		}
-		items = append(items, observed("usenet", j.key(), j.title(), state, j.progress(), nzbgetBytes(j.FileSizeHi, j.FileSizeLo), nil, nil))
+		item := observed("usenet", j.key(), j.title(), state, j.progress(), nzbgetBytes(j.FileSizeHi, j.FileSizeLo), nil, nil)
+		item.Category = j.Category
+		items = append(items, item)
 	}
 	return items, len(jobs) > maxTransfers, nil
 }

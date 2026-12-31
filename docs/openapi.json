@@ -957,6 +957,10 @@
             "description": "Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests.",
             "type": "boolean"
           },
+          "category": {
+            "description": "Transfer category reported by the client.",
+            "type": "string"
+          },
           "connection_id": {
             "format": "uuid",
             "type": "string"
@@ -14868,6 +14872,10 @@
       "TransferChange": {
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "description": "Transfer category reported by the client.",
+            "type": "string"
+          },
           "connection_id": {
             "format": "uuid",
             "type": "string"

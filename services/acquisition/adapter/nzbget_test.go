@@ -155,7 +155,7 @@ func TestNZBGetPreflightAndAcknowledgement(t *testing.T) {
 }
 
 func TestNZBGetPausedQueue(t *testing.T) {
-	job := nzbgetJob{NZBID: 8, NZBFilename: "Show.nzb", Name: "Show", Kind: "NZB"}
+	job := nzbgetJob{Category: "Shows", NZBID: 8, NZBFilename: "Show.nzb", Name: "Show", Kind: "NZB"}
 	for _, state := range []string{"QUEUED", "PAUSED", "DOWNLOADING", "UNPACKING"} {
 		job.Status = state
 		data, _ := json.Marshal([]nzbgetJob{job})
@@ -176,7 +176,7 @@ func TestNZBGetPausedQueue(t *testing.T) {
 			t.Fatal(state, got)
 		}
 		items, _, err := d.Observe(t.Context(), c)
-		if err != nil || len(items) != 1 || (items[0].Status == "paused") != paused {
+		if err != nil || len(items) != 1 || items[0].Category != "Shows" || (items[0].Status == "paused") != paused {
 			t.Fatal(state, items, err)
 		}
 	}

@@ -44,7 +44,7 @@ type Transfer struct {
 	SeedingSeconds                                *int64
 	RatioAction                                   string
 	StopRatio                                     *float64
-	Label                                         string
+	Label, Category                               string
 	AddedUnix                                     int64
 	UploadBytesPerSecond, UploadedBytes           *int64
 	ShareRatio                                    *float64

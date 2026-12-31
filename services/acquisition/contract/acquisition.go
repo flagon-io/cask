@@ -169,6 +169,7 @@ type AcquisitionTransfer struct {
 	RatioAction            string           `json:"ratio_action,omitempty" enum:"continue,pause,remove,stop" doc:"Observed Deluge ratio rule. Stop indicates an unknown removal setting. Omitted if the stop setting is unknown."`
 	StopRatio              *float64         `json:"stop_ratio,omitempty" minimum:"0" doc:"Observed share ratio threshold when a ratio stop is enabled."`
 	Label                  string           `json:"label,omitempty" doc:"Client-reported transfer label when available."`
+	Category               string           `json:"category,omitempty" doc:"Transfer category reported by the client."`
 	AddedAt                string           `json:"added_at,omitempty" format:"date-time" doc:"Time the client added the transfer, when known."`
 	ID                     string           `json:"id"`
 	ConnectionID           string           `json:"connection_id" format:"uuid"`
@@ -194,6 +195,7 @@ type TransferChange struct {
 	SourceName     string           `json:"source_name"`
 	Title          string           `json:"title"`
 	Label          string           `json:"label,omitempty"`
+	Category       string           `json:"category,omitempty" doc:"Transfer category reported by the client."`
 	Status         string           `json:"status"`
 	ShareRatio     *float64         `json:"share_ratio,omitempty" minimum:"0"`
 	ObservedAt     string           `json:"observed_at" format:"date-time"`

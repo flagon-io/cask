@@ -113,8 +113,9 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 		item := contract.AcquisitionTransfer{ID: id, ConnectionID: c.ID, SourceName: c.Name, Protocol: r.Protocol, Title: title, Status: state, Progress: progress, SizeBytes: nonnegative(r.SizeBytes), DownloadBytesPerSecond: nonnegative(r.DownloadBytesPerSecond), ETASeconds: eta}
 		item.CanImportDeluge = c.Kind == "deluge" && c.Enabled && progress != nil && *progress == 1 && (state == "seeding" || state == "paused")
 		item.CanCrossSeed = s.cross != nil && c.Kind == "deluge" && s.canSubmit(c) && state == "seeding"
+		item.Label = adapter.CleanTitle(c.driverConnection(), r.Label)
+		item.Category = adapter.CleanTitle(c.driverConnection(), r.Category)
 		if r.Protocol == "torrent" {
-			item.Label = adapter.CleanTitle(c.driverConnection(), r.Label)
 			if r.AddedUnix > 0 && r.AddedUnix <= 253402300799 {
 				item.AddedAt = time.Unix(r.AddedUnix, 0).UTC().Format(time.RFC3339)
 			}
