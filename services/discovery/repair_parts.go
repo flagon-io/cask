@@ -188,8 +188,19 @@ func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j ful
 	if !valid {
 		return fail(missingAudioLanguage)
 	}
-	m.BeforePublish = func() bool { msg, _ := s.checkPartRepair(ctx, r, j); return msg == "" }
+	if j.conversion() {
+		var finish func()
+		ctx, finish = s.startMovieConversion(ctx, r.ID, j, &m)
+		defer finish()
+	}
+	m.BeforePublish = func() bool {
+		msg, _ := s.checkPartRepair(ctx, r, j)
+		return msg == "" && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
+	}
 	restored, err := j.MovieSet.Restore(ctx, s.roots.downloads, s.roots.library, m, j.MovieSources, j.RepairPart)
+	if err == processing.ErrOutputLimit {
+		return fail("Restoring this disc would exceed the saved size limit for the whole movie. Check the conversion settings and surviving discs.")
+	}
 	if err == processing.ErrSpace {
 		return fail("Free library space and check movie parts again.")
 	}

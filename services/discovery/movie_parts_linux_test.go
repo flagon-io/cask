@@ -86,9 +86,12 @@ func TestReviewMovieParts(t *testing.T) {
 		t.Fatal("split upgrade")
 	}
 	j.Upgrade = false
-	j.ImportMode = "selective"
-	if len(choice(a, b)) != 0 {
-		t.Fatal("split conversion")
+	j.ClientBinding = strings.Repeat("c", 64)
+	for _, mode := range []string{"selective", "transcode"} {
+		j.ImportMode = mode
+		if got := choice(a, b); len(got) != 1 || len(got[0].parts) != 2 {
+			t.Fatal("split conversion", mode, got)
+		}
 	}
 	j.ImportMode = "copy"
 	if err := os.Rename(filepath.Join(root, b), filepath.Join(root, "old")); err != nil {

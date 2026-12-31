@@ -8,9 +8,10 @@ import (
 
 // Progress is in media time. Duration may be absent on streamed inputs.
 type Progress struct {
-	Seconds  float64
-	Duration float64
-	Speed    float64
+	Disc, Discs int
+	Seconds     float64
+	Duration    float64
+	Speed       float64
 }
 
 // FFmpeg writes key=value records in arbitrary chunks. Never retain raw

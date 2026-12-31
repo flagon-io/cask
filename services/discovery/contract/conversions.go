@@ -8,6 +8,8 @@ type ConversionSettings struct {
 	Revision int `json:"revision" minimum:"0"`
 }
 type ConversionProgress struct {
+	Disc     int     `json:"disc,omitempty" minimum:"1" maximum:"12" doc:"Disc being encoded. Times and speed refer to this disc."`
+	Discs    int     `json:"discs,omitempty" minimum:"2" maximum:"12"`
 	Seconds  float64 `json:"seconds" minimum:"0" doc:"Media time processed so far."`
 	Duration float64 `json:"duration,omitempty" doc:"Estimated input duration in seconds when known."`
 	Speed    float64 `json:"speed,omitempty" doc:"Processing speed relative to real time."`
@@ -17,7 +19,7 @@ type ConversionItem struct {
 	RequestID     string              `json:"request_id" pattern:"^[a-f0-9]{32}$"`
 	Revision      int                 `json:"revision" minimum:"1"`
 	CanStop       bool                `json:"can_stop,omitempty"`
-	MaxOutputGiB  int                 `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
+	MaxOutputGiB  int                 `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum total MKV output size for the movie in GiB. Zero disables the limit."`
 	Progress      *ConversionProgress `json:"progress,omitempty"`
 	Title         string              `json:"title"`
 	Year          string              `json:"year"`

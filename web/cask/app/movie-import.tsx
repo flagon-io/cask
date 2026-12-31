@@ -83,7 +83,7 @@ export function MovieImport({ item, onQueued }: { item: Request; onQueued: () =>
           onChange={event => setLimit(event.target.value)} />
         {invalidLimit
           ? <p role="alert" className="notice error">Enter a whole number from 1 to 1,048,576 or leave blank.</p>
-          : <small>Stops the conversion if the new file exceeds this size. The download stays intact.</small>}
+          : <small>The limit covers the whole movie, including all discs. The download stays intact.</small>}
       </>}
       {error && <p className="notice error" role="alert">{error}</p>}
       </div>

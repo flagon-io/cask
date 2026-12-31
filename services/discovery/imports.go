@@ -493,26 +493,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return saved, err
 	}
 	if m.Transcode {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		defer cancel()
-		s.mu.Lock()
-		s.conversionID = r.ID
-		s.stopEncoder = cancel
-		s.mu.Unlock()
-		m.Encoder = j.Encoder
-		m.KeepSubtitles = j.KeepSubtitles
-		m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
-		// Progress is ephemeral. Do not rewrite state or advance the job revision
-		// on each FFmpeg report. The worker waits for stderr to drain before return.
-		m.Report = s.reportConversion
-		defer func() {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.stopEncoder = nil
-			s.conversionID = ""
-			s.conversionProgress = nil
-		}()
+		var finish func()
+		ctx, finish = s.startMovieConversion(ctx, r.ID, j, &m)
+		defer finish()
 	}
 	// Even direct hardlinks can wait on stream inspection. Check for new
 	// manager and library conflicts immediately before publication.
@@ -787,7 +770,7 @@ func (s *Service) sharedOffline(j fulfillmentJob) bool {
 func (s *Service) reportConversion(p processing.Progress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.conversionProgress = &contract.ConversionProgress{Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
+	s.conversionProgress = &contract.ConversionProgress{Disc: p.Disc, Discs: p.Discs, Seconds: p.Seconds, Duration: p.Duration, Speed: p.Speed}
 }
 
 func (j fulfillmentJob) extensionChange() string {

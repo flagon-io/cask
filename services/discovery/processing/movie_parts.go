@@ -29,12 +29,43 @@ func (m Movie) DiscName(stem, suffix string) string {
 	return strings.TrimSuffix(stem, tag) + suffix + tag
 }
 
+func (m Movie) setConversion() string {
+	if !m.Transcode {
+		return ""
+	}
+	if m.ReuseStreams {
+		return "selective"
+	}
+	return "transcode"
+}
+
+// A limit belongs to the whole movie. During repair only surviving discs
+// count towards it. Never pass zero remaining bytes as an unlimited budget.
+func (m Movie) forDisc(number, total int, others []Receipt) (Movie, error) {
+	if !m.Transcode {
+		return m, nil
+	}
+	if m.MaxOutputBytes > 0 {
+		for _, file := range others {
+			if file.Size <= 0 || uint64(file.Size) >= m.MaxOutputBytes {
+				return Movie{}, ErrOutputLimit
+			}
+			m.MaxOutputBytes -= uint64(file.Size)
+		}
+	}
+	if report := m.Report; report != nil {
+		m.Report = func(p Progress) { p.Disc, p.Discs = number, total; report(p) }
+		m.Report(Progress{})
+	}
+	return m, nil
+}
+
 // ImportMovieParts creates a new movie directory in one no-replace rename.
 // Keep the staging directory hidden from Catalog. Never merge a set into an
 // existing title or remove unrecognized files if staging is interrupted.
 func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, parts []Receipt) error {
 	if len(parts) < 2 || len(parts) > 12 || m.BeforePublish == nil || m.VerifiedQuality == "" ||
-		m.Transcode || m.Archive != nil || m.Restore != nil || m.Previous != nil || m.StageID != "" ||
+		m.Archive != nil || m.Restore != nil || m.Previous != nil || m.StageID != "" ||
 		m.LinkedMovie || m.AssignedEdition || m.Episode != 0 || m.Season != 0 {
 		return ErrSource
 	}
@@ -114,10 +145,14 @@ func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, p
 			return ErrChanged
 		}
 		seen[inode] = true
+		disc, err := m.forDisc(i+1, len(parts), staged)
+		if err != nil {
+			return err
+		}
 		var output Receipt
-		m.Receipt, m.ReviewedSource, m.Path, m.Size = &output, &part, part.Path, part.Size
+		disc.Receipt, disc.ReviewedSource, disc.Path, disc.Size = &output, &part, part.Path, part.Size
 		suffix := DiscSuffix(i+1, len(parts))
-		if err := importVideo(ctx, downloads, library, m, filepath.Join(top, temp), suffix); err != nil {
+		if err := importVideo(ctx, downloads, library, disc, filepath.Join(top, temp), suffix); err != nil {
 			return err
 		}
 		staged = append(staged, output)
@@ -155,7 +190,7 @@ func ImportMovieParts(ctx context.Context, downloads, library string, m Movie, p
 			staged[i].Path = filepath.Join(dir, filepath.Base(staged[i].Path))
 		}
 		_, inode := identity(pinned)
-		*m.Set = MovieSet{SourceKey: movieSourcesKey(parts), Folder: inode, Files: staged, Shared: m.Shared}
+		*m.Set = MovieSet{SourceKey: movieSourcesKey(parts), Folder: inode, Files: staged, Shared: m.Shared, Conversion: m.setConversion()}
 	}
 	return nil
 }
@@ -168,21 +203,31 @@ func movieSourcesKey(parts []Receipt) string {
 }
 
 type MovieSet struct {
-	SourceKey string    `json:"source_key"`
-	Folder    uint64    `json:"folder_inode"`
-	Files     []Receipt `json:"files"`
-	Shared    bool      `json:"shared"`
+	Conversion string    `json:"conversion,omitempty"`
+	SourceKey  string    `json:"source_key"`
+	Folder     uint64    `json:"folder_inode"`
+	Files      []Receipt `json:"files"`
+	Shared     bool      `json:"shared"`
 }
 
 func (set MovieSet) Valid(parts []Receipt) bool {
+	if set.Conversion != "" && set.Conversion != "selective" && set.Conversion != "transcode" {
+		return false
+	}
 	if len(set.Files) < 2 || len(set.Files) > 12 || len(parts) != len(set.Files) || set.Folder == 0 || set.SourceKey != movieSourcesKey(parts) {
 		return false
 	}
 	for i, f := range set.Files {
 		src := parts[i]
-		if !filepath.IsLocal(f.Path) || filepath.Clean(f.Path) != f.Path || f.Inode == 0 || f.Size != src.Size || f.Sample == "" || f.Sample != src.Sample ||
-			f.Device != set.Files[0].Device || filepath.Dir(f.Path) != filepath.Dir(set.Files[0].Path) ||
-			set.Shared && (f.Device != src.Device || f.Inode != src.Inode || f.Modified != src.Modified) {
+		if !filepath.IsLocal(f.Path) || filepath.Clean(f.Path) != f.Path || f.Inode == 0 || f.Size <= 0 || f.Sample == "" ||
+			f.Device != set.Files[0].Device || filepath.Dir(f.Path) != filepath.Dir(set.Files[0].Path) {
+			return false
+		}
+		if set.Conversion != "" {
+			if filepath.Ext(f.Path) != ".mkv" || slices.ContainsFunc(parts, func(p Receipt) bool { return p.Device == f.Device && p.Inode == f.Inode }) {
+				return false
+			}
+		} else if f.Size != src.Size || f.Sample != src.Sample || set.Shared && (f.Device != src.Device || f.Inode != src.Inode || f.Modified != src.Modified) {
 			return false
 		}
 		for _, prev := range set.Files[:i] {
@@ -259,7 +304,7 @@ func (set MovieSet) Survivors(library string) ([]Receipt, bool) {
 
 func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Movie, parts []Receipt, number int) (MovieSet, error) {
 	if !set.Valid(parts) || number < 1 || number > len(parts) || m.Shared != set.Shared || m.BeforePublish == nil ||
-		m.VerifiedQuality == "" || m.Transcode || m.Previous != nil || m.Restore != nil || m.StageID != "" || m.Archive != nil ||
+		m.VerifiedQuality == "" || m.setConversion() != set.Conversion || m.Previous != nil || m.Restore != nil || m.StageID != "" || m.Archive != nil ||
 		m.LinkedMovie || m.AssignedEdition || m.Episode != 0 || m.Season != 0 {
 		return set, ErrSource
 	}
@@ -269,7 +314,13 @@ func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Mo
 	}
 	for i, src := range parts {
 		ext := strings.ToLower(filepath.Ext(src.Path))
-		if !VideoExtension(ext) || set.Files[i].Path != filepath.Join(dir, m.DiscName(name, DiscSuffix(i+1, len(parts)))+ext) {
+		if !VideoExtension(ext) {
+			return set, ErrSource
+		}
+		if m.Transcode {
+			ext = ".mkv"
+		}
+		if set.Files[i].Path != filepath.Join(dir, m.DiscName(name, DiscSuffix(i+1, len(parts)))+ext) {
 			return set, ErrChanged
 		}
 	}
@@ -286,11 +337,15 @@ func (set MovieSet) Restore(ctx context.Context, downloads, library string, m Mo
 		current, ok := set.Survivors(library)
 		return ok && slices.Equal(current, prior)
 	}
+	m, err = m.forDisc(number, len(parts), prior)
+	if err != nil {
+		return set, err
+	}
 	var result Receipt
 	folder := set.Folder
 	m.MovieFolderInode = &folder
 	m.Path, m.Size, m.ReviewedSource, m.Receipt = src.Path, src.Size, &src, &result
-	if !m.Shared {
+	if !m.Shared && !m.Transcode {
 		m.copyModified = &missing.Modified
 	}
 	if err := importVideo(ctx, downloads, library, m, dir, DiscSuffix(number, len(parts))); err != nil {

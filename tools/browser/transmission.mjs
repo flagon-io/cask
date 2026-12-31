@@ -83,6 +83,7 @@ async function checkArchive(file,release){
 const deriveHash=process.argv.includes("--derive-hash");
 const chooseVideo=process.argv.includes("--choose-video");
 const movieSet=process.argv.includes("--movie-parts");
+const convertDiscs=movieSet&&process.argv.includes("--restore-conversion");
 const existingParts=process.argv.includes("--existing-parts");
 const partSuffix=n=>process.argv.includes("--watch-queue")?".Disc."+n+".of.2":".CD"+n;
 const extras=existingParts||movieSet||chooseVideo||process.argv.includes("--with-extras");
@@ -292,6 +293,12 @@ async function chooseTorrentVideo(member,release,container){
   const admin=await access(owner);
   assert.equal((await owner.request.put(url,{headers:admin,data:{key:"0".repeat(64)}})).status(),409);
   const dialog=owner.getByRole("dialog",{name:"Choose a torrent video"});
+  if(convertDiscs){
+    assert.equal(review.conversion?.mode,"selective");
+    assert.equal(review.conversion.max_output_gib,1);
+    assert.equal(review.conversion.keep_subtitles,true);
+    await dialog.getByText(/Selective MKV for every disc.*Limit the whole movie to 1 GiB/).waitFor();
+  }
   const submit=button(dialog,movieSet?"Import all parts":"Import selected video");
   assert.ok(await submit.isDisabled());
   await dialog.getByRole("radio",{name:movieSet?/Movie set.*CD1.*CD2/:new RegExp(release.title+"[.]webm")}).check();
@@ -1737,6 +1744,46 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function checkConvertedDiscs(app,member,dir){
+  const parts=[1,2].map(n=>libraryName+" - Disc "+n+" of 2.mkv");
+  const verify=async()=>{
+    assert.deepEqual((await readdir(dir)).sort(),parts);
+    for(const [i,part] of parts.entries()){
+      const output=dir+"/"+part;
+      const original=await stat(downloadRoot+"/"+title+"/"+title+".CD"+(i+1)+".webm",{bigint:true});
+      const installed=await stat(output,{bigint:true});
+      assert.ok(original.ino!==installed.ino||original.dev!==installed.dev);
+      const {streams}=JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","stream=codec_name","-of","json",output],{encoding:"utf8"}));
+      assert.deepEqual(streams.map(stream=>stream.codec_name),["h264","aac"]);
+    }
+    for(const file of movieFiles)assert.ok((await readFile(downloadRoot+"/"+title+"/"+file.name)).equals(file.bytes));
+    assert.equal((await transfers())[0].status,6);
+  };
+  await verify();
+  app=await restart(app,row(owner),member);
+  await owner.bringToFront();
+  await owner.reload();
+  const survivor=await stat(dir+"/"+parts[0],{bigint:true});
+  await unlink(dir+"/"+parts[1]);
+  await button(row(owner),"Check movie parts").click();
+  const dialog=owner.getByRole("dialog",{name:"Check movie parts"});
+  assert.ok(await dialog.getByRole("checkbox",{name:/Disc 1/}).isDisabled());
+  await dialog.getByRole("checkbox",{name:/Disc 2/}).check();
+  await button(dialog,"Restore selected disc").click();
+  await dialog.waitFor({state:"hidden"});
+  for(let i=0;i<300;i++){
+    if((await readdir(dir)).includes(parts[1]))break;
+    await sleep(250);
+  }
+  await owner.reload();
+  await row(owner).getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
+  app=await restart(app);
+  await verify();
+  const kept=await stat(dir+"/"+parts[0],{bigint:true});
+  assert.deepEqual([kept.ino,kept.mtimeNs],[survivor.ino,survivor.mtimeNs]);
+  return app;
+}
+
 async function repairMovieDiscs(app,member,container){
   const base="http://127.0.0.1:8080/api";
   const auth=async page=>{
@@ -3413,15 +3460,19 @@ async function test(){
     }
     if(movieSet){
       const dir="/data/media/movies/"+name;
-      const parts=[1,2].map(n=>name+" - Disc "+n+" of 2.webm");
-      assert.deepEqual((await readdir(dir)).sort(),parts);
-      for(const [i,part] of parts.entries()){
-        const original=await stat(downloadRoot+"/"+title+"/"+title+".CD"+(i+1)+".webm",{bigint:true});
-        const installed=await stat(dir+"/"+part,{bigint:true});
-        assert.ok(original.ino===installed.ino && original.dev===installed.dev);
+      if(convertDiscs){
+        app=await checkConvertedDiscs(app,member,dir);
+      }else{
+        const parts=[1,2].map(n=>name+" - Disc "+n+" of 2.webm");
+        assert.deepEqual((await readdir(dir)).sort(),parts);
+        for(const [i,part] of parts.entries()){
+          const original=await stat(downloadRoot+"/"+title+"/"+title+".CD"+(i+1)+".webm",{bigint:true});
+          const installed=await stat(dir+"/"+part,{bigint:true});
+          assert.ok(original.ino===installed.ino && original.dev===installed.dev);
+        }
+        app=await restart(app,row(owner),member);
+        await repairMovieDiscs(app,member,row(owner));
       }
-      app=await restart(app,row(owner),member);
-      await repairMovieDiscs(app,member,row(owner));
       await member.reload();
       await row(member).getByText("Imported",{exact:true}).waitFor();
       const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
@@ -3430,7 +3481,7 @@ async function test(){
       const {tracks}=await response.json();
       assert.deepEqual(tracks.map(x=>x.movie_part),[1,2]);
       assert.equal(tracks[0].next_part_id,tracks[1].id);
-      console.log("PASS: one approved set, ordered movie parts after restart, both hardlinked and the original torrent seeding");
+      console.log(convertDiscs?"PASS: converted and repaired an approved movie set in order while preserving Deluge seeding":"PASS: one approved set, ordered movie parts after restart, both hardlinked and the original torrent seeding");
       return;
     }
     assert.deepEqual(await readdir("/data/media/movies/"+name),[name+".webm"]);

@@ -2516,7 +2516,7 @@
             "type": "boolean"
           },
           "max_output_gib": {
-            "description": "Maximum staged MKV size in GiB. Zero disables the limit.",
+            "description": "Maximum total MKV output size for the movie in GiB. Zero disables the limit.",
             "format": "int64",
             "maximum": 1048576,
             "minimum": 0,
@@ -2579,6 +2579,19 @@
       "ConversionProgress": {
         "additionalProperties": false,
         "properties": {
+          "disc": {
+            "description": "Disc being encoded. Times and speed refer to this disc.",
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "discs": {
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 2,
+            "type": "integer"
+          },
           "duration": {
             "description": "Estimated input duration in seconds when known.",
             "format": "double",
@@ -5601,7 +5614,7 @@
             "type": "boolean"
           },
           "max_output_gib": {
-            "description": "Maximum staged MKV size in GiB. Zero disables the limit.",
+            "description": "Maximum total MKV output size for the movie in GiB. Zero disables the limit.",
             "format": "int64",
             "maximum": 1048576,
             "minimum": 0,
@@ -14800,6 +14813,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "conversion": {
+            "$ref": "#/components/schemas/ImportConfig",
+            "description": "Saved conversion settings for all parts of a split movie."
           },
           "videos": {
             "items": {

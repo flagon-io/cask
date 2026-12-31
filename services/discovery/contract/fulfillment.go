@@ -23,7 +23,7 @@ type FulfillmentRouteWrite struct {
 type ImportConfig struct {
 	FilenameTemplate string `json:"filename_template,omitempty" maxLength:"96" doc:"Movie filename template pinned to this import. Empty uses the default."`
 	KeepSubtitles    bool   `json:"keep_subtitles,omitempty"`
-	MaxOutputGiB     int    `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum staged MKV size in GiB. Zero disables the limit."`
+	MaxOutputGiB     int    `json:"max_output_gib,omitempty" minimum:"0" maximum:"1048576" doc:"Maximum total MKV output size for the movie in GiB. Zero disables the limit."`
 	Mode             string `json:"mode" enum:"copy,transcode,selective" doc:"Selective converts only non-H.264 video and non-AAC audio when creating an MKV."`
 }
 type ImportAction struct {
@@ -42,7 +42,8 @@ type TorrentVideoOption struct {
 }
 
 type TorrentVideoReview struct {
-	Videos []TorrentVideoOption `json:"videos" minItems:"1" maxItems:"50"`
+	Conversion *ImportConfig        `json:"conversion,omitempty" doc:"Saved conversion settings for all parts of a split movie."`
+	Videos     []TorrentVideoOption `json:"videos" minItems:"1" maxItems:"50"`
 }
 
 type TorrentVideoChoice struct {

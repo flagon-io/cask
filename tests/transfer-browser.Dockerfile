@@ -403,6 +403,9 @@ RUN --network=none timeout 360s node transmission.mjs --deluge --series --multi 
 FROM deluge AS deluge-movie-parts
 RUN --network=none timeout 360s node transmission.mjs --deluge --movie-parts && touch /tmp/deluge-movie-parts.ok
 
+FROM deluge AS deluge-disc-conversion
+RUN --network=none timeout 420s node transmission.mjs --deluge --movie-parts --restore-conversion && touch /tmp/deluge-disc-conversion.ok
+
 FROM deluge AS deluge-choice
 RUN --network=none timeout 360s node transmission.mjs --deluge --choose-video && touch /tmp/deluge-choice.ok
 
@@ -533,6 +536,7 @@ COPY --from=rss-history /tmp/rss-history.ok /
 COPY --from=private-rss /tmp/private-rss.ok /
 COPY --from=cookie-rss /tmp/cookie-rss.ok /
 COPY --from=deluge-movie-parts /tmp/deluge-movie-parts.ok /
+COPY --from=deluge-disc-conversion /tmp/deluge-disc-conversion.ok /
 COPY --from=deluge-choice /tmp/deluge-choice.ok /
 COPY --from=rss-enclosure /tmp/rss-enclosure.ok /
 

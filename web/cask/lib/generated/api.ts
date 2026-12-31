@@ -3465,7 +3465,7 @@ export interface components {
             keep_subtitles?: boolean;
             /**
              * Format: int64
-             * @description Maximum staged MKV size in GiB. Zero disables the limit.
+             * @description Maximum total MKV output size for the movie in GiB. Zero disables the limit.
              */
             max_output_gib?: number;
             message: string;
@@ -3483,6 +3483,13 @@ export interface components {
             year: string;
         };
         ConversionProgress: {
+            /**
+             * Format: int64
+             * @description Disc being encoded. Times and speed refer to this disc.
+             */
+            disc?: number;
+            /** Format: int64 */
+            discs?: number;
             /**
              * Format: double
              * @description Estimated input duration in seconds when known.
@@ -4627,7 +4634,7 @@ export interface components {
             keep_subtitles?: boolean;
             /**
              * Format: int64
-             * @description Maximum staged MKV size in GiB. Zero disables the limit.
+             * @description Maximum total MKV output size for the movie in GiB. Zero disables the limit.
              */
             max_output_gib?: number;
             /**
@@ -8085,6 +8092,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/TorrentVideoReview.json
              */
             readonly $schema?: string;
+            /** @description Saved conversion settings for all parts of a split movie. */
+            conversion?: components["schemas"]["ImportConfig"];
             videos: components["schemas"]["TorrentVideoOption"][] | null;
         };
         Trailer: {
