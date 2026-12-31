@@ -16,26 +16,52 @@ import (
 )
 
 func TestShelfSubmission(t *testing.T) {
-	const info = "d6:lengthi333e4:name8:Book.pdf12:piece lengthi16384e6:pieces20:01234567890123456789e"
+	for _, tc := range []struct {
+		kind, provider, folder, file string
+		issue                        int
+	}{
+		{"books", "isbn:9780306406157", "", "Book {isbn-9780306406157}.pdf", 0},
+		{"audiobooks", "isbn:9780306406157", "Book {isbn-9780306406157} [chapters-1]", "01.flac", 0},
+		{"magazines", "issn:03178471#12", "Book {issn-0317-8471}", "Book #12.pdf", 12},
+		{"comics", "comicvine:123", "Book {comicvine-123} [issues-50-51]", "Book #50-51.cbz", 0},
+		{"music", "group:00000000-0000-4000-8000-000000000011", "Book {mbid-00000000-0000-4000-8000-000000000012} [tracks-1]", "01.flac", 0},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			testShelfSubmission(t, tc.kind, tc.provider, tc.folder, tc.file, tc.issue)
+		})
+	}
+}
+
+func testShelfSubmission(t *testing.T, kind, provider, folder, file string, issue int) {
+	encode := func(s string) string { return fmt.Sprintf("%d:%s", len(s), s) }
+	info := "d6:lengthi333e4:name" + encode(file)
+	if folder != "" {
+		info = "d5:filesld6:lengthi333e4:pathl" + encode(file) + "eee4:name" + encode(folder)
+	}
+	info += "12:piece lengthi16384e6:pieces20:01234567890123456789e"
+	wanted := "The Book"
+	if issue != 0 {
+		wanted += " #12"
+	}
 	hash := fmt.Sprintf("%x", sha1.Sum([]byte(info)))
 	var reads, writes atomic.Int32
 	var present, late, renamed atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/collections/target":
-			if r.Header.Get("Authorization") != "Bearer internal" || r.Header.Get("X-Cask-Admin") != "true" || r.URL.Query().Get("kind") != "books" {
+			if r.Header.Get("Authorization") != "Bearer internal" || r.Header.Get("X-Cask-Admin") != "true" || r.URL.Query().Get("kind") != kind || r.URL.Query().Get("issue") != fmt.Sprint(issue) {
 				t.Error("missing service credentials")
 			}
 			if present.Load() {
 				w.WriteHeader(409)
 				return
 			}
-			fmt.Fprint(w, `{"title":"The Book","provider_id":"isbn:9780306406157"}`)
+			json.NewEncoder(w).Encode(map[string]any{"title": wanted, "provider_id": provider, "lossless": kind == "music"})
 			return
 		case "/indexer":
-			title := "The.Book.PDF"
+			title := strings.ReplaceAll(wanted, " ", ".") + filepath.Ext(file)
 			if renamed.Load() {
-				title = "The.Book.Second.Edition"
+				title += ".Second.Edition"
 			}
 			fmt.Fprintf(w, `<rss><channel><item><title>Another Release</title><size>333</size><enclosure url="/wrong"/><attr name="infohash" value="%s"/></item><item><title>%s</title><size>333</size><enclosure url="/file?key=secret"/><attr name="infohash" value="%s"/></item></channel></rss>`, strings.Repeat("a", 40), title, hash)
 			return
@@ -87,7 +113,7 @@ func TestShelfSubmission(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	in := contract.ShelfSearch{Kind: "books", Revision: 1, ClientID: client, SourceID: source}
+	in := contract.ShelfSearch{Kind: kind, Issue: issue, Revision: 1, ClientID: client, SourceID: source}
 	preview, err := s.searchShelf(t.Context(), "internal", in)
 	if err != nil || len(preview.Items) != 1 || reads.Load() != 0 || writes.Load() != 0 {
 		t.Fatal(preview, err)

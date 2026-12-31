@@ -694,6 +694,14 @@ COPY --from=nzb-multi /tmp/nzb-multi.ok /
 COPY --from=deluge-series-rule-upgrade /tmp/deluge-series-rule-upgrade.ok /
 COPY --from=deluge-watch /tmp/deluge-watch.ok /
 
+FROM scratch AS collection-coverage
+COPY --from=collections-local /tmp/collections-local.ok /
+
+FROM scratch AS household-coverage
+COPY --from=movie-parts /tmp/movie-parts.ok /
+COPY --from=scroll /tmp/scroll.ok /
+COPY --from=movie-extension /tmp/movie-extension.ok /
+
 # Run every clean installation when no individual target is specified.
 FROM scratch AS checks
 COPY --from=browser-checks / /
