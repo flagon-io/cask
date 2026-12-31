@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/flagon-io/cask/pkg/medianame"
 )
 
 // Recovery describes a move from a hidden version into a vacant video path.
@@ -100,6 +102,13 @@ func (p Receipt) folderIdentity(library, health string) uint64 {
 	}
 	if entry, err := looseEntry(root, dir, stem); err != nil || entry != nil {
 		return 0
+	}
+	// A recovered release may publish under its reviewed clean name. A
+	// different extension there also blocks search and publication.
+	if clean, _ := medianame.ReleaseStem(stem); clean != "" {
+		if entry, err := looseEntry(root, dir, clean); err != nil || entry != nil {
+			return 0
+		}
 	}
 	return ino
 }

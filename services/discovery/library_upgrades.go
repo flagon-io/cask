@@ -184,7 +184,7 @@ func (s *Service) inspectLibraryVideos(ctx context.Context, picks []contract.Lib
 	out.active = active
 	out.folders = make([]uint64, len(active))
 	for i, v := range files.Items {
-		if v.File != nil && !v.File.LinkedMovie && !v.File.LinkedSeries && v.File.ReplacementStem == "" {
+		if v.File != nil && !v.File.LinkedMovie && !v.File.LinkedSeries {
 			out.folders[i] = active[i].File.VerifiedFolder(s.roots.library)
 			v.File.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s:%d", v.File.ID, out.folders[i]))))
 		}
@@ -269,7 +269,7 @@ func (s *Service) adoptLibraryVideos(ctx context.Context, in contract.LibraryUpg
 		}
 		if t := in.Targets[i]; t.Target == "recover" {
 			if t.UpgradeScore != 0 || review.folders[i] == 0 || review.folders[i] != review.active[i].File.VerifiedFolder(s.roots.library) {
-				return none, failure(409, "Recovery requires a verified video in its tagged folder without release tags or an upgrade score.")
+				return none, failure(409, "Recovery requires a verified video in its tagged folder without an upgrade score.")
 			}
 		}
 		review.active[i].Tier = tier

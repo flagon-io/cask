@@ -2202,10 +2202,13 @@ async function upgradeImportedVideos(app,member,monitor,files){
   console.log("PASS: selected upgrade sources after one-time movie and season imports, verified two new 1080p hardlinks and protected backups after restart with originals seeding");
 }
 
+const watchedFile=libraryEpisode?taggedEpisode.replace(".720p.",".1080p."):taggedMovie.replace("-720p]","-1080p]");
+const watchedSubtitle=watchedFile.replace(/\.webm$/,".fr.srt");
+
 async function checkLibraryRecovery(app){
   const file=libraryEpisode?episodeFile:libraryFile;
   const release=libraryEpisode?episodeListing:movie;
-  const original=await stat(file,{bigint:true});
+  const original=await stat(watchedFile,{bigint:true});
   await owner.bringToFront();
   await owner.goto("http://127.0.0.1:8080/#library");
   await owner.reload();
@@ -2218,6 +2221,8 @@ async function checkLibraryRecovery(app){
   }else await button(dialog,"Select movie page (1)").click();
   await button(dialog,"Inspect selected (1)").click();
   await choose(dialog.getByRole("combobox",{name:/Upgrade target for Fixture/}),"recover");
+  await dialog.getByText(/If lost, the replacement will use/).waitFor();
+  await dialog.getByText(file.split("/").pop().replace(/\.webm$/,""),{exact:true}).waitFor();
   await dialog.getByText("Release filters and profiles").click();
   await dialog.getByLabel("Min MiB",{exact:true}).fill("1");
   await dialog.getByLabel(/Watch recovery selections/).check();
@@ -2245,7 +2250,7 @@ async function checkLibraryRecovery(app){
   assert.ok(!checks.schedule.restore_torrents);
   const deadline='"next":"'+checks.next+'"';
   assert.equal(raw.split(deadline).length,2);
-  await rename(file,"/data/original.webm");
+  await rename(watchedFile,"/data/original.webm");
   await writeFile(path,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
   app=await startCask();
   await owner.reload();
@@ -2257,6 +2262,8 @@ async function checkLibraryRecovery(app){
   assert.equal((await stat(file,{bigint:true})).ino,source.ino);
   assert.deepEqual(await readFile(file),video);
   assert.equal((await stat("/data/original.webm",{bigint:true})).ino,original.ino);
+  await assert.rejects(stat(watchedFile),{code:"ENOENT"});
+  assert.equal(await readFile(watchedSubtitle,"utf8"),originalCaption);
   assert.equal(JSON.parse(await readFile(path,"utf8")).file_checks.report.library_searches,1);
   peer.close();
   app=await restart(app);
@@ -2794,7 +2801,8 @@ async function test(){
   }
   if(libraryRecovery){
     await mkdir(libraryEpisode?seasonDir:libraryDir,{recursive:true});
-    await writeFile(libraryEpisode?episodeFile:libraryFile,video,{flag:"wx"});
+    await writeFile(watchedFile,video,{flag:"wx"});
+    await writeFile(watchedSubtitle,originalCaption,{flag:"wx"});
   }else if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});
     const rest=Array.from({length:11},(_,i)=>seasonDir+"/"+showName+" - S02E"+String(i+4).padStart(2,"0")+".webm");

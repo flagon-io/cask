@@ -1207,13 +1207,13 @@ export function videoSize(bytes: number) {
         : (bytes / 1024 ** 3).toFixed(2) + " GiB";
 }
 
-export function UpgradeFilename({ file }: { file: Schema["FileVersion"] }) {
+export function UpgradeFilename({ file, recovery }: { file: Schema["FileVersion"]; recovery?: boolean }) {
   if (!file.filename) return null;
   return (
     <small style={{ overflowWrap: "anywhere" }}>
       {file.replacement_stem ? <>
-        Current file <strong>{file.filename}</strong>. The upgrade will use <strong>{file.replacement_stem}</strong> plus the video extension.
-        The original stays in Versions. Switching back keeps the new name. Separate subtitle files keep their old names.
+        Current file <strong>{file.filename}</strong>. {recovery ? "If lost, the replacement will use" : "The upgrade will use"} <strong>{file.replacement_stem}</strong> plus the video extension.{" "}
+        {!recovery && "The original stays in Versions. Switching back keeps the new name. "}Separate subtitle files keep their old names.
       </> : <>Keep filename <strong>{file.filename}</strong></>}
       {file.loose_movie && <> · Keep directly in the movies root.</>}
       {file.linked_movie && <> · Upgrades require this movie to stay linked in Library.</>}
