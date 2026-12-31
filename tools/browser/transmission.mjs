@@ -79,12 +79,14 @@ async function checkArchive(file,release){
 }
 const deriveHash=process.argv.includes("--derive-hash");
 const chooseVideo=process.argv.includes("--choose-video");
-const extras=chooseVideo||process.argv.includes("--with-extras");
+const movieSet=process.argv.includes("--movie-parts");
+const extras=movieSet||chooseVideo||process.argv.includes("--with-extras");
 const movieFiles=extras?[
   {name:"sample.webm",bytes:await readFile("/tmp/episode1.webm")},
   {name:title+".webm",bytes:video},
   {name:title+".Trailer.webm",bytes:await readFile("/tmp/episode2.webm")},
 ]:[{bytes:originalVideo}];
+if(movieSet)movieFiles.splice(1,1,{name:title+".CD2.webm",bytes:await readFile("/tmp/episode3.webm")},{name:title+".CD1.webm",bytes:video});
 if(chooseVideo)movieFiles.unshift({name:title+".Alternate.webm",bytes:await readFile("/tmp/episode3.webm")});
 const movie={magnet:process.argv.includes("--magnet"),query:"Fixture Automatic Movie 2024",title,tmdb:1003,...(volumes?rarMovie():archive?archived(title,[["episode1.webm","Sample/sample.webm"],["movie.webm",title+".webm"]]):torrent(extras?title:title+".webm",movieFiles))};
 const subscription=process.argv.includes("--subscription");
@@ -239,10 +241,11 @@ async function chooseTorrentVideo(member,release,container){
   ]);
   assert.equal(response.status(),200);
   const review=await response.json();
-  assert.equal(review.videos.length,2);
+  assert.equal(review.videos.length,movieSet?1:2);
+  if(movieSet)assert.deepEqual(review.videos[0].parts,[title+".CD1.webm",title+".CD2.webm"]);
   assert.ok(!JSON.stringify(review).includes(release.hash));
   for(const file of review.videos){
-    assert.deepEqual(Object.keys(file).sort(),["key","name","size"]);
+    assert.deepEqual(Object.keys(file).sort(),movieSet?["key","name","parts","size"]:["key","name","size"]);
     assert.ok(!file.name.includes("/"));
   }
   const url=response.url();
@@ -252,16 +255,16 @@ async function chooseTorrentVideo(member,release,container){
     return {...revision,Authorization:"Bearer "+token};
   };
   const headers=await access(member);
-  const selected=review.videos.find(v=>v.name===release.title+".webm");
+  const selected=movieSet?review.videos[0]:review.videos.find(v=>v.name===release.title+".webm");
   assert.ok(selected);
   assert.equal((await member.request.get(url,{headers})).status(),403);
   assert.equal((await member.request.put(url,{headers,data:{key:selected.key}})).status(),403);
   const admin=await access(owner);
   assert.equal((await owner.request.put(url,{headers:admin,data:{key:"0".repeat(64)}})).status(),409);
   const dialog=owner.getByRole("dialog",{name:"Choose a torrent video"});
-  const submit=button(dialog,"Import selected video");
+  const submit=button(dialog,movieSet?"Import all parts":"Import selected video");
   assert.ok(await submit.isDisabled());
-  await dialog.getByRole("radio",{name:new RegExp(release.title+"[.]webm")}).check();
+  await dialog.getByRole("radio",{name:movieSet?/Movie set.*CD1.*CD2/:new RegExp(release.title+"[.]webm")}).check();
   assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth));
   const [saved]=await Promise.all([
     owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"),
@@ -269,7 +272,7 @@ async function chooseTorrentVideo(member,release,container){
   ]);
   assert.equal(saved.status(),200);
   assert.equal((await owner.request.put(url,{headers:admin,data:{key:selected.key}})).status(),412);
-  console.log("PASS: only the administrator could select one of the two main videos and stale approval was rejected");
+  console.log("PASS: only the administrator could approve a selection and stale approval was rejected");
 }
 
 async function reviewTorrent(app,member){
@@ -2976,7 +2979,7 @@ async function test(){
     await button(owner.getByRole("dialog",{name:"Import movie"}),"Queue import").click();
     console.log("PASS: missing ZIP password preserved the archive and allowed retry of the same Deluge transfer");
   }
-  if(chooseVideo)await chooseTorrentVideo(member,movie,row(owner));
+  if(chooseVideo||movieSet)await chooseTorrentVideo(member,movie,row(owner));
   await member.bringToFront();
   await member.reload();
   await row(member).getByText("Imported",{exact:true}).waitFor({timeout:85000});
@@ -3003,6 +3006,27 @@ async function test(){
   if(extras){
     for(const file of movieFiles){
       assert.ok((await readFile(downloadRoot+"/"+title+"/"+file.name)).equals(file.bytes));
+    }
+    if(movieSet){
+      const dir="/data/media/movies/"+name;
+      const parts=[1,2].map(n=>name+" - Disc "+n+" of 2.webm");
+      assert.deepEqual((await readdir(dir)).sort(),parts);
+      for(const [i,part] of parts.entries()){
+        const original=await stat(downloadRoot+"/"+title+"/"+title+".CD"+(i+1)+".webm",{bigint:true});
+        const installed=await stat(dir+"/"+part,{bigint:true});
+        assert.ok(original.ino===installed.ino && original.dev===installed.dev);
+      }
+      await restart(app,row(owner),member);
+      await member.reload();
+      await row(member).getByText("Imported",{exact:true}).waitFor();
+      const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+      const response=await member.request.get("http://127.0.0.1:8080/api/v1/playback/titles/movie-1003",{headers:{Authorization:"Bearer "+token}});
+      assert.equal(response.status(),200);
+      const {tracks}=await response.json();
+      assert.deepEqual(tracks.map(x=>x.movie_part),[1,2]);
+      assert.equal(tracks[0].next_part_id,tracks[1].id);
+      console.log("PASS: one approved set, ordered movie parts after restart, both hardlinked and the original torrent seeding");
+      return;
     }
     assert.deepEqual(await readdir("/data/media/movies/"+name),[name+".webm"]);
     console.log("PASS: Deluge kept the sample and trailer while Cask imported only the feature");
