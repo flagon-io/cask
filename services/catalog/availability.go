@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -18,6 +19,16 @@ const maxAvailabilityItems = 500
 func validLookup(q contract.AvailabilityQuery) bool {
 	if len(q.Items) == 0 || len(q.Items) > maxAvailabilityItems {
 		return false
+	}
+	if r := q.RecoverSeries; r != nil {
+		if !matchKey.MatchString(r.ItemID) || r.Inode == 0 || len(q.Items) > 8 {
+			return false
+		}
+		for _, item := range q.Items {
+			if item.Kind != "series" || item.Episode == 0 || item.TMDBID != q.Items[0].TMDBID || item.TVDBID != q.Items[0].TVDBID || item.Season != q.Items[0].Season {
+				return false
+			}
+		}
 	}
 	for _, item := range q.Items {
 		if !medianame.ValidEdition(item.Kind, item.MovieEdition) {
@@ -199,7 +210,8 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 		var q contract.AvailabilityQuery
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 		d.DisallowUnknownFields()
-		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) {
+		if d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF || !validLookup(q) ||
+			q.RecoverSeries != nil && (s.library == "" || r.URL.Query().Get("fresh") != "true" || r.URL.Query().Get("upgrade") == "true") {
 			http.Error(w, "invalid availability query", 400)
 			return
 		}
@@ -219,6 +231,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 				s.probeEpisodes(ctx, cfg, data, q)
 			}
 			s.mu.Lock()
+			saved := s.matches
 			changed := generation != s.generation
 			s.mu.Unlock()
 			if changed || ctx.Err() != nil {
@@ -230,6 +243,9 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 			} else {
 				v = matchAvailability(data, q, true)
 				attachSeriesLinks(data, v, false)
+				if q.RecoverSeries != nil {
+					verifySeriesRecovery(data, v, *q.RecoverSeries, saved[q.RecoverSeries.ItemID])
+				}
 			}
 		} else {
 			v, err = s.Availability(r.Context(), q)
@@ -295,6 +311,9 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 				out.Items[i].LocalMovieKey = linkedMovieKey(item, v.MovieEdition)
 				if item.MatchToken != "" && item.LocalTitle != "" {
 					out.Items[i].LinkedMovieKey = out.Items[i].LocalMovieKey
+					if key := out.Items[i].LinkedMovieKey; key != "" {
+						out.Items[i].MovieRecoveryProof = matchDigest(item.ID, item.MatchAnchor, key)
+					}
 				}
 			}
 		}
@@ -303,6 +322,35 @@ func upgradeAvailability(data snapshot, q contract.AvailabilityQuery) contract.A
 		}
 	}
 	return out
+}
+
+func seriesDirectoryAnchor(id string, inode uint64) string {
+	return matchDigest(id, fmt.Sprint(inode))
+}
+
+// Never infer permission from an empty inventory. Verify the pinned folder
+// against the saved match, then keep all normal conflict and source checks.
+func verifySeriesRecovery(data snapshot, out contract.AvailabilityResult, r contract.SeriesRecovery, prior savedMatch) {
+	anchor := seriesDirectoryAnchor(r.ItemID, r.Inode)
+	identity := out.Items[0].MediaIdentity
+	if prior.Kind != "series" || prior.TMDBID != identity.TMDBID || prior.Anchor != anchor ||
+		identity.TVDBID > 0 && prior.TVDBID > 0 && prior.TVDBID != identity.TVDBID {
+		for i := range out.Items {
+			out.Items[i].LinkedSeriesID = ""
+		}
+		return
+	}
+	for _, item := range data.items {
+		if item.SourceID == localID && item.Kind == "series" && (item.ID == r.ItemID || item.TMDBID == identity.TMDBID || identity.TVDBID > 0 && item.TVDBID == identity.TVDBID) {
+			// A visible show still needs the ordinary unique, unambiguous link.
+			return
+		}
+	}
+	for i := range out.Items {
+		if out.Items[i].State == "no_match" {
+			out.Items[i].LinkedSeriesID = r.ItemID
+		}
+	}
 }
 
 // Only fresh authenticated lookups can prove a manually linked series.

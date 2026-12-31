@@ -536,7 +536,11 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	}
 	if j.LinkedMovie {
 		m.PrepareExchange = func(current, next processing.Receipt) bool {
-			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring || j.ReacquireFolder != 0)
+			proof := ""
+			if j.linkedRecovery() {
+				proof = j.Published.MovieRecoveryProof
+			}
+			linkChanged = !s.prepareMovieExchange(ctx, r.Media, current, next, j.Restoring || j.ReacquireFolder != 0, proof)
 			return !linkChanged
 		}
 	}
@@ -659,7 +663,13 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		return fail("The library could not swap files atomically. Original retained.")
 	case nil:
 		s.catalog.invalidateInventory(ctx)
-		j.Published = &publication{ManualIdentity: assignment, SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
+		// If the download was already hardlinked to the original, Catalog
+		// kept the initial match without recording a new pair of file keys.
+		var proof string
+		if j.linkedRecovery() && j.LinkedMovie && movieFileKey(j.Published.Library) == movieFileKey(receipt) {
+			proof = j.Published.MovieRecoveryProof
+		}
+		j.Published = &publication{MovieRecoveryProof: proof, RecoveredLink: j.linkedRecovery(), ManualIdentity: assignment, SeasonPack: j.fromSeasonPack(), Library: receipt, Download: source, MovieFolderInode: folderInode, Usenet: file.Usenet}
 		j.Restoring = false
 		if j.ReacquireFolder != 0 {
 			j.ReacquireFolder = 0

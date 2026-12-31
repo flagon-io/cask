@@ -83,7 +83,7 @@ func (s *Service) registerMovieExchange(mux *http.ServeMux, token string) {
 		var in contract.MovieExchange
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
 		d.DisallowUnknownFields()
-		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF || !medianame.ValidEdition("movie", in.MovieEdition) || in.TMDBID < 1 || in.TMDBID > 2147483647 || !digest.MatchString(in.Current) || !digest.MatchString(in.Next) || in.RestoreItemID == "" && in.Current == in.Next || in.RestoreItemID != "" && !matchKey.MatchString(in.RestoreItemID) {
+		if d.Decode(&in) != nil || in.RecoveryProof != "" && (in.RestoreItemID == "" || !digest.MatchString(in.RecoveryProof)) || d.Decode(new(any)) != io.EOF || !medianame.ValidEdition("movie", in.MovieEdition) || in.TMDBID < 1 || in.TMDBID > 2147483647 || !digest.MatchString(in.Current) || !digest.MatchString(in.Next) || in.RestoreItemID == "" && in.Current == in.Next || in.RestoreItemID != "" && !matchKey.MatchString(in.RestoreItemID) {
 			w.WriteHeader(400)
 			return
 		}
@@ -131,11 +131,13 @@ func (s *Service) prepareMovieExchange(ctx context.Context, in contract.MovieExc
 		}
 		id = item.ID
 	} else {
-		// A missing file cannot supply a live match. Require a prior approved
-		// exchange for this exact item, and no claim on the folder or title.
+		// Before a first exchange the saved match holds the original file
+		// anchor. Only accept the exact key returned during fresh review.
+		// Subsequent exchanges require one of the recorded file keys.
 		prior := saved[id]
 		pair := prior.moviePair(in.MovieEdition)
-		if prior.Kind != "movie" || prior.TMDBID != in.TMDBID || (pair[0] != in.Current && pair[1] != in.Current) {
+		initial := pair == [2]string{} && len(prior.EditionKeys) == 0 && in.RecoveryProof == matchDigest(id, prior.Anchor, in.Current)
+		if prior.Kind != "movie" || prior.TMDBID != in.TMDBID || (!initial && pair[0] != in.Current && pair[1] != in.Current) {
 			return 412
 		}
 		siblings := false

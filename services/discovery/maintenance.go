@@ -26,22 +26,28 @@ type fallbackTransfer struct {
 // Private evidence from the original import. Paths and file identities
 // never cross the discovery API.
 type publication struct {
-	RecoveryOnly     bool                 `json:"recovery_only,omitempty"`
-	ManualIdentity   string               `json:"manual_identity,omitempty"`
-	SeasonPack       bool                 `json:"season_pack,omitempty"`
-	Fallback         *fallbackTransfer    `json:"fallback,omitempty"`
-	Usenet           bool                 `json:"usenet,omitempty"`
-	MovieFolderInode uint64               `json:"movie_folder_inode,omitempty"`
-	Review           contract.CodecReview `json:"review,omitzero"`
-	StreamState      string               `json:"stream_state,omitempty"`
-	StreamsChecked   string               `json:"streams_checked,omitempty"`
-	Library          processing.Receipt   `json:"library"`
-	Download         processing.Receipt   `json:"download"`
-	Health           string               `json:"health,omitempty"`
+	MovieRecoveryProof string               `json:"movie_recovery_proof,omitempty"`
+	RecoveredLink      bool                 `json:"recovered_link,omitempty"`
+	RecoveryOnly       bool                 `json:"recovery_only,omitempty"`
+	ManualIdentity     string               `json:"manual_identity,omitempty"`
+	SeasonPack         bool                 `json:"season_pack,omitempty"`
+	Fallback           *fallbackTransfer    `json:"fallback,omitempty"`
+	Usenet             bool                 `json:"usenet,omitempty"`
+	MovieFolderInode   uint64               `json:"movie_folder_inode,omitempty"`
+	Review             contract.CodecReview `json:"review,omitzero"`
+	StreamState        string               `json:"stream_state,omitempty"`
+	StreamsChecked     string               `json:"streams_checked,omitempty"`
+	Library            processing.Receipt   `json:"library"`
+	Download           processing.Receipt   `json:"download"`
+	Health             string               `json:"health,omitempty"`
 }
 
 func (j fulfillmentJob) recoveryOnly() bool {
 	return j.Published != nil && j.Published.RecoveryOnly
+}
+
+func (j fulfillmentJob) linkedRecovery() bool {
+	return (j.LinkedMovie || j.LinkedSeriesID != "") && j.Published != nil && (j.Published.RecoveryOnly || j.Published.RecoveredLink)
 }
 
 func (j fulfillmentJob) canReacquire() bool {
@@ -63,7 +69,7 @@ func (j fulfillmentJob) missingForSearch() bool {
 }
 
 func (j fulfillmentJob) canRestore() bool {
-	if j.LinkedMovie && (!j.Adopted || j.Installed == nil || j.Published == nil || j.Published.MovieFolderInode == 0 || j.Installed.File != j.Published.Library || j.Published.Download.Sample == "") {
+	if j.LinkedMovie && !j.linkedRecovery() && (!j.Adopted || j.Installed == nil || j.Published == nil || j.Published.MovieFolderInode == 0 || j.Installed.File != j.Published.Library || j.Published.Download.Sample == "") {
 		return false
 	}
 	if !j.Independent || j.Published == nil || j.Published.Health != "missing" || j.Published.Download.Inode == 0 {
@@ -101,12 +107,12 @@ func (j fulfillmentJob) fileProblem() bool {
 }
 
 // Scheduling only authorizes reusing confirmed, original-quality imports in
-// Cask-owned folders. The import worker repeats transfer, ownership, source
+// Cask-owned folders or reviewed recovery locations. The worker repeats transfer, ownership, source
 // and destination checks before publishing without overwriting.
 func (s *Service) restoreSourceHealth(j fulfillmentJob) string {
 	p := j.Published
 	if j.Display.Status == "imported" && j.ImportMode == "copy" && !j.Usenet && !j.Adopted &&
-		!j.LinkedMovie && j.LinkedSeriesID == "" && p != nil && !p.Usenet && p.MovieFolderInode != 0 &&
+		(!j.LinkedMovie && j.LinkedSeriesID == "" || j.linkedRecovery()) && p != nil && !p.Usenet && p.MovieFolderInode != 0 &&
 		p.Library.Sample != "" && p.Download.Sample != "" && s.roots.remote != "" {
 		return p.Download.DownloadHealth(s.roots.downloads)
 	}

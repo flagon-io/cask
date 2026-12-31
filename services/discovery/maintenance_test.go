@@ -223,6 +223,41 @@ func TestStreamCheckOrder(t *testing.T) {
 	}
 }
 
+func TestLinkedRecoveryState(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rule.Fallback, rule.LastChoice = "", ""
+	p := &publication{RecoveryOnly: true, MovieRecoveryProof: strings.Repeat("a", 64), MovieFolderInode: 3, Library: processing.Receipt{Sample: "original"}}
+	j := fulfillmentJob{Independent: true, LinkedMovie: true, Rule: rule, Published: p}
+	j.Route.Kind = "movie"
+	j.Display.Status = "available"
+	if !j.validVersions() {
+		t.Fatal("invalid watch")
+	}
+	p.MovieRecoveryProof = ""
+	if j.validVersions() {
+		t.Fatal("accepted a watch without a verified match")
+	}
+	p.RecoveryOnly = false
+	p.RecoveredLink = true
+	p.Download = processing.Receipt{Sample: "download", Inode: 7}
+	p.Health = "missing"
+	j.Display.Status = "imported"
+	j.Hash, j.ImportMode = "hash", "copy"
+	j.Selection = &acquisition.MovieSelection{}
+	if !j.validVersions() || !j.canRestore() {
+		t.Fatal("linked replacement cannot restore")
+	}
+	j.queueOriginalRestore()
+	if !j.validVersions() {
+		t.Fatal("restore cannot restart")
+	}
+	p.MovieFolderInode = 0
+	if j.validVersions() {
+		t.Fatal("lost folder identity")
+	}
+}
+
 func TestMissingLinkedMovieRequiresReview(t *testing.T) {
 	j := fulfillmentJob{Independent: true, Hash: "download", Selection: &acquisition.MovieSelection{}, ImportMode: "copy",
 		Published: &publication{Download: processing.Receipt{Inode: 7}, Health: "missing"}}

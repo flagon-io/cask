@@ -9,6 +9,8 @@ import (
 )
 
 type installedRelease struct {
+	// Transient evidence from Catalog, persisted only on a recovery watch.
+	MovieRecoveryProof string `json:"-"`
 	// Set only on upgrades imported by Cask after adoption. Existing state
 	// cannot reliably distinguish the original from earlier replacements.
 	ImportedUpgrade bool               `json:"imported_upgrade,omitempty"`
