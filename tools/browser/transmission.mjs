@@ -105,13 +105,18 @@ const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const lateBatch=process.argv.includes("--ordered-batch");
-const packTitle=sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB"+stagedLabels;
+const nestedSeason=!existingParts&&["--watch-queue","--assign-files","--scan-deluge"].some(arg=>process.argv.includes(arg));
+const packTitle=nestedSeason?"Fixture Discovery Series (2024)":sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB"+stagedLabels;
 const matchTitles=process.argv.includes("--request-import")&&!process.argv.includes("--combined-request")&&!existingParts;
 const matchDates=matchTitles||existingParts&&(process.argv.includes("--direct-import")||process.argv.includes("--scan-deluge"));
 const assignFiles=process.argv.includes("--assign-files");
 const episodes=series?await Promise.all([1,2,3].map(async n=>({
   name:matchDates&&n===2?"2025.01.08.1080p.WEB.webm":matchTitles&&n!==2?(n===1?"Return.webm":"Unselected.webm"):assignFiles?["","blue.webm","amber.webm","green.webm"][n]:lateBatch?"Fixture.Discovery.Series.-.0"+[14,15,13,16][n]+".webm":(process.argv.includes("--scan-deluge")?"":"Fixture.Discovery.Series.")+"S02E0"+n+".webm",bytes:await readFile("/tmp/episode"+n+".webm"),
 }))):[];
+if(nestedSeason){
+  if(matchTitles)episodes[0].name="01 - Return.webm";
+  for(const ep of episodes)ep.name="Season 02/"+ep.name;
+}
 const combinedRequest=process.argv.includes("--combined-request");
 if(combinedRequest)episodes.push({name:"Fixture.Discovery.Series.S02E01-E02.webm",bytes:await readFile("/tmp/fallback.webm")});
 if(lateBatch)episodes.push({name:"Fixture.Discovery.Series.-.014.webm",bytes:await readFile("/tmp/fallback.webm")});
@@ -119,7 +124,7 @@ if(multi)for(const code of ["S03E01","S03E02","S04E01"]){
   episodes.push({name:"Fixture.Discovery.Series."+code+".webm",bytes:await readFile("/tmp/"+code+".webm")});
 }
 if(box){
-  const names={S02E01:"Season 02/Return",S02E03:"S02/Unselected",S03E02:"Season 03/Finale",S04E01:"Season 4/Return"};
+  const names={S02E01:"Season 02/Return",S02E03:"S02/Unselected",S03E02:"Season 03/E02 - Finale",S04E01:"Season 4/Return"};
   for(const ep of episodes){
     ep.code=ep.name.match(/S\d\dE\d\d/)[0];
     if(names[ep.code])ep.name=names[ep.code]+".webm";
@@ -1944,7 +1949,7 @@ async function watchApprovedQueue(app,member,season){
       await button(row,"Confirm restore").click();
       await row.getByText("Imported",{exact:true}).first().waitFor({timeout:65000});
     }
-    console.log("PASS: restored title and air-date matches from the original Deluge pack after restart");
+    console.log("PASS: restored numbered title and air-date matches from a nested Deluge season after restart");
   }
   for(const [i,ep] of episodes.entries()){
     const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
@@ -3126,7 +3131,7 @@ async function test(){
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});
-    await mkdir(prePackDir+"/"+pack.title,{recursive:true});
+    await mkdir(prePackDir+"/"+pack.title+(nestedSeason?"/Season 02":""),{recursive:true});
     if(existingParts){
       await mkdir(preMovieDir+"/"+movie.title,{recursive:true});
       for(const file of movieFiles)await writeFile(preMovieDir+"/"+movie.title+"/"+file.name,file.bytes,{flag:"wx"});

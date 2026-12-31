@@ -60,6 +60,12 @@ func TestBoxCoverage(t *testing.T) {
 		if manifest(a, b, c).CoversBox(q, name) || !manifest(a, b, c).CoversBox(titled, name) || !manifest(a, second, c).CoversBox(titled, name) {
 			t.Fatal("title opt-in, mixed labels or season boundary")
 		}
+		if !manifest("Season 01/01 - The Return.mkv", "S1/Episode 02 - A Goodbye.mp4", "Season 2/E01.The.Return.webm").CoversBox(titled, name) {
+			t.Fatal("numbered titles failed to match")
+		}
+		if manifest("Season 01/02 - The Return.mkv", b, c).CoversBox(titled, name) {
+			t.Fatal("conflicting episode number overruled by title")
+		}
 		for _, bad := range []string{"The Return.webm", "Season 01/The Return.webm", "Season 2/The Return Again.webm", "Season 2/Return.webm", "Season 2/Extras/The Return.webm", "Season 2/S01E01 The Return.webm", "Season 2/The Return - 1080p.webm"} {
 			if manifest(a, b, bad).CoversBox(titled, name) {
 				t.Error("incorrect episode match", bad)

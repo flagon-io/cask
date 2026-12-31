@@ -36,7 +36,7 @@ func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 	name := "The.Show.S02/blue.mkv"
 	switch kind {
 	case "title":
-		name = "The.Show.S02/Return.mkv"
+		name = "The Show (2019)/Season 02/01 - Return.mkv"
 	case "date":
 		name = "The.Show.S02/2020-01-02.mkv"
 	case "whole series":

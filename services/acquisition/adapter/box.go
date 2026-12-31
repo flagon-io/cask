@@ -73,9 +73,10 @@ func (t Torrent) CoversBox(q contract.MovieSearch, listing string) bool {
 		}
 		season, ep, labelled, exact := medianame.Episode(base)
 		if !labelled && len(parts) == 2 && len(titles) > 0 {
-			coord := titles[medianame.BoxFileKey(parts[0].(string)+"/"+base)]
+			label := medianame.BoxFileTitle(parts[0].(string) + "/" + base)
+			coord := titles[label.Key]
 			season, ep = coord[0], coord[1]
-			exact = season > 0 && ep > 0
+			exact = season > 0 && label.AllowsNumber(ep)
 		}
 		key := [2]int{season, ep}
 		if !exact || ep < 1 || ep > counts[season] || seen[key] || f["length"].(int64) <= 0 {

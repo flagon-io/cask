@@ -36,19 +36,56 @@ func BoxTitleKey(season int, title string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// BoxFileKey requires an explicit season immediately above the video.
-// A normal episode label always belongs to the numbered matcher.
-func BoxFileKey(name string) string {
-	if AncillaryVideo(name) {
-		return ""
+// EpisodeTitle keeps any explicit number alongside the title. A provider
+// title alone must never override a different number in the file.
+type EpisodeTitle struct {
+	Key    string
+	Number int
+}
+
+func (t EpisodeTitle) Matches(key string, number int) bool {
+	return t.Key == key && t.AllowsNumber(number)
+}
+
+func (t EpisodeTitle) AllowsNumber(number int) bool {
+	return t.Key != "" && number > 0 && (t.Number == 0 || t.Number == number)
+}
+
+var titleNumber = regexp.MustCompile(`(?i)^(?:(?:episode[ ._-]*|e)([0-9]{1,4})[ ._-]+|([0-9]{1,4})[ ._]*-[ ._-]*)(.+)$`)
+
+// SeasonVideoTitle accepts exact episode names and explicit numbering such
+// as "03 - Departure" in a verified season folder. Keep calendar dates out
+// of the numbered matcher even when the date starts with a four-digit year.
+func SeasonVideoTitle(season int, base string) EpisodeTitle {
+	if _, _, labelled, _ := Episode(base); labelled || AncillaryVideo(base) {
+		return EpisodeTitle{}
 	}
-	base := path.Base(name)
-	if _, _, labelled, _ := Episode(base); labelled {
-		return ""
+	stem := strings.TrimSuffix(base, path.Ext(base))
+	var number int
+	if parts := titleNumber.FindStringSubmatch(stem); parts != nil {
+		number, _ = strconv.Atoi(parts[1] + parts[2])
+		if number == 0 || dailyDate.MatchString(stem) {
+			return EpisodeTitle{}
+		}
+		stem = parts[3]
 	}
+	return EpisodeTitle{Key: BoxTitleKey(season, stem), Number: number}
+}
+
+// BoxFileTitle requires a regular season folder immediately above the file.
+func BoxFileTitle(name string) EpisodeTitle {
 	season, ok := BoxSeason(path.Base(path.Dir(name)))
-	if !ok {
+	if !ok || AncillaryVideo(name) {
+		return EpisodeTitle{}
+	}
+	return SeasonVideoTitle(season, path.Base(name))
+}
+
+// BoxFileKey is for unnumbered titles only.
+func BoxFileKey(name string) string {
+	t := BoxFileTitle(name)
+	if t.Number != 0 {
 		return ""
 	}
-	return BoxTitleKey(season, strings.TrimSuffix(base, path.Ext(base)))
+	return t.Key
 }
