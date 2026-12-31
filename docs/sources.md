@@ -57,6 +57,25 @@ The browser route accepts XML feeds only. A login page, invalid response, timeou
 
 For both Newznab and Torznab, Cask adds the saved indexer API key when a release points to the configured API endpoint with exactly `t=get` and one nonempty `id`. For example, a feed at `https://indexer.example/api` can return `/api?t=get&id=123`. Existing signed links keep their own query parameters. Other paths never receive the saved key from Cask. The download client receives file content only.
 
+## Use a provider definition
+
+In **Add search source**, open **Use a provider definition** and paste a trusted Cask v1 definition. Choose **Apply to draft**. Verify the endpoint, enter the provider key if required, then test categories or save. Applying a definition replaces the unsaved draft, clears credentials and makes no network request. Existing connections cannot be overwritten by a definition.
+
+```json
+{
+  "version": 1,
+  "kind": "torznab",
+  "name": "Example indexer",
+  "url": "https://example.org/api",
+  "movies": [2000, 2040],
+  "series": [5000],
+  "episode_query": "tvsearch",
+  "tags": ["cinema", "tv"]
+}
+```
+
+The required fields are `version`, `kind`, `name` and `url`. Use `torznab`, `newznab` or `torrent_rss`. The endpoint must use HTTPS without embedded credentials, a query or a fragment. Do not share private paths. A definition can supply up to eight unique lowercase tags. Torznab and Newznab also accept up to eight positive category IDs per media type and an optional episode query of `tvsearch`, `1x02` or `01x02`. Other fields, including tokens, cookies and proxy settings, are rejected. Definitions are limited to 4,096 characters.
+
 ## Connect a torrent RSS feed directly
 
 In **Settings → Sources & clients**, add a search source, select **Torrent RSS** and enter the feed URL. Choose no authentication for a public feed or enter a separate API key for feeds that accept `apikey`. Keep secrets out of the endpoint URL. Test the connection, then preview a movie or season before enabling downloads in Deluge.
