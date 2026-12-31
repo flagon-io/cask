@@ -46,7 +46,23 @@ Under **Books**, open **Authors and editions** to follow an author folder by nam
 
 ## Scheduled checks
 
-On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not look up publisher catalogs or acquire books and magazines. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+On all five tabs, a watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not query publisher catalogs or submit downloads for these shelves. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+
+## Import watched releases
+
+An administrator can review completed local releases against a shelf's active watches. Use a lowercase shelf directory. Inside its hidden `.incoming` directory place one complete release per folder. The folder name becomes the destination inside the shelf. Ordinary scans ignore the inbox.
+
+| Example under the library root | Watch |
+| --- | --- |
+| `music/.incoming/Sunrise {mbid-00000000-0000-4000-8000-000000000001} [tracks-2]/01.flac` and `02.flac` | Release UUID, embedded artist or release group |
+| `books/.incoming/Author/Sunrise {isbn-9780306406157}.pdf` | Author folder or ISBN |
+| `audiobooks/.incoming/Sunrise {isbn-9780306406157} [chapters-1]/01.flac` | ISBN |
+| `magazines/.incoming/Orbit May {issn-0317-8471}/Orbit #12.pdf` | Due issue in an ISSN schedule |
+| `comics/.incoming/Sunrise {comicvine-1200} [issues-2]/Sunrise #1-2.cbz` | Comic Vine volume |
+
+Open **Import watched releases** and choose **Review inbox**. Check the ID, formats, size and destination. **Copy release** stages an independent copy, verifies the source and watches again and publishes the folder together. Existing folders and existing provider IDs are skipped. Use a unique folder per edition. A different lossless release of the same album can satisfy a group watch while retaining the earlier edition. Rescan after a timeout before retrying. Move processed inbox folders out when ready. No scan or copy deletes the original.
+
+The inbox accepts up to 32 folders, each with up to 64 files and 8 GiB total. Use one file per book or magazine issue. Include only supported media, without subfolders or links. Supply a stable release ID and complete track, chapter or issue totals. File labels are local assertions. Cask does not check publisher records or validate the contents of PDFs or comics. Finish pending shelf metadata scans before copying. Keep batches small enough for 128 new probes in four seconds and a 40-second copy and verification request. Publication requires Linux support for atomic rename without replacement. After a crash, inspect hidden `.cask-incoming-*` staging folders before reclaiming space.
 
 ## Scan history
 

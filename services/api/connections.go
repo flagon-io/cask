@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
@@ -28,6 +29,11 @@ type RestrictedSearchInput struct {
 type RestrictedWatchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.RestrictedWatch
+}
+type CollectionInboxInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Kind          string `query:"kind" required:"true" enum:"books,audiobooks,music,comics,magazines"`
+	Body          contract.CollectionInboxRequest
 }
 type PublicationInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
@@ -281,6 +287,19 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 			return nil, err
 		}
 		return requestService[contract.RestrictedRevision](ctx, client, cfg, catalog.JoinPath("v1", "restricted", "watches"), "PUT", i.Body, h, "Catalog")
+	})
+	huma.Register(hapi, huma.Operation{OperationID: "review-collection-inbox", Method: "POST", Path: "/api/v1/catalog/collections/inbox", Summary: "Preview or copy a watched release from the local collection inbox", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 422, 503}}, func(ctx context.Context, i *CollectionInboxInput) (*connectionOutput[contract.CollectionInbox], error) {
+		p, err := verifier.Verify(ctx, i.Authorization)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Valid bearer token required")
+		}
+		if !cfg.isAdmin(p) {
+			return nil, huma.Error403Forbidden("Cask administrator access required")
+		}
+		target := catalog.JoinPath("v1", "collections", "inbox")
+		target.RawQuery = url.Values{"kind": {i.Kind}}.Encode()
+		slow := &http.Client{Transport: client.Transport, CheckRedirect: client.CheckRedirect, Timeout: 48 * time.Second}
+		return requestService[contract.CollectionInbox](ctx, slow, cfg, target, "POST", i.Body, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
 	})
 	huma.Register(hapi, huma.Operation{OperationID: "set-publication-watches", Method: "PUT", Path: "/api/v1/catalog/collections/watches", Summary: "Set local music, book, audiobook, comic and magazine watches", Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}}, func(ctx context.Context, i *PublicationInput) (*connectionOutput[contract.PublicationSettings], error) {
 		p, err := verifier.Verify(ctx, i.Authorization)

@@ -249,6 +249,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/collections/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview or copy a watched release from the local collection inbox */
+        post: operations["review-collection-inbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/catalog/collections/watches": {
         parameters: {
             query?: never;
@@ -3232,6 +3249,27 @@ export interface components {
             state: "complete" | "incomplete" | "unverified" | "conflict";
             title: string;
         };
+        CollectionInbox: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionInbox.json
+             */
+            readonly $schema?: string;
+            imported: boolean;
+            offers: components["schemas"]["CollectionOffer"][];
+            /** Format: int64 */
+            skipped: number;
+        };
+        CollectionInboxRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionInboxRequest.json
+             */
+            readonly $schema?: string;
+            selection?: string;
+        };
         CollectionMetadata: {
             /** @description MusicBrainz album artist UUID from local tags. */
             album_artist_id?: string;
@@ -3255,6 +3293,13 @@ export interface components {
         CollectionMovie: {
             media: components["schemas"]["Media"];
             monitored?: boolean;
+        };
+        CollectionOffer: {
+            /** Format: int64 */
+            bytes: number;
+            folder: string;
+            item: components["schemas"]["CollectionEntry"];
+            selection: string;
         };
         CollectionPage: {
             /**
@@ -10849,6 +10894,87 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-collection-inbox": {
+        parameters: {
+            query: {
+                kind: "books" | "audiobooks" | "music" | "comics" | "magazines";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionInboxRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionInbox"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

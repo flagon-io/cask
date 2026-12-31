@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { CollectionInbox } from "./collection-inbox";
 import { PublicationWatches } from "./publication-watches";
 import "./local-collections.css";
 
@@ -150,6 +151,8 @@ function CollectionBrowser({ initial, close }: { initial: Kind; close: () => voi
     {data?.watches &&
       <PublicationWatches key={kind} kind={kind} report={data.watches} scanned={!!latest}
         busy={busy} reload={()=>reload(v=>v+1)} />}
+    {!!data?.watches?.items.length && <CollectionInbox key={kind + data.watches.revision} kind={kind} disabled={busy}
+      rescan={() => {setScanning(true); setOffset(0); setScan(v => v+1)}} />}
     {data && latest && <>
       <details>
         <summary>Scan history ({data.history.length})</summary>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {mkdir,rename,writeFile} from "node:fs/promises";
+import {mkdir,readFile,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {choose} from "./select.mjs";
 import {button,video,session,startCask,shutdown,run,restart} from "./transfer-setup.mjs";
@@ -188,6 +188,23 @@ try{
   await button(panel,"Read remaining tags").click();
   await panel.getByText(/files left to inspect/).waitFor({state:"hidden"});
   await panel.getByText("1-50 of 132",{exact:true}).waitFor();
+  const inboxUrl = base+"/api/v1/catalog/collections/inbox?kind=books";
+  assert.equal((await member.request.post(inboxUrl,{headers:{Authorization:"Bearer "+token},data:{}})).status(),403);
+  const bookName="Sunset {isbn-9780131103627}.pdf";
+  await add("books/.incoming/New release",bookName);
+  await panel.getByText("Import watched releases").click();
+  await button(panel,"Review inbox").click();
+  await panel.getByText("1 ready to copy / 0 skipped").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(panel,"Copy release").click();
+  await panel.getByText("Copied to books.",{exact:false}).waitFor();
+  await panel.getByText("1-50 of 133",{exact:true}).waitFor();
+  for(const folder of ["books/.incoming/New release","books/New release"]){
+    assert.equal(await readFile(root+folder+"/"+bookName,"utf8"),"fixture");
+  }
+  await button(panel,"Review inbox").click();
+  await panel.getByText("0 ready to copy / 1 skipped").waitFor();
+  console.log("PASS: administrator reviewed and copied a watched ISBN once, preserving the source and denying member access");
   console.log("PASS: embedded music tags, track gap, creator search, timed audiobook chapters and continued metadata scans");
   await button(panel,"Close libraries").click();
   await button(shortcuts,"Audiobooks").click();
