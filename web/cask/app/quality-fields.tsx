@@ -3,7 +3,7 @@ import { SourceOrder, groupName, upgradeTarget } from "./source-order";
 import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
 import { describeCondition } from "./format-conditions";
-import { CustomFormats, validFormats } from "./custom-formats";
+import { CustomFormats, maxScore, maxWeight, validFormats } from "./custom-formats";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +52,7 @@ function scoreRange(limits?: Limits) {
   const labels = weightKeys.reduce((sum, key) =>
     key === "score_minimum" ? sum : sum + Math.max(0, limits?.[key] ?? 0), 0);
   const formats = (limits?.formats ?? []).reduce((sum, f) => sum + Math.max(0, f.points), 0);
-  return { min, max: Math.min(10000, labels + formats) };
+  return { min, max: Math.min(maxScore, labels + formats) };
 }
 
 export function validUpgradeScore(limits: Limits | undefined, score: number) {
@@ -141,11 +141,11 @@ export function validLimits(v: Limits) {
     }) &&
     (!v.max_mib_per_minute || (v.min_mib_per_minute ?? 0) <= v.max_mib_per_minute) &&
     validFormats(v.formats??[]) && Number.isInteger(v.upgrade_delta??0) &&
-    (v.upgrade_delta??0)>=0 && (v.upgrade_delta??0)<=1000 &&
+    (v.upgrade_delta??0)>=0 && (v.upgrade_delta??0)<=2*maxScore &&
     (!v.score_custom || !!v.prefer_labels) &&
     labels.every(([k])=>!v[k] || (v[k].length<=100 && v[k].split(",").every(x=>/[\p{L}\p{N}]/u.test(x)))) &&
     weightKeys.every(
-      (k) => Number.isInteger(v[k] ?? 0) && Math.abs(v[k] ?? 0) <= 1000,
+      (k) => Number.isInteger(v[k] ?? 0) && Math.abs(v[k] ?? 0) <= (k === "score_minimum" ? maxScore : maxWeight),
     ) &&
     [v.min_seeders, v.min_mib, v.max_gib].every(Number.isInteger) &&
     v.min_seeders >= 1 &&
@@ -698,7 +698,7 @@ export function QualityFields({
           totals.
         </p>
         <Label>Minimum upgrade gain
-          <Input type="number" min={0} max={1000} step={1} placeholder="1" value={v.upgrade_delta??""}
+          <Input type="number" min={0} max={2 * maxScore} step={1} placeholder="1" value={v.upgrade_delta??""}
             onChange={e=>edit({upgrade_delta:e.target.value===""?undefined:e.target.valueAsNumber})}/>
         </Label>
         <p>Minimum extra points to replace an import in the same group or resolution. Zero uses one point. Applies only to monitors with a score target.</p>
@@ -708,8 +708,8 @@ export function QualityFields({
               {weights[key]}
               <Input
                 type="number"
-                min={-1000}
-                max={1000}
+                min={key === "score_minimum" ? -maxScore : -maxWeight}
+                max={key === "score_minimum" ? maxScore : maxWeight}
                 step={1}
                 placeholder="0"
                 value={v[key] ?? ""}
@@ -738,7 +738,7 @@ export function QualityFields({
       <FormatTest limits={snapshot(v)} valid={valid}/>
       {!valid && (
         <p className="profile-error">
-          Check the size range, seeders and whole-number scores (−1000 to 1000).
+          Check the size range, seeders and scores. Use whole numbers and at most 10,000 points per weight.
           Enter a phrase between commas and supply labels for any custom score.
         </p>
       )}
@@ -837,7 +837,7 @@ function ProfileTransfer({profiles, saved, lock}:{
 
     setError("");
     try {
-      if (file && file.size > 262144) return setError("Choose a file up to 256 KiB.");
+      if (file && file.size > 1024 * 1024) return setError("Choose a file up to 1 MiB.");
       const body = file ? JSON.parse(await file.text()) : starters;
       if (body?.format !== starters.format || !Array.isArray(body.items))
         return setError("Choose a Cask quality profile file.");

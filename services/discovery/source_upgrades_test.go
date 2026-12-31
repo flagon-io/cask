@@ -7,6 +7,28 @@ import (
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
+func TestLargeScoreUpgrades(t *testing.T) {
+	rule := testMovieRule()
+	rule.CopyToLibrary = true
+	rule.ScoreMinimum, rule.UpgradeDelta = 12500, 2500
+	rule.Formats = []acquisition.FormatRule{
+		{Name: "Web", Labels: "web", Mode: "score", Points: 10000},
+		{Name: "Audio", Labels: "atmos", Mode: "score", Points: 5000},
+	}
+	if !validRule(rule) || !validUpgrade(rule, 15000) || validUpgrade(rule, 15001) || validUpgrade(rule, 12500) {
+		t.Fatal("wrong score target limits")
+	}
+	j := fulfillmentJob{Upgrade: true, UpgradeScore: 15000, Rule: rule, Installed: &installedRelease{Quality: rule.Quality, Score: 12500}}
+	if j.improves(rule.Quality, 14999) || !j.improves(rule.Quality, 15000) {
+		t.Fatal("ignored minimum gain")
+	}
+	j.Selection = &acquisition.MovieSelection{Quality: rule.Quality}
+	j.SelectedScore = 15000
+	if !j.targetReached(j.UpgradeScore) {
+		t.Fatal("did not stop at target")
+	}
+}
+
 func TestSourceUpgradeRules(t *testing.T) {
 	rule := testMovieRule()
 	rule.CopyToLibrary = true

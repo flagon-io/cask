@@ -206,8 +206,8 @@ func scoreRelease(suffix string, rule *contract.MovieRule, hit *contract.MovieCa
 // score is insufficient. Live acquisition still stops at the first rejection.
 func testFormat(in contract.FormatSample) (contract.FormatResult, error) {
 	var result contract.FormatResult
-	if len(in.Limits.Formats) > 8 {
-		return result, fail(400, "Use up to eight formats")
+	if len(in.Limits.Formats) > contract.MaxFormats {
+		return result, fail(400, "Use up to "+strconv.Itoa(contract.MaxFormats)+" formats")
 	}
 	for i, f := range in.Limits.Formats {
 		for n, c := range f.Conditions {

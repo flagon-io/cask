@@ -1,5 +1,7 @@
 "use client";
 
+import { formatsFit, maxFormats, maxScore } from "./custom-formats";
+import { Input } from "@/components/ui/input";
 import { describeCondition } from "./format-conditions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,7 @@ const reasons = {
   identity: "Check the name, length and format ID in the manager.",
   unsupported: "Recreate these conditions locally.",
   expression: "The pattern cannot run in Cask.",
-  score: "Choose a local score between -1000 and 1000.",
+  score: "Choose a local score between -10,000 and 10,000.",
 };
 
 export function ManagerQuality({ series, limits, edit }: {
@@ -32,19 +34,29 @@ export function ManagerQuality({ series, limits, edit }: {
   const profile = orders?.items[Number(choice)];
 
   const [selected, setSelected] = useState<number[]>([]);
+  const [filter, setFilter] = useState("");
   const [thresholds, setThresholds] = useState(false);
   const local = limits.formats ?? [];
   const formats = profile?.formats ?? [];
   const available = (name: string) => !local.some(f => f.name.toLowerCase() === name.toLowerCase());
-  const chosen = formats.filter((f, i) => selected.includes(i) && available(f.name) && !f.issue && (f.pattern || f.conditions?.length));
+  const visible = formats.map((f, i) => ({ f, i })).filter(({ f }) => f.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const eligible = (f: (typeof formats)[number]) => available(f.name) && !f.issue && !!(f.pattern || f.conditions?.length);
+  const chosen = formats.filter((f, i) => selected.includes(i) && eligible(f));
+  const extra = visible.filter(({ f, i }) => eligible(f) && !selected.includes(i)).map(({ i }) => i);
+  const draft = [...local, ...chosen.map(f => ({
+    ...(f.conditions?.length ? { conditions: f.conditions, labels: "" } : { labels: f.pattern!, regex: true }),
+    name: f.name, mode: "score" as const, points: f.points,
+  }))];
   const minimum = profile?.minimum_score ?? 0;
   const gain = profile?.upgrade_gain ?? 0;
   const canCopyThresholds = !profile?.formats_omitted && chosen.length === formats.length &&
-    Math.abs(minimum) <= 1000 && gain >= 0 && gain <= 1000;
-  const fits = local.length + chosen.length <= 8;
+    Math.abs(minimum) <= maxScore && gain >= 0 && gain <= 2 * maxScore;
+  const fits = formatsFit(draft);
+  const remaining = maxFormats - draft.length;
 
   function changeProfile(id: string) {
     select(id);
+    setFilter("");
     setSelected([]);
     setThresholds(false);
   }
@@ -57,10 +69,7 @@ export function ManagerQuality({ series, limits, edit }: {
       Object.assign(changes, { quality, fallback, last_choice, quality_tiers: profile.quality_tiers, quality_cutoff: profile.quality_cutoff });
     }
     if (chosen.length) {
-      changes.formats = [...local, ...chosen.map(f => ({
-        ...(f.conditions?.length ? { conditions: f.conditions, labels: "" } : { labels: f.pattern!, regex: true }),
-        name: f.name, mode: "score" as const, points: f.points,
-      }))];
+      changes.formats = draft;
       if (thresholds && canCopyThresholds) {
         changes.score_minimum = minimum;
         changes.upgrade_delta = gain;
@@ -115,24 +124,41 @@ export function ManagerQuality({ series, limits, edit }: {
       {!!profile.unsupported && <p role="alert">This order omits {profile.unsupported} unsupported {profile.unsupported === 1 ? "quality" : "qualities"} enabled in {manager}.</p>}
       {!!formats.length && <fieldset className="min-w-0 grid gap-2">
         <legend>Custom format scores</legend>
-        <p>Add up to {Math.max(0,8-local.length)} rules to this draft. Cask checks normalized text after the year or episode number. Use Test release labels before saving.</p>
-        {formats.map((f,i) => {
-          const checked = chosen.includes(f);
-          const reason = f.issue ? reasons[f.issue] : !available(f.name) ? "Name already in this draft." : undefined;
-          return <label className="monitor-check" key={i}>
-            <input type="checkbox" checked={checked} disabled={!!reason || (!f.pattern && !f.conditions?.length) || (!checked && local.length + chosen.length >= 8)}
-              onChange={() => {
-                setSelected(checked ? selected.filter(n => n !== i) : [...selected,i]);
-                setThresholds(false);
-              }}/>
-            <span style={{minWidth:0, overflowWrap:"anywhere"}}>
-              <strong>{f.name}</strong> ({f.points > 0 ? "+" : ""}{f.points})
-              {reason ? <small className="block">{reason}</small> : f.conditions?.length
-                ? f.conditions.map((condition, j) => <code className="block" key={j}>{describeCondition(condition)}</code>)
-                : <code className="block">{f.pattern}</code>}
-            </span>
-          </label>;
-        })}
+        <p>Cask checks normalized text after the year or episode number. Use Test release labels before saving.</p>
+        <p role="status">{chosen.length} selected &middot; {remaining} format slots left.</p>
+        {formats.length > 8 && <Label>Filter scores by name
+          <Input type="search" value={filter} onChange={e => setFilter(e.target.value)} />
+        </Label>}
+        <div className="profile-bar">
+          <Button type="button" variant="secondary" disabled={!extra.length || extra.length > remaining}
+            onClick={() => { setSelected([...selected, ...extra]); setThresholds(false); }}>
+            {filter.trim() ? "Select filtered scores" : "Select all available scores"}
+          </Button>
+          <Button type="button" variant="ghost" disabled={!chosen.length}
+            onClick={() => { setSelected([]); setThresholds(false); }}>Clear selection</Button>
+        </div>
+        {extra.length > remaining && <small>Filter or select individual scores to stay within {maxFormats} formats.</small>}
+        {!fits && <p role="alert">Selected rules exceed the 48 KiB format limit. Remove some scores to continue.</p>}
+        <div className="grid min-w-0 gap-2" style={{maxHeight:"min(42vh, 26rem)", overflowY:"auto"}}>
+          {!visible.length && <small>No matching scores.</small>}
+          {visible.map(({ f, i }) => {
+            const checked = chosen.includes(f);
+            const reason = f.issue ? reasons[f.issue] : !available(f.name) ? "Name already in this draft." : undefined;
+            return <label className="monitor-check" key={i}>
+              <input type="checkbox" checked={checked} disabled={!eligible(f) || (!checked && remaining <= 0)}
+                onChange={() => {
+                  setSelected(checked ? selected.filter(n => n !== i) : [...selected, i]);
+                  setThresholds(false);
+                }}/>
+              <span style={{minWidth:0, overflowWrap:"anywhere"}}>
+                <strong>{f.name}</strong> ({f.points > 0 ? "+" : ""}{f.points})
+                {reason ? <small className="block">{reason}</small> : f.conditions?.length
+                  ? f.conditions.map((condition, j) => <code className="block" key={j}>{describeCondition(condition)}</code>)
+                  : <code className="block">{f.pattern}</code>}
+              </span>
+            </label>;
+          })}
+        </div>
         {!!profile.formats_omitted && <p role="alert">{profile.formats_omitted} additional scores exceed the preview limit.</p>}
         <p>{manager} minimum {minimum}, upgrade gain {gain}, score cutoff {profile.upgrade_score ?? 0}. Set the cutoff separately when enabling upgrades.</p>
         {canCopyThresholds ? <label className="monitor-check">

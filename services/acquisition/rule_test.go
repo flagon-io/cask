@@ -303,7 +303,7 @@ func TestFormatRanking(t *testing.T) {
 	if len(opts.Items) != 1 || opts.Items[0].Score != 120 || opts.Items[0].Quality != "720p" {
 		t.Fatal(opts)
 	}
-	rule.ScoreWeb = 1001
+	rule.ScoreWeb = contract.MaxWeight + 1
 	if rule.Valid() {
 		t.Fatal("unbounded weight")
 	}

@@ -23,7 +23,7 @@ func TestManagerScoredFormats(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v3/qualityprofile":
 			fmt.Fprint(w, `[{"name":"HD","minFormatScore":-10,"minUpgradeFormatScore":20,"cutoffFormatScore":45,"items":[{"allowed":true,"quality":{"name":"HDTV-1080p"}}],
-   "formatItems":[{"format":7,"name":"Audio","score":45},{"format":8,"name":"Camera","score":-22},{"format":9,"name":"Ignored","score":0},{"format":10,"name":"Gone","score":1},{"format":11,"name":"Huge","score":-10000},{"format":12,"name":"Secret","score":1},{"format":13,"name":"fixture-key","score":1},{"format":14,"name":"Renamed","score":5},{"format":15,"name":"Duplicate","score":1}]},
+   "formatItems":[{"format":7,"name":"Audio","score":45},{"format":8,"name":"Camera","score":-22},{"format":9,"name":"Ignored","score":0},{"format":10,"name":"Gone","score":1},{"format":11,"name":"Huge","score":-10001},{"format":12,"name":"Secret","score":1},{"format":13,"name":"fixture-key","score":1},{"format":14,"name":"Renamed","score":5},{"format":15,"name":"Duplicate","score":1}]},
    {"name":"Other","items":[{"allowed":true,"quality":{"name":"HDTV-720p"}}],"formatItems":[{"format":7,"name":"Audio","score":-5}]}]`)
 		case "/api/v3/customformat":
 			reads.Add(1)

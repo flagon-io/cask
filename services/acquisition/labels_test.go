@@ -1,6 +1,7 @@
 package acquisition
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,6 +85,77 @@ func TestNamedFormats(t *testing.T) {
 		if l.Valid() {
 			t.Fatal("invalid format", f)
 		}
+	}
+}
+
+func TestLargeProfileScoring(t *testing.T) {
+	limits := contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 8, ScoreMinimum: 620001, UpgradeDelta: 1500000}
+	for i := 0; i < 64; i++ {
+		limits.Formats = append(limits.Formats, contract.FormatRule{Name: "Web " + strconv.Itoa(i), Mode: "score", Regex: true, Labels: "web", Points: 10000})
+	}
+	last := &limits.Formats[63]
+	last.Labels, last.Points = "dubbed", -10000
+	if !limits.Valid() {
+		t.Fatal("rejected large profile")
+	}
+	size, seeds := int64(1<<30), 12
+	for _, tc := range []struct {
+		suffix string
+		score  int
+		reason string
+	}{
+		{"1080p.WEB", 630000, ""}, {"1080p.WEB.Dubbed", 620000, "score"},
+	} {
+		result, err := testFormat(contract.FormatSample{Limits: limits, Suffix: tc.suffix})
+		if err != nil || result.Score != tc.score || result.Rejection != tc.reason {
+			t.Fatal(result.Score, result.Rejection, err)
+		}
+		for _, season := range []int{0, 1} {
+			q := contract.MovieSearch{TMDBID: 1, Title: "Film", Year: "2024", Quality: limits.Quality, Rule: &contract.MovieRule{QualityLimits: limits}}
+			title := "Film.2024."
+			if season == 1 {
+				q.Season, q.Episode = 1, 1
+				title = "Film.S01E01."
+			}
+			hit, reason := matchMovie(q, savedConnection{}, adapter.Release{Title: title + tc.suffix, Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("c", 40), SizeBytes: &size, Seeders: &seeds})
+			if reason != tc.reason || reason == "" && hit.Score != tc.score {
+				t.Fatal(title, reason, hit.Score)
+			}
+		}
+	}
+	tooMany := limits
+	tooMany.Formats = append(limits.Formats, contract.FormatRule{Name: "Extra", Labels: "web", Mode: "require"})
+	if tooMany.Valid() {
+		t.Fatal("accepted 65 formats")
+	}
+	last.Points = -10001
+	if limits.Valid() {
+		t.Fatal("accepted excessive penalty")
+	}
+	last.Points = -10000
+	limits.UpgradeDelta++
+	if limits.Valid() {
+		t.Fatal("accepted excessive gain")
+	}
+	limits.UpgradeDelta = 1
+	limits.ScoreMinimum = 750001
+	if limits.Valid() {
+		t.Fatal("accepted excessive minimum")
+	}
+	limits.ScoreMinimum = 0
+	for i := range limits.Formats {
+		f := &limits.Formats[i]
+		f.Regex, f.Labels = false, ""
+		for range 16 {
+			f.Conditions = append(f.Conditions, contract.FormatCondition{Kind: "title", Value: strings.Repeat("a", 80)})
+		}
+	}
+	if limits.Valid() {
+		t.Fatal("accepted profile larger than transport budget")
+	}
+	limits.Formats = limits.Formats[:8]
+	if !limits.Valid() {
+		t.Fatal("existing compound rules rejected")
 	}
 }
 

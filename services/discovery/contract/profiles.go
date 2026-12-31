@@ -2,6 +2,9 @@ package contract
 
 import acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 
+// MaxProfileBytes accommodates 16 profiles including their custom formats.
+const MaxProfileBytes = 1 << 20
+
 // ReleaseProfile stores reusable defaults without connection or copy permissions.
 type ReleaseProfile struct {
 	Name string `json:"name" minLength:"1" maxLength:"40"`

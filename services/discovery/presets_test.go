@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
@@ -28,6 +30,52 @@ func TestRetainQualityOrder(t *testing.T) {
 	}
 }
 
+func TestLargePresetPack(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	s, err := Open(path, DefaultTMDBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack := contract.ProfilePack{Format: "cask.quality.v1"}
+	for i := range 16 {
+		profile := contract.ReleaseProfile{Name: "Profile " + strconv.Itoa(i), QualityLimits: testMovieRule().QualityLimits}
+		for j := range acquisition.MaxFormats {
+			profile.Formats = append(profile.Formats, acquisition.FormatRule{
+				Name: "Format " + strconv.Itoa(j), Mode: "score", Points: -10000,
+				Conditions: []acquisition.FormatCondition{{Kind: "title", Value: strings.Repeat("a", 90)}, {Kind: "title", Value: strings.Repeat("b", 90)}},
+			})
+		}
+		pack.Items = append(pack.Items, profile)
+	}
+	data, err := json.Marshal(pack)
+	if err != nil || len(data) <= 256<<10 || len(data) > contract.MaxProfileBytes {
+		t.Fatal(len(data), err)
+	}
+	file := filepath.Join(dir, "quality-presets.json")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	review, err := s.reviewPresets()
+	if err != nil || len(review.Items) != 16 {
+		t.Fatal(err, len(review.Items))
+	}
+	if _, err := s.saveProfiles(contract.QualityProfiles{ProfileList: contract.ProfileList{Items: pack.Items}}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(path, DefaultTMDBURL)
+	if err != nil || !reflect.DeepEqual(reopened.profiles().Items, pack.Items) {
+		t.Fatal("lost saved profile settings", err)
+	}
+	// Valid JSON over the size limit must still be rejected.
+	if err := os.WriteFile(file, append(data, strings.Repeat(" ", contract.MaxProfileBytes+1-len(data))...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.reviewPresets(); err == nil {
+		t.Fatal("accepted oversized file")
+	}
+}
+
 func TestSharedPresets(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "quality-presets.json")
@@ -47,7 +95,7 @@ func TestSharedPresets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, raw := range [][]byte{[]byte("{} {}"), []byte(`{"format":"cask.quality.v1","items":[],"url":"invalid"}`), make([]byte, 262145)} {
+	for _, raw := range [][]byte{[]byte("{} {}"), []byte(`{"format":"cask.quality.v1","items":[],"url":"invalid"}`), make([]byte, contract.MaxProfileBytes+1)} {
 		write(raw)
 		if _, err := s.reviewPresets(); err == nil {
 			t.Fatal("invalid file accepted")
