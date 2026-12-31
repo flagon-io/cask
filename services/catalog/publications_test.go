@@ -189,6 +189,19 @@ func TestPublicationMonitoring(t *testing.T) {
 	}
 }
 
+func TestEmbeddedAuthorWatch(t *testing.T) {
+	settings := contract.PublicationSettings{Watches: []contract.PublicationWatch{{Author: "Author"}}}
+	for _, kind := range []string{"books", "audiobooks"} {
+		items := []contract.CollectionEntry{
+			{Creator: "Folder", State: "complete", Metadata: &contract.CollectionMetadata{Creator: "Author"}},
+			{Creator: "Author", State: "complete", Metadata: &contract.CollectionMetadata{Creator: "AUTHOR"}},
+		}
+		if got := publicationReport(kind, settings, items, time.Now()).Items[0]; got.Present != 2 {
+			t.Fatal(kind, got)
+		}
+	}
+}
+
 func TestArtistWatchUsesAlbumIdentityAcrossNames(t *testing.T) {
 	const id = "00000000-0000-4000-8000-0000000000ab"
 	artist := contract.PublicationWatch{Author: "North", AlbumArtistID: strings.ToUpper(id)}

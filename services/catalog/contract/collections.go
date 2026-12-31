@@ -20,7 +20,7 @@ type CollectionMetadata struct {
 // CollectionEntry is a local inventory observation. Provider identifiers are
 // scoped to a collection and are never used as video or playback identifiers.
 type CollectionEntry struct {
-	ReadingOrder []string            `json:"reading_order,omitempty" maxItems:"32" doc:"First 32 comic files in numeric reading order, including collected and fractional issues."`
+	ReadingOrder []string            `json:"reading_order,omitempty" maxItems:"32" doc:"First 32 comic or audiobook files in numeric order."`
 	Metadata     *CollectionMetadata `json:"metadata,omitempty"`
 	Title        string              `json:"title"`
 	Creator      string              `json:"creator,omitempty"`
