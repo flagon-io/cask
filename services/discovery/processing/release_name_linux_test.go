@@ -7,6 +7,73 @@ import (
 	"testing"
 )
 
+func TestRecoverTaggedVideo(t *testing.T) {
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skip(bin + " not installed")
+		}
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst, src := t.TempDir(), t.TempDir()
+	ctx := t.Context()
+	m := Movie{Title: "Film", Year: "2025", TMDBID: 33, Path: "incoming.mp4", VerifiedQuality: "1080p"}
+	dir, _, err := m.destination()
+	must(err)
+	folder := filepath.Join(dst, dir)
+	must(os.MkdirAll(folder, 0700))
+	original := filepath.Join(folder, "Film (2025) [Bluray-1080p][x264]-Group.mkv")
+	download := filepath.Join(src, m.Path)
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "1", "-c:v", "mpeg4", "-threads", "1", "-c:a", "aac", download)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	data, err := os.ReadFile(download)
+	must(err)
+	must(os.WriteFile(original, data, 0600))
+	local, err := Inspect(ctx, dst, m)
+	must(err)
+	m.Size = int64(len(data))
+	m.FilenameTemplate = local.DetectedTemplate
+	m.Receipt, m.Source, m.Restore = new(Receipt), new(Receipt), &local.File
+	m.ReacquireFolder = local.File.VerifiedFolder(dst)
+	m.BeforePublish = func() bool { return true }
+	must(os.Rename(original, original+".saved"))
+	reject := func(want error) {
+		t.Helper()
+		if err := Import(ctx, src, dst, m); err != want {
+			t.Fatalf("want %v, got %v", want, err)
+		}
+	}
+	reject(ErrChanged)
+	m.NormalizeRelease = true
+	reject(ErrExtension)
+	approved := *m.Source
+	m.ApprovedSource = &approved
+	other := filepath.Join(folder, "Film (2025).webm")
+	m.BeforePublish = func() bool {
+		must(os.WriteFile(other, []byte("returned"), 0600))
+		return true
+	}
+	reject(ErrChanged)
+	if local.File.VacantFolder(dst) != 0 {
+		t.Fatal("ignored the returned video with a different extension")
+	}
+	if b, err := os.ReadFile(other); err != nil || string(b) != "returned" {
+		t.Fatal("changed the returned video")
+	}
+	must(os.Rename(other, other+".saved"))
+	m.BeforePublish = func() bool { return true }
+	must(Import(ctx, src, dst, m))
+	if filepath.Base(m.Receipt.Path) != "Film (2025).mp4" || !m.Receipt.Matches(dst) || !approved.Matches(src) {
+		t.Fatal("expected the reviewed clean path and intact source")
+	}
+}
+
 func TestTaggedUpgradeApproval(t *testing.T) {
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(bin); err != nil {

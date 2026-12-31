@@ -196,7 +196,9 @@ func TestLibraryMovieEnrollment(t *testing.T) {
 	reject()
 	in.Targets[0].UpgradeScore = 0
 	in.Targets[1].Target, in.Targets[1].UpgradeScore = "recover", 0
-	reject() // Release tags would no longer describe the replacement.
+	in.Targets[1].ReplacementStem = "Another (2023)"
+	reject()
+	in.Targets[1].ReplacementStem = review.report.Items[1].File.ReplacementStem
 	in.Targets[1].Target = "2160p"
 	if result, err := s.adoptLibraryVideos(ctx, in); err != nil || result.Count != 2 {
 		t.Fatal(result, err)

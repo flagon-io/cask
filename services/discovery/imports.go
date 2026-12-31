@@ -441,6 +441,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		m.VerifiedQuality = j.Selection.Quality
 		m.Restore = &j.Published.Library
 		m.ReacquireFolder = j.ReacquireFolder
+		m.NormalizeRelease = j.recoveryOnly()
 		folderInode = j.ReacquireFolder
 		if j.ExtensionApproved {
 			m.ApprovedSource = j.ExtensionSource

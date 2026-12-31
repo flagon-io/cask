@@ -24,7 +24,7 @@ type Target = S["LibraryUpgradeChoice"]["target"];
 const title = "Upgrade library videos";
 
 function canRecover(file: S["FileVersion"]) {
-  return !file.linked_movie && !file.linked_series && !file.replacement_stem;
+  return !file.linked_movie && !file.linked_series;
 }
 
 type PickedVideo = S["LibraryMovie"];
@@ -548,7 +548,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                 <SelectItem value="recover">Watch eligible files for loss</SelectItem>
                 <SelectItem value="skip">Skip all</SelectItem>
               </SelectField>
-              <small>Recovery watches require a tagged folder and a filename without release tags. They keep the current resolution.</small>
+              <small>Recovery watches require a tagged folder. They keep the current resolution.</small>
             </div>}
             {review.map((row) => (
               <div key={videoKey(row)} className="match-origin">
@@ -559,7 +559,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                 {row.file && (
                   <>
                     <span>{versionDetails(row.file)}</span>
-                    <UpgradeFilename file={row.file} />
+                    <UpgradeFilename file={row.file} recovery={!bySource && targets[videoKey(row)] === "recover"} />
                     <EmbeddedTracks file={row.file} />
                   </>
                 )}

@@ -40,7 +40,7 @@ Select aired episodes with a known date and unambiguous numbering. Combined file
 
 Choose **Recover if missing** for a movie or episode to keep its current resolution, including 2160p. You can also choose **Watch eligible files for loss** for the batch. Review the selections, choose a torrent source and a writable Deluge client, then confirm **Start monitoring**. You can mix these watches with resolution upgrades. Only the upgrade selections search immediately.
 
-Recovery requires a TMDB-tagged movie or series folder and a recognized filename without release tags. A linked folder, loose movie or release suffix needs review. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
+Recovery requires a TMDB-tagged movie or series folder and a recognized filename. For a name such as `Film (2025) [Bluray-1080p][x264]-Group.mkv`, confirm the proposed `Film (2025)` name. Only a replacement uses the clean name. The watch leaves the current video and subtitles untouched. A linked folder, loose movie or unrecognized release suffix needs review. Use [file checks in Wanted](recovery.md#schedule-file-checks-and-deluge-recovery) to report losses or opt into automatic downloads.
 
 ### Upgrade by source
 

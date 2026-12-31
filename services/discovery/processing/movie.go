@@ -261,10 +261,15 @@ func Import(ctx context.Context, downloads, library string, m Movie) error {
 			return ErrChanged
 		}
 		if m.ReacquireFolder != 0 {
-			if originalName != name+filepath.Ext(originalName) {
-				return ErrChanged
+			oldExt := filepath.Ext(originalName)
+			if originalName != name+oldExt {
+				// A reviewed release label describes the lost file only.
+				stem, quality := medianame.ReleaseStem(strings.TrimSuffix(originalName, oldExt))
+				if !m.NormalizeRelease || stem != name || quality != m.VerifiedQuality || input.Sample == "" {
+					return ErrChanged
+				}
 			}
-			if originalName != name+ext {
+			if oldExt != ext {
 				if m.ApprovedSource == nil || *m.ApprovedSource != source {
 					return ErrExtension
 				}
