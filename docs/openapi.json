@@ -1695,6 +1695,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          },
           "titles": {
             "format": "int64",
             "type": "integer"
@@ -1743,6 +1747,9 @@
               "null"
             ]
           },
+          "metadata": {
+            "$ref": "#/components/schemas/CollectionMetadata"
+          },
           "missing": {
             "format": "int64",
             "type": "integer"
@@ -1769,6 +1776,61 @@
           "files",
           "state"
         ],
+        "type": "object"
+      },
+      "CollectionMetadata": {
+        "additionalProperties": false,
+        "properties": {
+          "chapter_titles": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "chapters": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codecs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "creator": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "narrator": {
+            "type": "string"
+          },
+          "pending": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "release_group": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unreadable": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "CollectionMovie": {

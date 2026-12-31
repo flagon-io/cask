@@ -1,0 +1,43 @@
+# Music, books, audiobooks, magazines and comics
+
+[Quick start](../README.md#quick-start) / [Video library](library.md)
+
+With local storage configured, an administrator can open **Library**, select **Music**, **Books**, **Audiobooks**, **Magazines** or **Comics**, then choose **Scan folder**. Each tab reads one directory under the existing media root. Folder names are case insensitive. Scans leave media unchanged and never submit downloads. Only administrators can browse this inventory.
+
+| Directory | Example relative path | What Cask counts |
+| --- | --- | --- |
+| music | `Artist/Sunrise [tracks-12+8]/CD 2/01 - Dawn.flac` | Numbered tracks on each disc. A gap of 2.4 means track four on disc two. |
+| books | `Author/Sunrise {isbn-9780306406157}.epub` | A nonempty EPUB, PDF, MOBI, AZW3 or FB2 file. Formats with the same file stem in the same folder share one entry. |
+| audiobooks | `Author/Sunrise {isbn-9780306406157} [chapters-12]/01.m4b` | Numbered audio files, independent of the ebook. Timed chapters in a single file are checked separately. |
+| magazines | `Orbit {issn-0317-8471}/Orbit #12.pdf` | One entry per ISSN and positive issue number. Use PDF, EPUB, CBZ or CBR. |
+| comics | `Series/Sunrise {comicvine-1200} [issues-6]/Sunrise #1.cbz` | Numbered CBZ, CBR, CB7 or PDF files. Put each volume in its own directory. |
+
+Each tab has its own inventory. An album, novel, audiobook and film can share a title without being merged. Automatic downloads and upgrades for these collections are still in development.
+
+## Music
+
+Use one folder per album. Give each disc its own subfolder for a multi-disc release. For example, an album with 12 tracks on the first disc and eight on the second can use `[tracks-12+8]`. Optional `{mbid-UUID}` labels identify a MusicBrainz release and go before the track count.
+
+Cask also reads embedded album and artist names, codecs, MusicBrainz release and release group IDs, track positions and disc totals. A file tagged as track 3 of 12 can fill position 3 even if its filename has no number. A conflict between the track tag and filename needs review. If disc totals are missing, add them to the folder name to make missing tracks visible. Search by album, artist, local ID or codec. Cask does not contact MusicBrainz.
+
+## Books and audiobooks
+
+An EPUB can supply its title, author, language, publisher and a labelled ISBN. Cask reads the EPUB package document locally and leaves the file in place. A valid embedded ISBN can satisfy an edition watch. A conflicting ISBN needs review. Author folder watches still follow the folder name.
+
+For an audiobook split into files, use one numbered file per part. For a single file with chapter markers, Cask checks for positive, ordered, non-overlapping time ranges within the recording duration. Expand the chapter count to see the first 12 titles. The optional `[chapters-12]` label checks the count against the expected 12. Without that label, valid timings alone cannot reveal an omitted chapter. Language, publisher and narrator appear when tagged. An ebook and its spoken edition have independent availability.
+
+## Comics
+
+Keep each volume in its own folder. Put the optional Comic Vine ID before the issue count. Numbers start at one. Without totals or with unnumbered files, coverage is unknown. Duplicate numbers, invalid totals, empty files and duplicate provider IDs within a collection need review. The list shows the first 20 missing positions. A complete count does not verify media integrity.
+
+## Authors and magazines
+
+Under **Books**, open **Authors and editions** to follow an author folder by name or enter a specific ISBN and publication date. The folder count includes all titles in folders of that name. An edition matches by ISBN across the books library. Under **Magazines**, open **Issue schedules** and enter the title, ISSN, first expected number, date and frequency. Cask checks ISSN digits and groups copies by ISSN and number. For example, `#012` and `#12` produce one issue flagged for review. Both files are preserved.
+
+A watch enables a local scan at startup and every 15 minutes. Choose **Scan folder** for an immediate check. Watches use the last successful scan. Weekly, monthly, quarterly and yearly schedules count issues due by today's UTC date, display up to 12 missing numbers and show the next expected issue. A schedule starting on January 31 uses the last day of February and returns to March 31. Dates and numbers come from your schedule. Cask does not look up publisher catalogs or acquire books and magazines. **Unfollow** removes the watch and leaves the inventory and files alone. The last watch on a tab turns off its scheduled scans when removed. Catalog stores up to 100 watches per tab in a new `publication_settings` table alongside existing playback data.
+
+## Scan history
+
+Cask reads embedded details in batches of up to 128 new or changed files. Choose **Read remaining tags** to continue with the panel open. **Stop after batch** keeps the work so far. A later scan reuses unchanged results. If metadata is unreadable, check the original file. The file count still reflects what is on disk.
+
+Search by title, parent folder, embedded details or ID. **Needs review** includes unknown, incomplete and conflicting entries, files awaiting inspection and unreadable metadata. Catalog adds a library_collections table to its local playback.sqlite database on first use. Existing playback records stay unchanged. Each tab stores its last successful inventory and up to 20 change summaries. Identical scans refresh the latest timestamp. Missing folders and failed scans preserve the previous inventory. Scans skip hidden entries and symbolic links and stop at 20,000 titles, 250,000 directory entries or eight folder levels. These limits apply separately to each scan.

@@ -1,0 +1,189 @@
+package catalog
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"github.com/flagon-io/cask/services/catalog/contract"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func tagBook(t *testing.T, target, doc string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	for path, data := range map[string]string{
+		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="Contents/book.opf"/></rootfiles></container>`,
+		"Contents/book.opf":      `<package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Morning</dc:title><dc:creator>Lane</dc:creator><dc:language>en</dc:language>` + doc + `</metadata></package>`,
+	} {
+		w, err := z.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEmbeddedBookIdentityAndCache(t *testing.T) {
+	root := t.TempDir()
+	s := &Service{library: root, configPath: filepath.Join(t.TempDir(), "catalog.json")}
+	ctx := t.Context()
+	db, err := s.progressStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	scan := func() contract.CollectionEntry {
+		t.Helper()
+		out, err := s.collection(ctx, "books", true)
+		if err != nil || len(out.Items) != 1 || out.Items[0].Metadata == nil {
+			t.Fatal(out, err)
+		}
+		return out.Items[0]
+	}
+	path := filepath.Join(root, "books", "Shelf", "volume.epub")
+	tagBook(t, path, `<dc:identifier>urn:isbn:978-0-306-40615-7</dc:identifier>`)
+	item := scan()
+	if item.ProviderID != "isbn:9780306406157" || item.Title != "volume" || item.Creator != "Shelf" || item.Metadata.Title != "Morning" || item.Metadata.Creator != "Lane" || item.Metadata.Language != "en" {
+		t.Fatal(item, item.Metadata)
+	}
+	report := publicationReport(contract.PublicationSettings{Watches: []contract.PublicationWatch{{Identifier: "9780306406157"}}}, []contract.CollectionEntry{item}, time.Now())
+	if report.Items[0].Present != 1 {
+		t.Fatal(report)
+	}
+	cache, err := loadCollectionTags(ctx, db, "books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.remaining = 0
+	rows, err := scanWithTags(ctx, root, "books", cache)
+	if err != nil || rows[0].ProviderID != item.ProviderID || rows[0].Metadata.Pending != 0 {
+		t.Fatal(rows, err)
+	}
+	tagBook(t, path, `<dc:identifier>urn:isbn:9780306406150</dc:identifier>`)
+	cache, err = loadCollectionTags(ctx, db, "books")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.remaining = 0
+	rows, err = scanWithTags(ctx, root, "books", cache)
+	if err != nil || rows[0].ProviderID != "" || rows[0].Metadata.Pending != 1 {
+		t.Fatal(rows, err)
+	}
+	if x := scan(); x.State != "conflict" || x.ProviderID != "" {
+		t.Fatal(x)
+	}
+	if c, err := loadCollectionTags(ctx, db, "books"); err != nil || len(c.previous) != 1 {
+		t.Fatal(c, err)
+	}
+	tagBook(t, path, strings.Repeat("x", 600<<10))
+	if x := scan(); x.Metadata.Unreadable != 1 {
+		t.Fatal(x)
+	}
+	if err := os.Rename(filepath.Join(root, "books"), filepath.Join(root, "offline")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.collection(ctx, "books", true); err == nil {
+		t.Fatal("published offline scan")
+	}
+	if p, err := s.collection(ctx, "books", false); err != nil || len(p.Items) != 1 || p.Items[0].Metadata.Unreadable != 1 {
+		t.Fatal(p, err)
+	}
+}
+
+func TestAudioTagConflicts(t *testing.T) {
+	var r audioReport
+	if err := json.Unmarshal([]byte(`{"streams":[{"codec_type":"audio","codec_name":"aac"}],"format":{"duration":"8.0","tags":{"narrator":"June","language":"en"}},"chapters":[{"start_time":"0","end_time":"4"},{"start_time":"3","end_time":"8"}]}`), &r); err != nil {
+		t.Fatal(err)
+	}
+	for _, period := range [][2]string{{"3", "8"}, {"5", "4"}, {"4", "9"}, {"NaN", "7"}} {
+		r.Chapters[1].Start, r.Chapters[1].End = period[0], period[1]
+		if tags := r.tags("audiobooks"); !tags.Conflict || tags.Chapters != 0 {
+			t.Fatal(period, tags)
+		}
+	}
+	r.Chapters[1].Start, r.Chapters[1].End = "4", "8"
+	if tags := r.tags("audiobooks"); tags.Conflict || tags.Chapters != 2 || tags.Narrator != "June" || tags.Language != "en" {
+		t.Fatal(tags)
+	}
+	const first = "00000000-0000-4000-8000-000000000001"
+	g := newCollectionGroup("music", "Album {mbid-"+first+"}")
+	g.add("music", "01", "flac", 1, false, false, collectionTags{Track: 1, Tracks: 1, ProviderID: "mbid:00000000-0000-4000-8000-000000000002"})
+	if row := g.finish("music"); row.State != "conflict" || row.ProviderID != "mbid:"+first {
+		t.Fatal(row)
+	}
+}
+
+func TestEmbeddedAudioInventory(t *testing.T) {
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name)
+		}
+	}
+	root := t.TempDir()
+	s := &Service{library: root, configPath: filepath.Join(t.TempDir(), "catalog.json")}
+	ctx := t.Context()
+	db, err := s.progressStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	audio := func(path string, extra ...string) {
+		t.Helper()
+		dst := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"-nostdin", "-v", "error", "-f", "lavfi", "-i", "anullsrc=d=2:r=16000:cl=mono"}
+		args = append(args, extra...)
+		if out, err := exec.CommandContext(ctx, "ffmpeg", append(args, dst)...).CombinedOutput(); err != nil {
+			t.Fatal(string(out), err)
+		}
+	}
+	const id = "00000000-0000-4000-8000-000000000003"
+	for title, n := range map[string]string{"First": "1/3", "Last": "3/3"} {
+		audio("music/Artist/Record/"+title+".flac", "-metadata", "album=Skies", "-metadata", "album_artist=Artist", "-metadata", "track="+n, "-metadata", "MUSICBRAINZ_ALBUMID="+id, "-metadata", "MUSICBRAINZ_RELEASEGROUPID="+id)
+	}
+	out, err := s.collection(ctx, "music", true)
+	if err != nil || len(out.Items) != 1 {
+		t.Fatal(err, out)
+	}
+	item := out.Items[0]
+	if item.State != "incomplete" || strings.Join(item.Gaps, ",") != "2" || item.ProviderID != "mbid:"+id || item.Metadata.Title != "Skies" || item.Metadata.ReleaseGroup != id || item.Metadata.Creator != "Artist" {
+		t.Fatal(item, item.Metadata)
+	}
+	audio("music/Artist/Record/02.flac", "-metadata", "track=1/3")
+	out, err = s.collection(ctx, "music", true)
+	if err != nil || out.Items[0].State != "conflict" {
+		t.Fatal(out, err)
+	}
+	meta := filepath.Join(root, "chapters")
+	if err := os.WriteFile(meta, []byte(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=Here\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=There\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	audio("audiobooks/Author/Sun [chapters-2]/Story.m4b", "-i", meta, "-map_metadata", "1", "-map_chapters", "1", "-metadata", "album=Sun", "-c:a", "aac", "-f", "mp4")
+	out, err = s.collection(ctx, "audiobooks", true)
+	if err != nil || len(out.Items) != 1 {
+		t.Fatal(err, out)
+	}
+	item = out.Items[0]
+	if item.State != "complete" || item.Metadata.Chapters != 2 || strings.Join(item.Metadata.ChapterTitles, ",") != "Here,There" {
+		t.Fatal(item, item.Metadata)
+	}
+}

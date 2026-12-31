@@ -1,6 +1,8 @@
 # Cask
 
-Cask is a self-hosted media manager for movies and TV. Your household can browse titles and request what to watch. You can approve requests, follow new episodes, and import completed downloads into a local library.
+Cask is a self-hosted media manager. Your household can browse and request movies and TV shows. You can approve requests, follow new episodes, and import completed downloads.
+
+Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Search and downloads from external sources are currently limited to movies and TV.
 
 > [!WARNING]
 > **Cask is in early alpha and is not ready for use.** Keep your existing stack running. Try Cask in a disposable directory with sample media on a trusted local network. Check the [replacement audit](docs/replacement.md) before relying on any workflow.
@@ -37,6 +39,7 @@ To stop Cask and keep your local files, run `docker compose -f compose.image.yml
 | Set up Cask | [Docker, source builds, and phones](docs/setup.md) · [Unraid](docs/install-unraid.md) · [Shared storage](docs/unraid.md) |
 | Manage requests | [Discovery and watchlists](docs/discovery.md) · [Household access](docs/household.md) · [Notifications](docs/notifications.md) |
 | Organize and watch media | [Local library](docs/library.md) · [Playback](docs/playback.md) · [Subtitles](docs/subtitles.md) |
+| Check other collections | [Music, books, audiobooks, magazines, and comics](docs/collections.md) |
 | Follow new releases | [Wanted](docs/wanted.md) · [Release feeds](docs/feeds.md) · [Quality profiles](docs/quality.md) · [Upgrades](docs/upgrades.md) |
 | Work with existing tools | [Connect media managers](docs/connections.md) · [Tested Deluge workflows](docs/replacement.md#deluge-replacement-progress) |
 | Fix a problem | [Downloads and imports](docs/recovery.md) · [Storage and recovery](docs/storage.md) |

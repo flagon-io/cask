@@ -3026,6 +3026,8 @@ export interface components {
             /** Format: int64 */
             incomplete: number;
             /** Format: int64 */
+            pending?: number;
+            /** Format: int64 */
             titles: number;
         };
         CollectionEntry: {
@@ -3036,12 +3038,29 @@ export interface components {
             files: number;
             formats: string[] | null;
             gaps?: string[] | null;
+            metadata?: components["schemas"]["CollectionMetadata"];
             /** Format: int64 */
             missing?: number;
             provider_id?: string;
             /** @enum {string} */
             state: "complete" | "incomplete" | "unverified" | "conflict";
             title: string;
+        };
+        CollectionMetadata: {
+            chapter_titles?: string[] | null;
+            /** Format: int64 */
+            chapters?: number;
+            codecs?: string[] | null;
+            creator?: string;
+            language?: string;
+            narrator?: string;
+            /** Format: int64 */
+            pending?: number;
+            publisher?: string;
+            release_group?: string;
+            title?: string;
+            /** Format: int64 */
+            unreadable?: number;
         };
         CollectionMovie: {
             media: components["schemas"]["Media"];

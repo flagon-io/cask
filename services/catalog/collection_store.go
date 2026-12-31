@@ -16,6 +16,10 @@ import (
 
 const collectionSchema = `CREATE TABLE IF NOT EXISTS library_collections (
  kind TEXT PRIMARY KEY, items BLOB NOT NULL, history BLOB NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS collection_metadata (
+ kind TEXT NOT NULL, fingerprint BLOB NOT NULL, tags BLOB NOT NULL,
+ PRIMARY KEY(kind,fingerprint)
 ) WITHOUT ROWID`
 
 func (s *Service) collection(ctx context.Context, kind string, scan bool) (contract.CollectionPage, error) {
@@ -45,7 +49,11 @@ func (s *Service) collection(ctx context.Context, kind string, scan bool) (contr
 	if !scan {
 		return out, nil
 	}
-	items, err := scanCollection(ctx, s.library, kind)
+	cache, err := loadCollectionTags(ctx, db, kind)
+	if err != nil {
+		return out, err
+	}
+	items, err := scanWithTags(ctx, s.library, kind, cache)
 	if err != nil {
 		return out, err
 	}
@@ -53,6 +61,9 @@ func (s *Service) collection(ctx context.Context, kind string, scan bool) (contr
 	check := contract.CollectionCheck{CheckedAt: time.Now().UTC().Format(time.RFC3339Nano), Titles: len(items)}
 	for _, item := range items {
 		check.Files += item.Files
+		if item.Metadata != nil {
+			check.Pending += item.Metadata.Pending
+		}
 		switch item.State {
 		case "complete":
 			check.Complete++
@@ -77,10 +88,21 @@ func (s *Service) collection(ctx context.Context, kind string, scan bool) (contr
 	if err != nil {
 		return out, errPersistence
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO library_collections(kind,items,history) VALUES(?,?,?)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback()
+	if err := cache.save(ctx, tx, kind); err != nil {
+		return out, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO library_collections(kind,items,history) VALUES(?,?,?)
  ON CONFLICT(kind) DO UPDATE SET items=excluded.items,history=excluded.history`, kind, data, history)
 	if err == nil && (kind == "books" || kind == "magazines") {
-		_, err = db.ExecContext(ctx, "UPDATE publication_settings SET failed=0 WHERE kind=? AND failed=1", kind)
+		_, err = tx.ExecContext(ctx, "UPDATE publication_settings SET failed=0 WHERE kind=? AND failed=1", kind)
+	}
+	if err == nil {
+		err = tx.Commit()
 	}
 	return out, err
 }
@@ -126,10 +148,15 @@ func (s *Service) serveCollection(w http.ResponseWriter, r *http.Request) {
 	rows := out.Items
 	out.Items = []contract.CollectionEntry{}
 	for _, item := range rows {
-		if q.Get("issues") == "true" && item.State == "complete" {
+		if q.Get("issues") == "true" && item.State == "complete" &&
+			(item.Metadata == nil || item.Metadata.Pending+item.Metadata.Unreadable == 0) {
 			continue
 		}
-		if search != "" && !strings.Contains(strings.ToLower(item.Title+" "+item.Creator+" "+item.ProviderID), search) {
+		terms := item.Title + " " + item.Creator + " " + item.ProviderID
+		if m := item.Metadata; m != nil {
+			terms += " " + strings.Join([]string{m.Title, m.Creator, m.ReleaseGroup, m.Language, m.Narrator, m.Publisher, strings.Join(m.Codecs, " "), strings.Join(m.ChapterTitles, " ")}, " ")
+		}
+		if search != "" && !strings.Contains(strings.ToLower(terms), search) {
 			continue
 		}
 		if out.Total >= offset && len(out.Items) < 50 {
