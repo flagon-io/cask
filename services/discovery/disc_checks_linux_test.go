@@ -1,6 +1,8 @@
 package discovery
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,6 +111,41 @@ func TestDiscChecks(t *testing.T) {
 			if scenario == "scheduled" || scenario == "requested" {
 				if report.RestoresQueued != 1 || report.Missing != 1 || report.Verified != 1 || (report.RequestMovies == 1) == j.Independent || job.Display.Status != "waiting" || !job.ScheduledDisc || job.RepairPart != 2 {
 					t.Fatal(report, job.Display)
+				}
+				// The scheduler can beat the HTTP listeners on a cold start.
+				// A temporary outage may repeat reads but must never submit a torrent.
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/movie/completion" {
+						t.Errorf("unexpected call %s", r.URL.Path)
+					}
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}))
+				defer server.Close()
+				must(s.ConnectCatalog(server.URL, "internal"))
+				must(s.ConnectAcquisition(server.URL))
+				for attempt := 1; attempt <= 4; attempt++ {
+					// A changed folder during backoff must stop the retry immediately.
+					if scenario == "requested" && attempt == 2 {
+						must(os.Remove(filepath.Join(folder, "a.mp4")))
+					}
+					ok, err := s.repairMoviePart(t.Context(), contract.Request{ID: id, Media: m}, job)
+					must(err)
+					job = s.state.Jobs[id]
+					if !ok || job.RepairPart != 2 || job.Hash != j.Hash {
+						t.Fatal("lost repair state")
+					}
+					if attempt == 4 || scenario == "requested" && attempt == 2 {
+						if job.Display.Status != "import_failed" {
+							t.Fatal("expected review", job.Display)
+						}
+						break
+					}
+					if job.Display.Status != "waiting" || job.PollErrors != attempt || !job.NextAttempt.After(now) {
+						t.Fatal("expected backoff", job.Display)
+					}
+				}
+				if _, err := os.Stat(filepath.Join(folder, "b.mp4")); !os.IsNotExist(err) {
+					t.Fatal("published during outage")
 				}
 				return
 			}

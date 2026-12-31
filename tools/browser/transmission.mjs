@@ -1807,8 +1807,16 @@ async function repairSecondDisc(app,member,container){
   await writeFile(state,raw.replace(deadline,'"next":"2020-01-01T00:00:00Z"'));
   app=await startCask();
   for(let i=0;i<120;i++){
-    if((await readdir(libraryDir)).length===2)break;
-    await sleep(250);
+    if(await stat(disc(1)).catch(()=>null))break;
+    await sleep(500);
+  }
+  if(!await stat(disc(1)).catch(()=>null)){
+    const saved=JSON.parse(await readFile(state,"utf8"));
+    const jobs=Object.values(saved.fulfillment_jobs).filter(j=>j.movie_set);
+    assert.fail("Scheduled repair did not publish disc one: "+JSON.stringify({
+      report:saved.file_checks.report,
+      jobs:jobs.map(j=>[j.display.status,j.display.message,j.poll_errors]),
+    }));
   }
   assert.deepEqual(await Promise.all([1,2].map(identity)),originals);
   assert.equal((await tracks(member))[1].progress.seconds,5);
