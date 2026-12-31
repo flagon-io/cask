@@ -124,7 +124,8 @@ func (s *Service) checkDelugeFollow(ctx context.Context, now time.Time) error {
 	}
 	bounded, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	message := s.followCompleted(bounded, scope, req, f)
+	started := time.Now()
+	message, more := s.followCompleted(bounded, scope, req, f)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -138,7 +139,14 @@ func (s *Service) checkDelugeFollow(ctx context.Context, now time.Time) error {
 		return nil
 	}
 	f.LastCheck = now.Format(time.RFC3339Nano)
-	f.NextCheck = now.Add(15*time.Minute + time.Duration(rand.IntN(60))*time.Second).Format(time.RFC3339Nano)
+	delay := 15*time.Minute + time.Duration(rand.IntN(60))*time.Second
+	if more {
+		// Let other due watches run first. Rebuild the queue and all
+		// ownership checks on the next pass, including after a restart.
+		delay = time.Since(started) + time.Duration(15+rand.IntN(10))*time.Second
+		message += " Checking for more episodes shortly."
+	}
+	f.NextCheck = now.Add(delay).Format(time.RFC3339Nano)
 	f.Message = message
 	next.setDelugeFollow(req.ID, f)
 	return s.commit(next)
@@ -212,37 +220,39 @@ func uniqueDelugeFiles(matches []delugeMatch) []delugeMatch {
 	return out
 }
 
-func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r contract.Request, f contract.DelugeFollow) string {
+func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r contract.Request, f contract.DelugeFollow) (string, bool) {
 	if !scope.acceptsDelugeRequest(r, time.Now().UTC()) && !scope.seriesApproval(r) {
-		return "Check the approval, release date, blocklist and ownership before importing."
+		return "Check the approval, release date, blocklist and ownership before importing.", false
 	}
 	matches, ok := s.followMatches(ctx, scope, r, f)
 	if !ok {
-		return "Incomplete scan. Check the queue, files and mapping or review matches manually."
+		return "Incomplete scan. Check the queue, files and mapping or review matches manually.", false
 	}
 	if len(matches) == 0 {
-		return "Waiting for a completed video matching this request."
+		return "Waiting for a completed video matching this request.", false
 	}
 	unique := uniqueDelugeFiles(matches)
 	var pending []delugeMatch
-	for _, m := range unique {
+	more := false
+	for i, m := range unique {
 		if slices.ContainsFunc(m.job.delugeSources(), scope.sourceAssigned) || s.monitorAvailability(ctx, m.media, m.job) != "no_match" {
 			continue
 		}
 		pending = append(pending, m)
 		if len(pending) == 12 {
+			more = i+1 < len(unique)
 			break
 		}
 	}
 	if len(pending) == 0 {
-		return "Multiple copies or an ownership conflict. Review matches in Find in Deluge."
+		return "Multiple copies or an ownership conflict. Review matches in Find in Deluge.", false
 	}
 	// Repeat discovery, including the episode schedule and the file receipts.
 	// A new alternative or changed source must not win by queue order.
 	fresh, ok := s.followMatches(ctx, scope, r, f)
 	changed := "Matches changed during verification. Checking again later."
 	if !ok {
-		return changed
+		return changed, false
 	}
 	verified := map[string]bool{}
 	for _, m := range uniqueDelugeFiles(fresh) {
@@ -251,13 +261,13 @@ func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r cont
 	var choices []contract.DelugeImportChoice
 	for i, m := range pending {
 		if !verified[m.option.Key] {
-			return changed
+			return changed, false
 		}
 		pending[i].followRevision = f.Revision
 		choices = append(choices, contract.DelugeImportChoice{DelugeTarget: m.option.DelugeTarget, Key: m.option.Key})
 	}
 	if _, err := s.commitDeluge(ctx, pending, choices); err != nil {
-		return "Import held. Check ownership, storage and the selected queue."
+		return "Import held. Check ownership, storage and the selected queue.", false
 	}
 	message := "Queued one video. The original stays in Deluge."
 	if len(pending[0].job.MovieSources) > 0 {
@@ -269,5 +279,5 @@ func (s *Service) followCompleted(ctx context.Context, scope delugeScope, r cont
 	if len(matches) > len(unique) {
 		message += " Review multiple copies in Find in Deluge."
 	}
-	return message
+	return message, more
 }

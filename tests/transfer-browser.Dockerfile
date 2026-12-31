@@ -202,7 +202,7 @@ FROM deluge-fallback AS deluge-combined-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --combined-request && touch /tmp/deluge-combined-request.ok
 
 FROM deluge AS deluge-parts-watch
-RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --request-import --watch-queue && touch /tmp/deluge-parts-watch.ok
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --request-import --watch-queue --watch-batch && touch /tmp/deluge-parts-watch.ok
 
 FROM deluge AS deluge-parts-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --existing-parts --request-import && touch /tmp/deluge-parts-request.ok

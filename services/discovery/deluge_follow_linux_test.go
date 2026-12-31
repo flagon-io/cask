@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -228,5 +229,111 @@ func TestDelugeFollow(t *testing.T) {
 	}
 	if err := s.checkDelugeFollow(ctx, now.Add(time.Hour)); err != nil || reads.Load() != 2 {
 		t.Fatal("repeated import", err)
+	}
+}
+
+func TestDelugeWatchContinuesAfterRestart(t *testing.T) {
+	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(cmd); err != nil {
+			t.Skip(cmd + " required")
+		}
+	}
+	ctx := t.Context()
+	downloads, library, db := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "state.json")
+	base := filepath.Join(downloads, "source.mkv")
+	if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", base).CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	data, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _ := ident.NewV7()
+	binding, hash, id := testMovieRule().ClientBinding, strings.Repeat("b", 40), strings.Repeat("c", 32)
+	var episodes []any
+	file := acquisition.TransferFile{Status: "ambiguous", Directory: "/done"}
+	for n := 1; n <= 14; n++ {
+		name := fmt.Sprintf("The.Show.S02E%02d.mkv", n)
+		if err := os.WriteFile(filepath.Join(downloads, name), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		file.Videos = append(file.Videos, acquisition.TorrentVideo{Path: name, Name: name, Size: int64(len(data))})
+		episodes = append(episodes, map[string]any{"id": 200 + n, "season_number": 2, "episode_number": n, "air_date": "2020-01-01"})
+	}
+	row := acquisition.DelugeSource{
+		ExistingTransfer: acquisition.ExistingTransfer{ClientID: client, TransferID: acquisition.ObservationID(client, hash)},
+		Snapshot:         acquisition.DelugeSnapshot{Lookup: acquisition.TransferLookup{ClientID: client, ClientBinding: binding, ClientRevision: 1, Hash: hash, SelectedDeluge: true}, File: file},
+	}
+	var reads atomic.Int32
+	var claimed atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		send := json.NewEncoder(w).Encode
+		switch r.URL.Path {
+		case "/tv/42/season/2":
+			send(map[string]any{"season_number": 2, "episodes": episodes})
+		case "/v1/movie/deluge-scan":
+			reads.Add(1)
+			send(acquisition.DelugePage{Observed: 1, QueueKey: strings.Repeat("0", 64), Sources: []acquisition.DelugeSource{row}})
+		case "/v1/availability":
+			var q catalog.AvailabilityQuery
+			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {
+				t.Error("missing fresh ownership check")
+				return
+			}
+			state := "no_match"
+			if claimed.Load() && q.Items[0].Episode == 14 {
+				state = "managed"
+			}
+			send(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: state}}})
+		default:
+			t.Error("unexpected operation", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(db, srv.URL)
+		if err != nil || s.SetEnvironmentToken("fixture") != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", downloads, library) != nil {
+			t.Fatal("setup", err)
+		}
+		return s
+	}
+	s := open()
+	now := time.Now().UTC()
+	s.state.Requests = []contract.Request{{ID: id, Status: "approved", UpdatedAt: now.Format(time.RFC3339Nano), Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}}
+	s.state.setDelugeFollow(id, contract.DelugeFollow{Binding: binding, Client: "Queue", Revision: 1, NextCheck: now.Format(time.RFC3339Nano)})
+	if err := s.checkDelugeFollow(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	deadline := func() time.Time {
+		t.Helper()
+		d, err := time.Parse(time.RFC3339Nano, s.state.DelugeFollows[id].NextCheck)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	due := deadline()
+	if len(s.state.Monitors) != 12 || reads.Load() != 2 || due.Sub(now) < 15*time.Second || due.Sub(now) > 90*time.Second {
+		t.Fatal("first batch", len(s.state.Monitors), reads.Load(), s.state.DelugeFollows[id])
+	}
+	if err := s.checkDelugeFollow(ctx, due.Add(-time.Nanosecond)); err != nil || reads.Load() != 2 {
+		t.Fatal("early continuation", err)
+	}
+	claimed.Store(true)
+	if err := s.checkDelugeFollow(ctx, due); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if len(s.state.Monitors) != 13 || reads.Load() != 4 || deadline().Sub(due) < 15*time.Minute {
+		t.Fatal("second batch", len(s.state.Monitors), reads.Load(), s.state.DelugeFollows[id])
+	}
+	seen := map[int]bool{}
+	for _, m := range s.state.Monitors {
+		n := m.Media.EpisodeNumber
+		if n < 1 || n > 13 || seen[n] {
+			t.Fatal("repeated or newly claimed episode", n)
+		}
+		seen[n] = true
 	}
 }
