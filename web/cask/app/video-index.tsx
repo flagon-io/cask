@@ -18,6 +18,18 @@ const views = {changes:"Changes", missing:"Missing", issues:"Needs review", stre
 const changes = {baseline:"First scan", added:"Added", missing:"Missing", changed:"Changed", returned:"Returned"};
 const issues = {empty:"Empty file", unlabelled:"Missing show title or episode number", ambiguous:"Ambiguous episode numbers", overlap:"Overlapping episode files", parts:"Check movie part numbers and duplicate files"};
 
+function VideoGrowth({growth}: {growth: NonNullable<Report["growth"]>}) {
+  const size = (bytes: number) => (bytes/1073741824).toLocaleString(undefined, {maximumFractionDigits: 2})+" GiB";
+  return <details>
+    <summary>Video storage trend</summary>
+    <p>{size(growth.bytes)} across all indexed movies and episodes. Net change since {new Date(growth.since).toLocaleDateString()} is {size(growth.change_bytes)}.</p>
+    <small>{growth.projected_bytes == null
+      ? "Scan over at least seven days to see a projection."
+      : "In 30 days at this rate, indexed videos would total "+size(growth.projected_bytes)+"."}</small>
+    <small>Totals count each file path, including hardlinks. Check free space separately in System health.</small>
+  </details>;
+}
+
 export function VideoIndex() {
   const [open, setOpen] = useState(false);
   return <>
@@ -118,6 +130,7 @@ function Files({close}: {close: () => void}) {
         </div>
         <Button disabled={busy || writing} onClick={() => void update()}>{writing ? "Working..." : "Scan files"}</Button>
       </div>
+      {page.growth && <VideoGrowth growth={page.growth}/>}
       {page.failed && <p role="alert">The last scan failed. Check the media mount. Showing the last complete inventory.</p>}
       <div className="collection-search">
         <strong>Scan schedule</strong>

@@ -22,14 +22,15 @@ const maxNZBAliases = 4
 var receiptKey = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type dispatchReceipt struct {
-	ReleaseKey string   `json:"release_key,omitempty"`
-	Articles   string   `json:"articles,omitempty"`
-	Aliases    []string `json:"aliases,omitempty"`
-	ReviewHash string   `json:"review_hash,omitempty"`
-	ID         string   `json:"id"`
-	Identity   string   `json:"identity"`
-	Binding    string   `json:"binding"`
-	Hash       string   `json:"hash,omitempty"`
+	ShelfLayout string   `json:"shelf_layout,omitempty"`
+	ReleaseKey  string   `json:"release_key,omitempty"`
+	Articles    string   `json:"articles,omitempty"`
+	Aliases     []string `json:"aliases,omitempty"`
+	ReviewHash  string   `json:"review_hash,omitempty"`
+	ID          string   `json:"id"`
+	Identity    string   `json:"identity"`
+	Binding     string   `json:"binding"`
+	Hash        string   `json:"hash,omitempty"`
 }
 
 func receiptIdentity(in contract.MovieDispatch) string {
@@ -55,7 +56,7 @@ func (s *Service) loadReceipts() error {
 	}
 	seen := map[string]bool{}
 	for _, r := range s.receipts {
-		if !ident.ValidV7(r.ID) || seen[r.ID] || !receiptKey.MatchString(r.Identity) || !receiptKey.MatchString(r.Binding) || len(r.Hash) > 256 {
+		if r.ShelfLayout != "" && !receiptKey.MatchString(r.ShelfLayout) || !ident.ValidV7(r.ID) || seen[r.ID] || !receiptKey.MatchString(r.Identity) || !receiptKey.MatchString(r.Binding) || len(r.Hash) > 256 {
 			return invalid
 		}
 		if r.ReleaseKey != "" || r.Articles != "" || len(r.Aliases) != 0 {

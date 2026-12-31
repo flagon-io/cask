@@ -35,6 +35,9 @@ const videoIndexSchema = `
   file TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, state TEXT NOT NULL,
   checked TEXT NOT NULL, result TEXT NOT NULL
  ) WITHOUT ROWID;
+ CREATE TABLE IF NOT EXISTS video_totals(
+  day TEXT PRIMARY KEY, scanned TEXT NOT NULL, bytes INTEGER NOT NULL
+ ) WITHOUT ROWID;
  CREATE TABLE IF NOT EXISTS changes(
   path TEXT, kind TEXT, bytes INTEGER, issue TEXT, change TEXT, at TEXT
  );
@@ -168,6 +171,9 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time, wat
  DELETE FROM files WHERE path IN (SELECT path FROM files WHERE change='missing' ORDER BY at DESC,path LIMIT -1 OFFSET 250000)`); err != nil {
 		return err
 	}
+	if err := recordVideoTotal(ctx, tx, now); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE settings SET scanned=?,failed=0,folders=? WHERE id=1", at, string(data)); err != nil {
 		return err
 	}
@@ -232,6 +238,13 @@ func videoIndexPage(ctx context.Context, db *sql.DB, view, search string, offset
  count(*) FILTER (WHERE change<>'missing' AND state IS NULL),
  count(*) FILTER (WHERE change<>'missing' AND state<>'ok')`+indexedStreams).Scan(&page.Present, &page.Missing, &page.Issues, &page.Unchecked, &page.StreamWarnings); err != nil {
 		return page, err
+	}
+	if page.LastScan != "" {
+		var err error
+		page.Growth, err = videoGrowth(ctx, db, page.LastScan)
+		if err != nil {
+			return page, err
+		}
 	}
 	query, order := indexedStreams+" WHERE change<>'missing'", " ORDER BY path"
 	streams := "coalesce(result,'')"

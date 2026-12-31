@@ -21,6 +21,7 @@ import (
 // Keep probes out of the SQLite transaction. Only commit new observations and
 // evict stale tags together with a successful inventory. No paths are stored.
 type collectionTags struct {
+	Issue                                                                                         string
 	Title, Creator, AlbumArtistID, ReleaseGroup, ProviderID, Language, Narrator, Publisher, Codec string
 	Track, Tracks, Disc, Discs, Chapters                                                          int
 	ChapterTitles                                                                                 []string
@@ -68,7 +69,7 @@ func (c *tagCache) save(ctx context.Context, tx *sql.Tx, kind string) error {
 
 func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, format string, info fs.FileInfo) (collectionTags, error) {
 	var out collectionTags
-	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
+	eligible := kind == "comics" && format == "cbz" || kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
 	if c == nil || info.Size() == 0 || !eligible {
 		return out, nil
 	}
@@ -80,7 +81,7 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	key := string(id[:])
 	if kind == "music" {
 		// Reinspect cached albums once to include MusicBrainz artist IDs.
-		key = "artist-v1:" + key
+		key = "artist-v2:" + key
 	}
 	if data, ok := c.previous[key]; ok {
 		delete(c.previous, key)
@@ -108,7 +109,9 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	if !same(f.Stat()) {
 		return out, errCollection
 	}
-	if format == "epub" {
+	if kind == "comics" && format == "cbz" {
+		out = comicTags(f, info.Size())
+	} else if format == "epub" {
 		out = epubTags(f, info.Size())
 	} else if format == "fb2" {
 		out = fb2Tags(f)
@@ -155,7 +158,7 @@ func (g *collectionGroup) mergeTags(t collectionTags) {
 	}
 	for dst, src := range map[*string]string{
 		&m.Title: t.Title, &m.Creator: t.Creator, &m.Language: t.Language, &m.Narrator: t.Narrator,
-		&m.AlbumArtistID: t.AlbumArtistID, &m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
+		&m.ReleaseGroup: t.ReleaseGroup, &m.Publisher: t.Publisher, &g.ProviderID: t.ProviderID,
 	} {
 		if src == "" {
 			continue
@@ -165,6 +168,16 @@ func (g *collectionGroup) mergeTags(t collectionTags) {
 			continue
 		}
 		*dst = src
+	}
+	if t.AlbumArtistID != "" {
+		artists := strings.Split(t.AlbumArtistID, ";")
+		if m.AlbumArtistID != "" && m.AlbumArtistID != t.AlbumArtistID || len(m.AlbumArtistIDs) > 0 && !slices.Equal(m.AlbumArtistIDs, artists) {
+			g.State = "conflict"
+		} else if len(artists) == 1 {
+			m.AlbumArtistID = artists[0]
+		} else {
+			m.AlbumArtistIDs = artists
+		}
 	}
 	if t.Codec != "" && !slices.Contains(m.Codecs, t.Codec) {
 		m.Codecs = append(m.Codecs, t.Codec)

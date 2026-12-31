@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/acquisition/collections/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a missing collection release or confirm a verified torrent */
+        post: operations["search-collection-releases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/acquisition/connections": {
         parameters: {
             query?: never;
@@ -243,6 +260,23 @@ export interface paths {
         put?: never;
         /** Refresh a local collection without modifying files */
         post: operations["scan-collection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/collections/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview or copy a watched release from the local collection inbox */
+        post: operations["review-collection-inbox"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3228,13 +3262,38 @@ export interface components {
             /** Format: int64 */
             missing?: number;
             provider_id?: string;
+            /** @description First 32 comic or audiobook files in numeric order. */
+            reading_order?: string[] | null;
             /** @enum {string} */
             state: "complete" | "incomplete" | "unverified" | "conflict";
             title: string;
         };
+        CollectionInbox: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionInbox.json
+             */
+            readonly $schema?: string;
+            imported: boolean;
+            offers: components["schemas"]["CollectionOffer"][];
+            /** Format: int64 */
+            skipped: number;
+        };
+        CollectionInboxRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CollectionInboxRequest.json
+             */
+            readonly $schema?: string;
+            selection?: string;
+        };
         CollectionMetadata: {
             /** @description MusicBrainz album artist UUID from local tags. */
             album_artist_id?: string;
+            /** @description Distinct MusicBrainz UUIDs on albums with multiple credited album artists. */
+            album_artist_ids?: string[] | null;
             chapter_titles?: string[] | null;
             /** Format: int64 */
             chapters?: number;
@@ -3253,6 +3312,13 @@ export interface components {
         CollectionMovie: {
             media: components["schemas"]["Media"];
             monitored?: boolean;
+        };
+        CollectionOffer: {
+            /** Format: int64 */
+            bytes: number;
+            folder: string;
+            item: components["schemas"]["CollectionEntry"];
+            selection: string;
         };
         CollectionPage: {
             /**
@@ -4691,6 +4757,12 @@ export interface components {
              * @description Matching rows after the requested grouping and filters
              */
             total: number;
+        };
+        IssueDate: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            number: number;
         };
         Item: {
             /** Format: int64 */
@@ -6613,8 +6685,10 @@ export interface components {
             first_date?: string;
             /** Format: int64 */
             first_issue?: number;
+            /** @description Explicit dates after the first magazine issue. Only with calendar frequency. */
+            following_issues?: components["schemas"]["IssueDate"][] | null;
             /** @enum {string} */
-            frequency?: "weekly" | "monthly" | "quarterly" | "yearly";
+            frequency?: "weekly" | "monthly" | "quarterly" | "yearly" | "calendar";
             /** @description ISBN, ISSN, MusicBrainz release or release group UUID, or numeric Comic Vine volume ID. */
             identifier?: string;
             /** @description Match any edition of this MusicBrainz release group. */
@@ -7641,6 +7715,47 @@ export interface components {
             /** @description TMDB API Read Access Token; empty clears the saved token */
             token: string;
         };
+        ShelfCandidate: {
+            /** Format: int64 */
+            bytes: number;
+            selection: string;
+            title: string;
+        };
+        ShelfSearch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ShelfSearch.json
+             */
+            readonly $schema?: string;
+            /** Format: uuid */
+            client_id: string;
+            /** @description Review or copy a previously submitted and fully completed Deluge package. Does not search or send another download. */
+            completed?: boolean;
+            /** Format: int64 */
+            issue?: number;
+            /** @enum {string} */
+            kind: "music" | "books" | "audiobooks" | "magazines" | "comics";
+            /** Format: int64 */
+            revision: number;
+            /** @description Leave empty to search only. Confirm one exact listing for submission to the named writable Deluge client. */
+            selection?: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: int64 */
+            watch: number;
+        };
+        ShelfSearchResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/ShelfSearchResult.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["ShelfCandidate"][];
+            /** @enum {string} */
+            status: "preview" | "submitted" | "needs_review" | "blocked" | "ready" | "imported";
+        };
         SkipGroup: {
             can_allow: boolean;
             /** Format: uuid */
@@ -8264,6 +8379,22 @@ export interface components {
             upgrade_score?: number;
             version_id: string;
         };
+        VideoGrowth: {
+            /**
+             * Format: int64
+             * @description Logical size of all present videos. Hardlinks count once per indexed path.
+             */
+            bytes: number;
+            /** Format: int64 */
+            change_bytes: number;
+            /**
+             * Format: int64
+             * @description Projected logical bytes in 30 days, when at least seven days of scan history are available.
+             */
+            projected_bytes?: number;
+            /** Format: date-time */
+            since: string;
+        };
         VideoIndexEntry: {
             /** Format: date-time */
             at: string;
@@ -8288,6 +8419,7 @@ export interface components {
             readonly $schema?: string;
             entries: components["schemas"]["VideoIndexEntry"][];
             failed: boolean;
+            growth?: components["schemas"]["VideoGrowth"];
             inspecting?: boolean;
             /** Format: int64 */
             issues: number;
@@ -8696,6 +8828,121 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryMapping"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "search-collection-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfSearch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfSearchResult"];
                 };
             };
             /** @description Bad Request */
@@ -10847,6 +11094,87 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "review-collection-inbox": {
+        parameters: {
+            query: {
+                kind: "books" | "audiobooks" | "music" | "comics" | "magazines";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectionInboxRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionInbox"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

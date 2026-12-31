@@ -105,6 +105,17 @@ func TestCollectionCoverage(t *testing.T) {
 	}
 }
 
+func TestAudiobookPartOrder(t *testing.T) {
+	root := t.TempDir()
+	for _, file := range []string{"Chapter 10.mp3", "Chapter 2.mp3", "Chapter 1.mp3"} {
+		collectionFile(t, root, "audiobooks/A/Title [chapters-10]/"+file)
+	}
+	got, err := scanCollection(t.Context(), root, "audiobooks")
+	if err != nil || len(got) != 1 || got[0].Missing != 7 || strings.Join(got[0].ReadingOrder, ",") != "Chapter 1.mp3,Chapter 2.mp3,Chapter 10.mp3" {
+		t.Fatal(got, err)
+	}
+}
+
 func TestCollectionIsolation(t *testing.T) {
 	root := t.TempDir()
 	config := filepath.Join(t.TempDir(), "catalog.json")

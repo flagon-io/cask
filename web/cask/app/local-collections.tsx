@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { AlbumComparison } from "./collection-metadata";
+import { CollectionInbox } from "./collection-inbox";
 import { PublicationWatches } from "./publication-watches";
 import "./local-collections.css";
 
@@ -17,7 +19,7 @@ const shelves = {
   books: { label: "Books", icon: BookOpen, hint: "Cask reads EPUB and FB2 titles, authors and ISBNs. Other book formats use filenames. Audiobooks have their own inventory." },
   audiobooks: { label: "Audiobooks", icon: Headphones, hint: "Use one folder per edition. Cask checks numbered files or timed chapters inside one audio file. Add [chapters-12] to check an expected count." },
   magazines: { label: "Magazines", icon: Newspaper, hint: "Use one folder per magazine, e.g. Orbit {issn-0317-8471}/Orbit #12.pdf. Duplicate issues need review." },
-  comics: { label: "Comics", icon: PanelsTopLeft, hint: "Use one folder per volume. Add [issues-6] for six whole issues. Label collected editions #1-3. Extras like #1.5 do not fill gaps." },
+  comics: { label: "Comics", icon: PanelsTopLeft, hint: "Use one folder per volume. Add [issues-6] for six whole issues. Use [issues-101-106] for a later run. Label collected editions #1-3. Extras like #1.5 do not fill gaps." },
 };
 const labels = { complete: "Complete", incomplete: "Missing", conflict: "Check files", unverified: "Unknown coverage" };
 const endpoint = "/api/v1/catalog/collections";
@@ -31,6 +33,7 @@ function EmbeddedDetails({item}: {item: Page["items"][number]}) {
   ].filter(Boolean);
   return <>
     {!!tags.length && <small>{tags.join(" / ")}</small>}
+    {m.album_artist_ids?.map(id => <small key={id}>Album artist {id}</small>)}
     {m.album_artist_id && <small>Album artist {m.album_artist_id}</small>}
     {m.release_group && <small>MusicBrainz release group {m.release_group}</small>}
     {!!m.chapters && (m.chapter_titles?.length ? <details>
@@ -149,6 +152,8 @@ function CollectionBrowser({ initial, close }: { initial: Kind; close: () => voi
     {data?.watches &&
       <PublicationWatches key={kind} kind={kind} report={data.watches} scanned={!!latest}
         busy={busy} reload={()=>reload(v=>v+1)} />}
+    {!!data?.watches?.items.length && <CollectionInbox key={kind + data.watches.revision} kind={kind} disabled={busy}
+      rescan={() => {setScanning(true); setOffset(0); setScan(v => v+1)}} />}
     {data && latest && <>
       <details>
         <summary>Scan history ({data.history.length})</summary>
@@ -163,6 +168,12 @@ function CollectionBrowser({ initial, close }: { initial: Kind; close: () => voi
         {data.items.map((item,i)=><li key={JSON.stringify([item.title,item.creator,item.provider_id,i])}>
           <div><strong>{item.title}</strong><small>{[item.creator,item.provider_id].filter(Boolean).join(" / ")}</small>
             <EmbeddedDetails item={item} />
+            {kind === "music" && <AlbumComparison key={JSON.stringify(item)} item={item}/>}
+            {!!item.reading_order?.length && item.state !== "conflict" && <details>
+              <summary>{kind==="audiobooks" ? "Chapter files" : "Reading order"}</summary>
+              <ol>{item.reading_order.map(name => <li key={name}>{name}</li>)}</ol>
+              {item.files > item.reading_order.length && <small>Showing the first {item.reading_order.length} files</small>}
+            </details>}
             <small>{item.files} {item.files===1?"file":"files"} / {item.formats?.join(", ").toUpperCase()}</small>
           </div>
           <div data-state={item.state}><span>{labels[item.state]}{item.missing ? " ("+item.missing+")" : ""}</span>

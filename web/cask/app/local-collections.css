@@ -25,6 +25,8 @@
 .collection-scan {background:var(--bg);padding:12px;border-radius:10px}
 .collection-browser small {display:block;font-size:.8rem;color:var(--muted);margin-top:3px}
 .collection-browser p {margin:12px 0;line-height:1.5;color:var(--muted)}
+.collection-browser input[type=file] {display:block;width:100%;max-width:100%;font-size:.8rem;margin:8px 0}
+.collection-browser li > div:first-child {min-width:0}
 .collection-browser summary {cursor:pointer;font-weight:600}
 .collection-search {margin:18px 0;flex-wrap:wrap}
 .collection-search input[type=search] {flex:1 1 190px;min-width:0}
@@ -47,4 +49,4 @@
 .publication-watches fieldset {display:flex;flex-wrap:wrap;gap:10px;grid-column:1/-1}
 .publication-watches legend {font-size:.85rem;margin-bottom:6px}
 .publication-watches fieldset label,.publication-watches .publication-edition {display:flex;align-items:center;min-height:34px}
-.publication-row {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}
+.publication-row {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--border)}

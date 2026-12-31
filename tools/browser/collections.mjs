@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {mkdir,rename,writeFile} from "node:fs/promises";
+import {mkdir,readFile,rename,writeFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {choose} from "./select.mjs";
 import {button,video,session,startCask,shutdown,run,restart} from "./transfer-setup.mjs";
@@ -12,7 +14,44 @@ async function add(folder,file,data="fixture"){
   await writeFile(root+folder+"/"+file,data,{flag:"wx"});
 }
 let browser;
+let uploads=0;
+const deliveryName="Sunset {isbn-9780131103627}.pdf";
+let deliveryDir="";
+const info="d6:lengthi333e4:name"+deliveryName.length+":"+deliveryName+"12:piece lengthi16384e6:pieces20:01234567890123456789e";
+const hash=createHash("sha1").update(info).digest("hex");
+const sourceId="00000000-0000-7000-8000-000000000011";
+const clientId="00000000-0000-7000-8000-000000000012";
+const shelfFixture=createServer(async(req,res)=>{
+  if(req.url.startsWith("/feed")){
+    res.setHeader("Content-Type","application/xml");
+    return res.end(`<rss><channel><item><title>Sunset Book PDF</title><size>333</size><enclosure url="/file"/><attr name="infohash" value="${hash}"/></item></channel></rss>`);
+  }
+  if(req.url==="/file")return res.end("d4:info"+info+"e");
+  const chunks=[];
+  for await(const chunk of req)chunks.push(chunk);
+  const rpc=JSON.parse(Buffer.concat(chunks).toString());
+  let result=true;
+  if(rpc.method==="auth.login")res.setHeader("Set-Cookie","_session_id=test");
+  if(rpc.method==="core.get_session_state")result=[];
+  if(rpc.method==="core.get_config_values")result={move_completed:false};
+  if(rpc.method==="core.get_torrent_status"){
+    result={state:"Seeding",is_finished:true,progress:100,save_path:deliveryDir,
+      files:[{path:deliveryName,index:0,size:333}],file_progress:[1],file_priorities:[1]};
+  }
+  if(rpc.method==="core.add_torrent_file"){
+    deliveryDir=rpc.params[2].download_location;
+    assert.match(deliveryDir,/^\/data\/torrents\/cask-collections\/[a-f0-9-]{36}$/);
+    await mkdir(deliveryDir,{recursive:true});
+    await writeFile(deliveryDir+"/"+deliveryName,Buffer.alloc(333,1),{flag:"wx"});
+    assert.equal(rpc.params[0],hash+".torrent");
+    uploads++;
+    result=hash;
+  }
+  res.setHeader("Content-Type","application/json");
+  res.end(JSON.stringify({result,id:rpc.id}));
+});
 try{
+  await new Promise(resolve=>shelfFixture.listen(0,"127.0.0.1",resolve));
   const album="music/Artist/Sunrise {mbid-00000000-0000-4000-8000-000000000001} [tracks-2+2]";
   await mkdir(root+"movies",{recursive:true});
   await writeFile(root+"movies/Sunrise (2024) {tmdb-1200}.webm",video,{flag:"wx"});
@@ -71,6 +110,8 @@ try{
   await item.getByText("Complete",{exact:true}).waitFor();
   await panel.getByText("Scan history (2)").click();
   await button(panel,"Comics").click();
+  await item.getByText("Reading order").click();
+  assert.deepEqual(await item.locator("ol li").allTextContents(),["Sunrise #1-3.cbz","Sunrise #3.5.cbz","Sunrise #4.pdf"]);
   await panel.getByText("Series and volumes (0)").click();
   await panel.getByLabel("Series folder").fill("Volume 2");
   await panel.getByLabel("Specific volume").check();
@@ -100,6 +141,24 @@ try{
   await panel.getByLabel("Author folder").fill("Author");
   await button(panel,"Add watch").click();
   await panel.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await panel.getByText("Find editions by author").click();
+  const loadJSON=(label,value)=>panel.getByLabel(label).setInputFiles({name:"metadata.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(value))});
+  await loadJSON("OPDS catalog file",{publications:[
+    {metadata:{title:"Invalid date",author:"Author",identifier:"urn:isbn:9780131103627",published:"2025-02-31"}},
+    {metadata:{title:"Other",author:"Someone",identifier:"urn:isbn:9780140328721",published:"2025-01-01"}},
+    {metadata:{title:"Published",author:[{name:"Author"}],identifier:"urn:isbn:9780140328721",published:"2025-02-01",language:"en"}},
+  ]});
+  await panel.getByText("1 new edition for followed authors").waitFor();
+  await panel.getByText("Published",{exact:true}).waitFor();
+  await button(panel,"Watch edition").click();
+  const publication=panel.locator(".publication-row").filter({hasText:"Published"});
+  await publication.getByText("0 present / 1 missing / 0 to review").waitFor();
+  await loadJSON("OPDS catalog file",{publications:[
+    {metadata:{title:"Published",author:"Author",identifier:"urn:isbn:9780131103627",published:"2025-03-01"}},
+  ]});
+  await panel.getByText("Another ISBN is watched for this title. Both editions will be kept.").waitFor();
+  await button(publication,"Unfollow").click();
+  await publication.waitFor({state:"detached"});
   await panel.getByLabel("Specific edition").check();
   await panel.getByLabel("Author folder").fill("Author");
   await panel.getByLabel("Book title").fill("Sunset");
@@ -107,6 +166,41 @@ try{
   await panel.getByLabel("Publication date").fill("2020-01-01");
   await button(panel,"Add watch").click();
   await panel.getByText("0 present / 1 missing / 0 to review").waitFor();
+  const endpoint=base+"/api/v1/acquisition/collections/search";
+  const origin="http://127.0.0.1:"+shelfFixture.address().port;
+  const auth=(await (await admin.request.get(base+"/api/auth/token")).json()).token;
+  for(const [id,kind,url] of [[sourceId,"torznab",origin+"/feed"],[clientId,"deluge",origin]]){
+    const saved=await admin.request.put(base+"/api/v1/acquisition/connections/"+id,{
+      headers:{Authorization:"Bearer "+auth,"If-None-Match":"*"},
+      data:{name:"Fixture "+kind,url,kind,is_enabled:true,secret:"fixture",...(kind==="deluge"?{remote_download_root:"/data/torrents"}:{})}
+    });
+    assert.equal(saved.status(),200);
+  }
+  assert.equal((await member.request.post(endpoint,{headers:{Authorization:"Bearer "+token},
+    data:{kind:"books",watch:1,revision:2,source_id:sourceId,client_id:clientId}})).status(),403);
+  const missing=panel.locator(".publication-row").filter({hasText:"Sunset"});
+  await missing.getByText("Find a release").click();
+  await choose(missing.getByRole("combobox",{name:"Collection indexer"}),sourceId);
+  await choose(missing.getByRole("combobox",{name:"Collection download client"}),clientId);
+  await button(missing,"Search this indexer").click();
+  await missing.getByText("Sunset Book PDF").waitFor();
+  assert.equal(uploads,0);
+  await button(missing,"Send to Deluge").click();
+  await missing.getByText(/Submitted. Follow the transfer/).waitFor();
+  assert.equal(uploads,1);
+  await button(missing,"Check completed download").click();
+  await button(missing,"Copy completed release").click();
+  await missing.getByText(/Copied to the library/).waitFor();
+  assert.deepEqual(await readFile(deliveryDir+"/"+deliveryName),Buffer.alloc(333,1));
+  assert.deepEqual(await readFile(root+"books/Sunset {isbn-9780131103627}/"+deliveryName),Buffer.alloc(333,1));
+  assert.equal(uploads,1);
+  await button(panel,"Scan folder").click();
+  await missing.getByText("1 present / 0 missing / 0 to review").waitFor();
+  await panel.getByLabel("Author folder").fill("New release");
+  await button(panel,"Add watch").click();
+  await panel.getByText("Authors and editions (3)").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("PASS: reviewed a missing ISBN, checked the verified torrent and sent it once with explicit approval");
   await button(panel,"Magazines").click();
   await panel.getByText("Issue schedules (0)").click();
   await panel.getByLabel("Magazine title").fill("Orbit");
@@ -118,6 +212,13 @@ try{
   await button(panel,"Scan folder").click();
   await item.getByText("Orbit #12").waitFor();
   await panel.getByText(/^Missing #13, #14/).waitFor();
+  await button(panel,"Edit schedule").click();
+  await panel.getByLabel("calendar",{exact:true}).check();
+  await panel.getByLabel("Following issues (calendar only)").fill("15 2020-04-30, 18 2099-01-15");
+  await button(panel,"Save schedule").click();
+  await panel.getByText("Missing #15",{exact:true}).waitFor();
+  await panel.getByText("Due 2099-01-15 (#18)").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await add(magazine,"Second #012.pdf");
   await button(panel,"Scan folder").click();
   await item.getByText("Check files").waitFor();
@@ -134,7 +235,9 @@ try{
   const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
   const group="00000000-0000-4000-8000-000000000029";
   const artist="00000000-0000-4000-8000-000000000030";
-  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+artist);
+  const releaseId="00000000-0000-4000-8000-000000000033";
+  const coArtist="00000000-0000-4000-8000-000000000032";
+  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_albumid="+releaseId,"-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+(n===2 ? artist+"; "+coArtist : coArtist+";"+artist));
   for(const n of [1,3])track(n,"flac");
   await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
   silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
@@ -172,6 +275,14 @@ try{
   await artistWatch.getByText("1 present / 0 missing / 0 to review").waitFor();
   await panel.getByRole("searchbox").fill(artist);
   await tagged.getByText("Album artist "+artist).waitFor();
+  await panel.getByRole("searchbox").fill(coArtist);
+  await tagged.getByText("Album artist "+coArtist).waitFor();
+  await tagged.getByText("Check MusicBrainz tags").click();
+  const release={id:releaseId,"artist-credit":[artist,coArtist].map(id=>({artist:{id}})),"release-group":{id:group},title:"Open Sky","track-count":3};
+  await loadJSON("Release JSON file",{...release,title:"Mismatch"});
+  await tagged.getByText("Check missing or conflicting album title.").waitFor();
+  await loadJSON("Release JSON file",{releases:[release]});
+  await tagged.getByText(/Release ID, group, album artists, title and track count match/).waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("PASS: per-shelf watches, comic volume, independent audiobook, missing track, lossy copy, lossless completion");
   await button(panel,"Audiobooks").click();
@@ -184,7 +295,24 @@ try{
   await button(panel,"Scan folder").click();
   await button(panel,"Read remaining tags").click();
   await panel.getByText(/files left to inspect/).waitFor({state:"hidden"});
-  await panel.getByText("1-50 of 132",{exact:true}).waitFor();
+  await panel.getByText("1-50 of 133",{exact:true}).waitFor();
+  const inboxUrl = base+"/api/v1/catalog/collections/inbox?kind=books";
+  assert.equal((await member.request.post(inboxUrl,{headers:{Authorization:"Bearer "+token},data:{}})).status(),403);
+  const bookName="Moon {isbn-9780140328721}.pdf";
+  await add("books/.incoming/New release",bookName);
+  await panel.getByText("Import watched releases").click();
+  await button(panel,"Review inbox").click();
+  await panel.getByText("1 ready to copy / 0 skipped").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await button(panel,"Copy release").click();
+  await panel.getByText("Copied to books.",{exact:false}).waitFor();
+  await panel.getByText("1-50 of 134",{exact:true}).waitFor();
+  for(const folder of ["books/.incoming/New release","books/New release"]){
+    assert.equal(await readFile(root+folder+"/"+bookName,"utf8"),"fixture");
+  }
+  await button(panel,"Review inbox").click();
+  await panel.getByText("0 ready to copy / 1 skipped").waitFor();
+  console.log("PASS: administrator reviewed and copied a watched ISBN once, preserving the source and denying member access");
   console.log("PASS: embedded music tags, track gap, creator search, timed audiobook chapters and continued metadata scans");
   await button(panel,"Close libraries").click();
   await button(shortcuts,"Audiobooks").click();
@@ -213,6 +341,10 @@ try{
   };
   const baseline=await scanFiles();
   assert.equal(baseline.present,1);
+  assert.equal(baseline.growth.bytes,video.length);
+  assert.equal(baseline.growth.change_bytes,0);
+  await files.getByText("Video storage trend").click();
+  await files.getByText(/Scan over at least seven days/).waitFor();
   assert.equal(baseline.unchecked,1);
   assert.equal((await member.request.post(indexURL+"/streams",{headers:{Authorization:"Bearer "+token}})).status(),403);
   await button(files,"Unchecked").click();
@@ -287,6 +419,7 @@ try{
   console.log("PASS: watched new TV folders and refreshed file history without a manual scan, then disabled notifications");
   console.log("PASS: admin-only file history captured additions, missing and returned videos after restart, including unlabelled TV files at 360px");
 } finally {
+  shelfFixture.close();
   shutdown();
   await browser?.close();
 }

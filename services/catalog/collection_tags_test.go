@@ -13,6 +13,79 @@ import (
 	"time"
 )
 
+func TestAlbumCollaborations(t *testing.T) {
+	const a = "00000000-0000-4000-8000-0000000000aa"
+	const b = "00000000-0000-4000-8000-0000000000bb"
+	g := newCollectionGroup("music", "North/Album")
+	for _, raw := range []string{a + "; " + b, b + "," + strings.ToUpper(a), b + "/" + a + "/" + a} {
+		g.mergeTags(collectionTags{AlbumArtistID: albumArtists(raw)})
+	}
+	if g.State == "conflict" || g.Metadata.AlbumArtistID != "" || strings.Join(g.Metadata.AlbumArtistIDs, ";") != a+";"+b {
+		t.Fatal(g.Metadata)
+	}
+	g.State = "complete"
+	watches := contract.PublicationSettings{Watches: []contract.PublicationWatch{{Author: "A", AlbumArtistID: a}, {Author: "B", AlbumArtistID: b}}}
+	for _, row := range publicationReport("music", watches, []contract.CollectionEntry{g.CollectionEntry}, time.Now()).Items {
+		if row.Present != 1 {
+			t.Fatal(row)
+		}
+	}
+	g.mergeTags(collectionTags{AlbumArtistID: a})
+	if g.State != "conflict" {
+		t.Fatal("accepted changed album credits")
+	}
+	for _, bad := range []string{a + ";invalid", b + ",", strings.Repeat(a+";", 16) + b} {
+		if albumArtists(bad) != "" {
+			t.Fatal("partial credit", bad)
+		}
+	}
+}
+
+func TestComicInfoOrder(t *testing.T) {
+	g := newCollectionGroup("comics", "Sky {comicvine-12} [issues-101-103]")
+	add := func(name, number string) {
+		f, err := os.CreateTemp(t.TempDir(), "*.cbz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		z := zip.NewWriter(f)
+		w, err := z.Create("ComicInfo.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte("<ComicInfo><Series>Sky</Series><Publisher>House</Publisher><Number>" + number + "</Number></ComicInfo>")); err != nil {
+			t.Fatal(err)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		st, _ := f.Stat()
+		tags := comicTags(f, st.Size())
+		if tags.Unreadable || tags.Issue != number {
+			t.Fatal(tags)
+		}
+		g.add("comics", name, "cbz", 1, false, false, tags)
+	}
+	add("Last", "103")
+	add("First #0101", "101")
+	add("Extra", "101.5")
+	result := g.finish("comics")
+	if result.Metadata.Publisher != "House" || result.State != "incomplete" || strings.Join(result.Gaps, ",") != "102" || strings.Join(result.ReadingOrder, ",") != "First #0101.cbz,Extra.cbz,Last.cbz" {
+		t.Fatal(result)
+	}
+	add("Middle #102", "104")
+	if g.State != "conflict" {
+		t.Fatal("accepted disagreeing ComicInfo number")
+	}
+	g = newCollectionGroup("comics", "Sky [issues-0-1]")
+	add("Prologue", "0")
+	add("Pilot", "1")
+	if g.finish("comics").State != "complete" {
+		t.Fatal("lost issue zero")
+	}
+}
+
 func tagBook(t *testing.T, target, doc string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
