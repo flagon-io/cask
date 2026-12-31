@@ -3,6 +3,7 @@ package processing
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,6 +27,93 @@ func TestImportMovieParts(t *testing.T) {
 	data, err := os.ReadFile(a)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, mode := range []string{"selective", "transcode"} {
+		t.Run(mode, func(t *testing.T) {
+			if err := os.WriteFile(b, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			var parts []Receipt
+			for _, p := range []string{a, b} {
+				part, ok := DownloadReceipt(src, filepath.Base(p), int64(len(data)))
+				if !ok {
+					t.Fatal("missing input")
+				}
+				parts = append(parts, part)
+			}
+			dst := t.TempDir()
+			var set MovieSet
+			var reported [3]bool
+			m := Movie{Title: "Film", Year: "2024", TMDBID: 2, VerifiedQuality: "720p", Set: &set, Shared: mode == "selective", Transcode: true, ReuseStreams: mode == "selective", BeforePublish: func() bool { return true }}
+			m.Report = func(p Progress) {
+				if p.Discs == 2 && p.Disc >= 1 && p.Disc <= 2 {
+					reported[p.Disc] = true
+				}
+			}
+			if err := ImportMovieParts(t.Context(), src, dst, m, parts); err != nil {
+				t.Fatal(err)
+			}
+			if !set.Valid(parts) || set.Conversion != mode || !reported[1] || !reported[2] {
+				t.Fatal("missing converted receipts or progress")
+			}
+			for i, out := range set.Files {
+				if filepath.Ext(out.Path) != ".mkv" || out.Inode == parts[i].Inode || out.Health(dst) != "verified" {
+					t.Fatal("invalid output")
+				}
+			}
+			first := set.Files[0]
+			for _, failure := range []string{"cancel", "budget", "ownership"} {
+				t.Run(failure, func(t *testing.T) {
+					ctx, cancel := context.WithCancel(t.Context())
+					defer cancel()
+					attempt := m
+					attempt.Set = &MovieSet{}
+					var second bool
+					attempt.Report = func(p Progress) {
+						if p.Disc == 2 {
+							second = true
+							if failure == "cancel" {
+								cancel()
+							}
+						}
+					}
+					if failure == "budget" {
+						attempt.MaxOutputBytes = uint64(first.Size) + 1024
+					}
+					attempt.BeforePublish = func() bool { return failure != "ownership" }
+					root := t.TempDir()
+					err := ImportMovieParts(ctx, src, root, attempt, parts)
+					if err == nil || !second || failure == "budget" && !errors.Is(err, ErrOutputLimit) {
+						t.Fatalf("second=%t err=%v", second, err)
+					}
+					if entries, err := os.ReadDir(filepath.Join(root, filepath.Dir(filepath.Dir(first.Path)))); err != nil || len(entries) != 0 {
+						t.Fatal("staged files remain", entries, err)
+					}
+				})
+			}
+			if err := os.Remove(filepath.Join(dst, set.Files[1].Path)); err != nil {
+				t.Fatal(err)
+			}
+			wrong := m
+			wrong.ReuseStreams = !m.ReuseStreams
+			if _, err := set.Restore(t.Context(), src, dst, wrong, parts, 2); !errors.Is(err, ErrSource) {
+				t.Fatal("changed conversion accepted", err)
+			}
+			m.MaxOutputBytes = uint64(first.Size)
+			if _, err := set.Restore(t.Context(), src, dst, m, parts, 2); !errors.Is(err, ErrOutputLimit) {
+				t.Fatal("survivor not counted", err)
+			}
+			m.MaxOutputBytes = 0
+			got, err := set.Restore(t.Context(), src, dst, m, parts, 2)
+			if err != nil || !got.Valid(parts) || got.Files[0] != first || first.Health(dst) != "verified" || got.Files[1].Health(dst) != "verified" {
+				t.Fatal("repair", err)
+			}
+			for _, p := range parts {
+				if receipt, ok := DownloadReceipt(src, p.Path, p.Size); !ok || receipt != p {
+					t.Fatal("original changed")
+				}
+			}
+		})
 	}
 	for _, test := range []string{"copy", "hardlink", "edition", "wrong edition", "duplicate", "conflict", "ownership", "changed", "bad second part", "cancel"} {
 		t.Run(test, func(t *testing.T) {

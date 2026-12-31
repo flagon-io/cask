@@ -36,14 +36,14 @@ function clock(seconds: number) {
 
 function EncodingProgress({ job }: { job: Job }) {
   if (!job.progress) return null;
-  const { seconds, duration, speed } = job.progress;
+  const { seconds, duration, speed, disc, discs } = job.progress;
   const percent = duration ? Math.min(99, Math.floor(100 * seconds / duration)) : undefined;
   return (
     <div className="my-2">
       {percent !== undefined && <Progress value={percent} aria-label={`Conversion progress for ${job.title}`} />}
       <small>
         {percent !== undefined && `${percent}% · `}
-        {clock(seconds)}{duration ? ` of ${clock(duration)}` : " processed"}
+        {disc && discs ? `Disc ${disc} of ${discs} / ` : ""}{clock(seconds)}{duration ? ` of ${clock(duration)}` : " processed"}
         {speed ? ` · ${speed.toLocaleString(undefined, {maximumSignificantDigits: 3})}×` : ""}
       </small>
     </div>

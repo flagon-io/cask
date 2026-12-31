@@ -801,7 +801,16 @@ func validFulfillmentState(st state) bool {
 		if j.ManualSource != nil && (j.Independent && (j.Rule == nil || !j.Rule.CopyToLibrary) || !j.Independent && (j.Rule != nil || requests[id] != "movie" || !validBinding.MatchString(j.ClientBinding)) || j.Usenet || j.Selection == nil || !validTorrentHash.MatchString(j.Hash) || j.ManualSource.Sample == "" || j.ImportMode != "copy" || j.PackGroup != "") {
 			return false
 		}
-		if j.MovieSet != nil && !j.MovieSet.Valid(j.MovieSources) || !j.validRepairQueue() {
+		if j.MovieSet != nil {
+			mode := ""
+			if j.conversion() {
+				mode = j.ImportMode
+			}
+			if !j.MovieSet.Valid(j.MovieSources) || j.MovieSet.Conversion != mode {
+				return false
+			}
+		}
+		if !j.validRepairQueue() {
 			return false
 		}
 		if len(j.MovieSources) > 0 && !j.validMovieSources(requests[id]) {

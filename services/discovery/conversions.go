@@ -16,6 +16,30 @@ func (j fulfillmentJob) conversion() bool {
 	return j.ImportMode == "transcode" || j.ImportMode == "selective"
 }
 
+// Register the worker after its importing revision is durable. Single
+// videos, complete sets and individual repairs share the same stop gate.
+func (s *Service) startMovieConversion(ctx context.Context, id string, j fulfillmentJob, m *processing.Movie) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	s.mu.Lock()
+	s.conversionID = id
+	s.stopEncoder = cancel
+	s.mu.Unlock()
+	m.Transcode = true
+	m.ReuseStreams = j.ImportMode == "selective"
+	m.Encoder = j.Encoder
+	m.KeepSubtitles = j.KeepSubtitles
+	m.MaxOutputBytes = uint64(j.MaxOutputGiB) << 30
+	m.Report = s.reportConversion
+	return ctx, func() {
+		cancel()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.stopEncoder = nil
+		s.conversionID = ""
+		s.conversionProgress = nil
+	}
+}
+
 func (s *Service) conversions() contract.ConversionQueue {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -196,7 +220,12 @@ func (s *Service) stopConversion(id string, revision int) (contract.ConversionQu
 	}
 	j.AutoCopy = false
 	j.Watch, j.PollErrors, j.NextAttempt = nil, 0, time.Time{}
-	if j.Restoring || j.ReacquireFolder != 0 {
+	if j.MovieSet != nil {
+		j.RepairPart, j.RepairQueue, j.ScheduledDisc = 0, nil, false
+		updateJob(&j, "import_failed", "Disc restoration stopped. Check movie parts to choose the missing discs again.")
+	} else if len(j.MovieSources) > 0 {
+		updateJob(&j, "import_failed", "Conversion stopped. The reviewed movie parts remain in the torrent.")
+	} else if j.Restoring || j.ReacquireFolder != 0 {
 		updateJob(&j, "import_failed", "Restore stopped. Check the movie file in Requests to retry with the saved settings.")
 	} else {
 		j.ImportMode, j.Encoder, j.MaxOutputGiB = "", "", 0

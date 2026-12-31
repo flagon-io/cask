@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
 func TestConversionControlRestart(t *testing.T) {
@@ -134,6 +135,20 @@ func TestStopAndPublishAreExclusive(t *testing.T) {
 			t.Fatal("published after cancellation or double claim")
 		}
 		cancel()
+	}
+}
+
+func TestStopDiscRepairPreservesReview(t *testing.T) {
+	s := &Service{}
+	s.state.Requests = []contract.Request{{ID: "movie", Status: "approved", Media: contract.Media{Kind: "movie"}}}
+	set := &processing.MovieSet{Conversion: "selective"}
+	putJob(&s.state, "movie", fulfillmentJob{Display: contract.Fulfillment{Status: "waiting", Revision: 3}, ImportMode: "selective", Hash: "torrent", MovieSet: set, RepairPart: 2, RepairQueue: []int{1}, ScheduledDisc: true, MaxOutputGiB: 1, KeepSubtitles: true})
+	if _, err := s.stopConversion("movie", 3); err != nil {
+		t.Fatal(err)
+	}
+	got := s.state.Jobs["movie"]
+	if got.Display.Status != "import_failed" || got.MovieSet != set || got.ImportMode != "selective" || got.RepairPart != 0 || len(got.RepairQueue) != 0 || got.ScheduledDisc || got.MaxOutputGiB != 1 || !got.KeepSubtitles {
+		t.Fatal("stopped repair lost settings or remained queued")
 	}
 }
 

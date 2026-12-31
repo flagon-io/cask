@@ -120,6 +120,9 @@ func (s *Service) reviewVideos(ctx context.Context, id string, revision int) (co
 	if len(out.Videos) == 0 {
 		return out, failure(409, "No matching videos could be verified. Check the client and download mapping.")
 	}
+	if j.conversion() && len(out.Videos) == 1 && len(out.Videos[0].Parts) > 0 {
+		out.Conversion = &contract.ImportConfig{Mode: j.ImportMode, KeepSubtitles: j.KeepSubtitles, MaxOutputGiB: j.MaxOutputGiB, FilenameTemplate: j.Display.FilenameTemplate}
+	}
 	return out, nil
 }
 

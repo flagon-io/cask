@@ -41,7 +41,7 @@ func (s *Service) movieSet(ctx context.Context, r contract.Request, j fulfillmen
 }
 
 func (j fulfillmentJob) eligibleMovieSet() bool {
-	return j.eligibleTorrentVideo() && j.ImportMode == "copy" && !j.Upgrade && j.AfterImport == nil && !j.LinkedMovie && j.Published == nil && j.Installed == nil && validQuality(j.Selection.Quality)
+	return j.eligibleTorrentVideo() && (j.ImportMode == "copy" || !j.Independent && j.conversion() && validBinding.MatchString(j.ClientBinding)) && !j.Upgrade && j.AfterImport == nil && !j.LinkedMovie && j.Published == nil && j.Installed == nil && validQuality(j.Selection.Quality)
 }
 
 func (s *Service) readMovieSet(ctx context.Context, r contract.Request, file acquisition.TransferFile, requireTotal bool) (videoCandidate, bool) {
@@ -115,6 +115,11 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 	if !valid {
 		return fail(missingAudioLanguage)
 	}
+	if j.conversion() {
+		var finish func()
+		ctx, finish = s.startMovieConversion(ctx, r.ID, j, &m)
+		defer finish()
+	}
 	var published processing.MovieSet
 	m.Set = &published
 	m.BeforePublish = func() bool {
@@ -123,7 +128,7 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 			return false
 		}
 		set, ok := s.movieSet(ctx, r, j, current)
-		return ok && set.option.Key == j.VideoKey && s.monitorAvailability(ctx, r.Media, j) == "no_match"
+		return ok && set.option.Key == j.VideoKey && s.monitorAvailability(ctx, r.Media, j) == "no_match" && ctx.Err() == nil && (!m.Transcode || s.claimPublication(r.ID, j.Display.Revision))
 	}
 	switch err := processing.ImportMovieParts(ctx, s.roots.downloads, s.roots.library, m, parts); err {
 	case nil:
@@ -138,6 +143,10 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 			return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
 		}
 		return fail("Not enough free space for all parts. Free space and retry.")
+	case processing.ErrOutputLimit:
+		return fail("The converted discs exceed the movie size limit. Retry with a larger limit or keep original quality.")
+	case processing.ErrEncode, processing.ErrSubtitleCopy, processing.ErrConversionCheck:
+		return fail("Could not convert and verify every disc. Check the encoder and subtitle settings or keep original quality.")
 	case processing.ErrExists:
 		return fail("The movie folder already exists. No files were replaced.")
 	case processing.ErrQuality, processing.ErrAudioLanguage:

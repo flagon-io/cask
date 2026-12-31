@@ -246,7 +246,7 @@ func importVideo(ctx context.Context, downloads, library string, m Movie, stage,
 			return ErrAudioLanguage
 		}
 		if m.VerifiedQuality != "" {
-			if err != nil || m.Transcode && m.ReacquireFolder == 0 && m.Archive == nil {
+			if err != nil || m.Transcode && suffix == "" && m.ReacquireFolder == 0 && m.Archive == nil {
 				return ErrQuality
 			}
 			video, err := classifyVideo(probe.Streams)

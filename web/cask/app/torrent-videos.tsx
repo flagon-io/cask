@@ -15,6 +15,7 @@ export function TorrentVideos({ job, title, refresh, disabled }: {
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [conversion, setConversion] = useState<S["TorrentVideoReview"]["conversion"]>();
   const [videos, setVideos] = useState<S["TorrentVideoOption"][]>([]);
   const [key, choose] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,13 +26,17 @@ export function TorrentVideos({ job, title, refresh, disabled }: {
   async function inspect() {
     setOpen(true);
     setVideos([]);
+    setConversion(undefined);
     choose("");
     setBusy(true);
     setError("");
     try {
       const client = await authenticatedApiClient();
       const result = await client.GET(endpoint, { params, cache: "no-store" });
-      if (result.data?.videos) setVideos(result.data.videos);
+      if (result.data?.videos) {
+        setVideos(result.data.videos);
+        setConversion(result.data.conversion);
+      }
       else setError(result.error?.detail || "Could not verify the torrent files.");
     } catch {
       setError("Could not reach the download client. Close and try again.");
@@ -67,6 +72,12 @@ export function TorrentVideos({ job, title, refresh, disabled }: {
       {splitMovie
         ? <p>Check the order and confirm every part of <strong>{title}</strong> is listed, including the final disc. Cask will add them together and leave the torrent intact.</p>
         : <p>Select the completed file for <strong>{title}</strong>. Cask will retry the original import with its existing settings. All files stay in the torrent.</p>}
+      {splitMovie && conversion && <p>
+        {conversion.mode === "selective" ? "Selective MKV" : "H.264 and AAC MKV"} for every disc.
+        {conversion.keep_subtitles ? " Keep embedded subtitles." : " Drop embedded subtitles."}
+        {conversion.max_output_gib ? ` Limit the whole movie to ${conversion.max_output_gib} GiB.` : " No output size limit."}
+        {" "}All discs must pass verification before the folder appears in Library.
+      </p>}
       {busy && !videos.length && <p role="status">Checking files on the original client...</p>}
       {videos.map((video, index) => <label className="monitor-check" key={video.key}>
         <input type="radio" name="torrent-video" disabled={busy} checked={key === video.key}
