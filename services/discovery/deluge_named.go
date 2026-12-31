@@ -77,11 +77,29 @@ func delugeTitleIdentity(m contract.Media, ep contract.Episode) string {
 func (s *Service) namedDelugeEpisode(ctx context.Context, seasons delugeSeasons, st delugeScope, candidate delugeCandidate, file, relative string, now time.Time) (contract.Request, contract.Episode, error) {
 	var none contract.Episode
 	r := candidate.request
-	if st.automatic && !st.matchTitles {
+	if st.automatic && !st.matchTitles && !st.matchLooseTitles {
 		return r, none, nil
 	}
 	n, title := delugeNamedSeason(r.Media, file, relative)
-	if n == 0 || candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
+	if n == 0 {
+		if st.automatic && !st.matchLooseTitles {
+			return r, none, nil
+		}
+		label := looseDelugeName(r.Media, file, relative)
+		if label == "" {
+			return r, none, nil
+		}
+		found, err := s.looseDelugeEpisode(ctx, seasons, st, r.Media, label)
+		if err != nil || found.season == 0 || candidate.newJob && st.direct == nil && !seasonRequested(r, found.season) {
+			return r, none, err
+		}
+		matched, ok := st.matchProviderEpisode(candidate, found.season, found.episode, now)
+		if !ok {
+			return r, none, nil
+		}
+		return matched, found.episode, nil
+	}
+	if st.automatic && !st.matchTitles || candidate.newJob && st.direct == nil && !seasonRequested(r, n) || !candidate.newJob && r.Media.SeasonNumber != n {
 		return r, none, nil
 	}
 	list, err := s.delugeSeason(ctx, seasons, st.watchSeasons, r.Media.TMDBID, n)

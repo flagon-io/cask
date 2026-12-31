@@ -20,7 +20,7 @@ import (
 )
 
 func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
-	for _, kind := range []string{"manual", "title", "date", "whole series"} {
+	for _, kind := range []string{"manual", "title", "date", "whole series", "loose title", "loose folder"} {
 		t.Run(kind, func(t *testing.T) { testDelugeEpisodeRecheck(t, kind) })
 	}
 }
@@ -39,6 +39,10 @@ func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 		name = "The Show (2019)/Season 02/01 - Return.mkv"
 	case "date":
 		name = "The.Show.S02/2020-01-02.mkv"
+	case "loose title":
+		name = "The.Show.2019.Return.mkv"
+	case "loose folder":
+		name = "The Show (2019)/Return.mkv"
 	case "whole series":
 		name = "The.Show.2019.2020.01.02.1080p.mkv"
 	}
@@ -67,6 +71,10 @@ func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 		case "/tv/42":
 			fmt.Fprint(w, `{"id":42,"name":"The Show","first_air_date":"2019-03-01","number_of_seasons":2}`)
 		case "/tv/42/season/1":
+			if duplicate.Load() && strings.HasPrefix(kind, "loose") {
+				fmt.Fprint(w, `{"season_number":1,"episodes":[{"id":101,"season_number":1,"episode_number":1,"name":"Return!","air_date":"2099-05-01"}]}`)
+				return
+			}
 			date := "2019-03-01"
 			if duplicate.Load() {
 				date = "2020-01-02"
@@ -108,15 +116,16 @@ func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 	}
 	season := 2
 	s.state.Requests = []contract.Request{{ID: strings.Repeat("a", 32), Status: "approved", Season: &season, Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}}
-	if kind == "whole series" {
+	if kind == "whole series" || kind == "loose title" {
 		s.state.Requests[0].Season = nil
 	}
 	review, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick})
 	in := contract.DelugeImportBatch{ExistingTransfer: pick}
 	if kind != "manual" {
+		titled := kind == "title" || strings.HasPrefix(kind, "loose")
 		if err != nil || len(review.Options) != 1 || len(review.Assignments) != 0 ||
-			kind == "title" && review.Options[0].EpisodeTitle != "Return" ||
-			kind != "title" && review.Options[0].AirDate != "2020-01-02" {
+			titled && review.Options[0].EpisodeTitle != "Return" ||
+			!titled && review.Options[0].AirDate != "2020-01-02" {
 			t.Fatal(review, err)
 		}
 		opt := review.Options[0]

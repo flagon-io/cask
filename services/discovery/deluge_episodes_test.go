@@ -115,6 +115,48 @@ func TestUniqueWatchedVideos(t *testing.T) {
 	}
 }
 
+func TestLooseDelugeTitles(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	n := 2
+	r := contract.Request{ID: "season", Status: "approved", Season: &n, Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}
+	c := delugeCandidate{request: r, newJob: true}
+	st := delugeScope{state: state{Requests: []contract.Request{r}}, watchLineups: map[int][]int{42: {1, 2}}}
+	first := contract.Episode{Number: 1, Name: "The Start", AirDate: "2020-01-01", ProviderID: 10}
+	second := contract.Episode{Number: 2, Name: "The Return", AirDate: "2022-01-01", ProviderID: 20}
+	seasons := delugeSeasons{{42, 1}: {Number: 1, Episodes: []contract.Episode{first}}, {42, 2}: {Number: 2, Episodes: []contract.Episode{second}}}
+	s := &Service{}
+	check := func(file string, want bool) {
+		t.Helper()
+		got, ep, err := s.namedDelugeEpisode(t.Context(), seasons, st, c, file, "downloads/"+file, now)
+		if err != nil || (ep.Number > 0) != want || want && (got.Media.SeasonNumber != 2 || ep.ProviderID != 20) {
+			t.Fatalf("%s: %+v %v", file, ep, err)
+		}
+	}
+	const file = "The.Show.2019.The.Return.mkv"
+	check(file, true)
+	check("The Show (2019)/The Return.mkv", true)
+	for _, name := range []string{"The.Show.The.Return.mkv", "The.Show.2018.The.Return.mkv", "The Return.mkv", "Other/The.Show.2019.The.Return.mkv", "The.Show.2019.The.Start.mkv", "The.Show.2019.01 - The Return.mkv", "The.Show.2019.The.Return.1080p.mkv", "The.Show.2019.The.Return.trailer.mkv"} {
+		check(name, false)
+	}
+	st.automatic = true
+	st.matchTitles = true
+	check(file, false)
+	st.matchTitles = false
+	st.matchLooseTitles = true
+	check(file, true)
+	check("The.Show.S02/The Return.mkv", false)
+	for _, other := range []contract.Episode{
+		{Number: 1, Name: "THE-return!", AirDate: "2099-01-01", ProviderID: 10},
+		{Number: 1, Name: "The Return", ProviderID: 10},
+		{Number: 1, Name: "Different", ProviderID: 20},
+	} {
+		seasons[[2]int{42, 1}].Episodes[0] = other
+		check(file, false)
+	}
+	seasons[[2]int{42, 1}] = contract.Season{Number: 1}
+	check(file, false)
+}
+
 func TestDelugeTitleMatches(t *testing.T) {
 	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 	n := 2

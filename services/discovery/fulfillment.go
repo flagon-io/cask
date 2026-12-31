@@ -729,7 +729,7 @@ func validFulfillmentState(st state) bool {
 		}
 	}
 	for id, f := range st.DelugeFollows {
-		if requests[id] == "" || f.Revision < 1 || (f.MatchTitles || f.MatchDates) && requests[id] != "series" {
+		if requests[id] == "" || f.Revision < 1 || (f.MatchTitles || f.MatchLooseTitles || f.MatchDates) && requests[id] != "series" {
 			return false
 		}
 		if f.Binding == "" {

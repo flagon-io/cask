@@ -3271,6 +3271,10 @@
             "description": "Also match verified episode air dates for regular seasons. Off by default.",
             "type": "boolean"
           },
+          "match_loose_titles": {
+            "description": "Match episode titles unique across all regular seasons when the torrent identifies the series and year. Off by default.",
+            "type": "boolean"
+          },
           "match_titles": {
             "description": "Also match unique episode titles in regular season folders. Off by default.",
             "type": "boolean"
@@ -3320,6 +3324,10 @@
           },
           "match_dates": {
             "description": "Also match verified episode air dates for regular seasons. Off by default.",
+            "type": "boolean"
+          },
+          "match_loose_titles": {
+            "description": "Match episode titles unique across all regular seasons when the torrent identifies the series and year. Off by default.",
             "type": "boolean"
           },
           "match_titles": {

@@ -96,20 +96,30 @@ func (d delugeBroadcast) episode(list contract.Season, m contract.Media) (contra
 
 // A series-wide request with a loose file has no season hint. Inspect
 // every regular season within the transfer review budget or skip it.
-func (s *Service) datedLineup(ctx context.Context, seasons, shared delugeSeasons, lineups map[int][]int, m contract.Media, date string) (contract.Season, error) {
-	var found contract.Season
+func (s *Service) regularSeasonNumbers(ctx context.Context, lineups map[int][]int, m contract.Media) ([]int, error) {
 	numbers, cached := lineups[m.TMDBID]
 	if !cached {
 		current, err := s.provider.detail(ctx, s.token(), "series", m.TMDBID)
 		if err != nil {
-			return found, err
+			return nil, err
 		}
 		if current.Title != m.Title || current.Year != m.Year || len(current.SeasonNumbers) > 12 ||
 			current.SeasonCount != len(current.SeasonNumbers) {
-			return found, nil
+			return nil, nil
 		}
 		numbers = current.SeasonNumbers
-		lineups[m.TMDBID] = numbers
+		if lineups != nil {
+			lineups[m.TMDBID] = numbers
+		}
+	}
+	return numbers, nil
+}
+
+func (s *Service) datedLineup(ctx context.Context, seasons, shared delugeSeasons, lineups map[int][]int, m contract.Media, date string) (contract.Season, error) {
+	var found contract.Season
+	numbers, err := s.regularSeasonNumbers(ctx, lineups, m)
+	if err != nil {
+		return found, err
 	}
 	for _, n := range numbers {
 		list, err := s.delugeSeason(ctx, seasons, shared, m.TMDBID, n)

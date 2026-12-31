@@ -148,6 +148,10 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	if lineups == nil {
 		lineups = map[int][]int{}
 	}
+	st.watchLineups = lineups
+	if st.looseEpisodes == nil {
+		st.looseEpisodes = map[int]map[string]looseEpisode{}
+	}
 	st.namedEpisodes = map[[2]int]map[string]contract.Episode{}
 	var out []delugeMatch
 	if len(videos) > 1 {
@@ -196,12 +200,12 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 		var targets []target
 		folder := delugeEpisodeFolder(v.Path)
 		label := medianame.Words(path.Base(v.Path)) + " "
-		root, _, nested := strings.Cut(v.Path, "/")
+		root, _, _ := strings.Cut(v.Path, "/")
 		root = medianame.Words(root) + " "
 		_, _, numbered, _ := medianame.Episode(path.Base(v.Path))
 		for _, candidate := range candidates {
 			r := candidate.request
-			named := nested && !numbered && r.Media.Kind == "series" && !r.Media.Daily && r.Media.AbsoluteStart == 0 && strings.HasPrefix(root, candidate.title)
+			named := !numbered && r.Media.Kind == "series" && !r.Media.Daily && r.Media.AbsoluteStart == 0 && strings.HasPrefix(root, candidate.title)
 			if !named && !strings.HasPrefix(label, candidate.title) && !strings.HasPrefix(folder+" ", candidate.title) && !r.Media.Daily && r.Media.AbsoluteStart == 0 {
 				continue
 			}
