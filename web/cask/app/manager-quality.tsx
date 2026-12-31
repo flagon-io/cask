@@ -2,6 +2,7 @@
 
 import { formatsFit, maxFormats, maxScore } from "./custom-formats";
 import { Input } from "@/components/ui/input";
+import { languageName, releaseLanguages } from "./format-languages";
 import { describeCondition } from "./format-conditions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,9 @@ export function ManagerQuality({ series, limits, edit }: {
   const [failed, setFailed] = useState(false);
   const profile = orders?.items[Number(choice)];
 
+  const [copyLanguage, setCopyLanguage] = useState(false);
+  const language = profile?.release_language;
+  const canCopyLanguage = !!language && (language === "any" || releaseLanguages.includes(language));
   const [selected, setSelected] = useState<number[]>([]);
   const [filter, setFilter] = useState("");
   const [thresholds, setThresholds] = useState(false);
@@ -56,6 +60,7 @@ export function ManagerQuality({ series, limits, edit }: {
 
   function changeProfile(id: string) {
     select(id);
+    setCopyLanguage(false);
     setFilter("");
     setSelected([]);
     setThresholds(false);
@@ -64,6 +69,9 @@ export function ManagerQuality({ series, limits, edit }: {
   function apply(order: boolean) {
     if (!profile || !fits) return;
     const changes: Partial<Limits> = {};
+    if (order && copyLanguage && canCopyLanguage) {
+      changes.release_language = language === "any" ? undefined : language;
+    }
     if (order) {
       const [quality, fallback, last_choice] = profile.resolutions as Limits["quality"][];
       Object.assign(changes, { quality, fallback, last_choice, quality_tiers: profile.quality_tiers, quality_cutoff: profile.quality_cutoff });
@@ -116,7 +124,14 @@ export function ManagerQuality({ series, limits, edit }: {
           </SelectField>
         </Label>
       </div>
-      <p>Best first. Formats on the same line tie. Existing formats, language and size limits stay in place. Automatic upgrades require a separate opt-in.</p>
+      <p>Best first. Formats on the same line tie. Existing formats, label filters, audio checks and size limits stay in place. Automatic upgrades require a separate opt-in.</p>
+      {(profile.language_unsupported || !!language && !canCopyLanguage) && <p role="alert">Unrecognized manager language. Check Release language locally before saving.</p>}
+      {language && canCopyLanguage && !!profile.quality_tiers.length && <label className="monitor-check">
+        <input type="checkbox" checked={copyLanguage} onChange={e => setCopyLanguage(e.target.checked)} />
+        <span>Copy Radarr release language ({language === "any" ? "Any" : languageName(language)}) with quality order
+          <small className="block">Replaces the current release language ({limits.release_language ? languageName(limits.release_language) : "Any"}). Scores alone leave it unchanged.</small>
+        </span>
+      </label>}
       <ol className="quality-order">
         {profile.quality_tiers.map(tier => <li key={tier}>{tier.split(",").join(" / ")}{profile.quality_tiers.indexOf(tier) + 1 === profile.quality_cutoff && " (upgrade cutoff)"}</li>)}
       </ol>

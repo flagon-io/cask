@@ -1,3 +1,5 @@
+import type { components } from "@/lib/generated/api";
+
 const names: Record<string, string> = {
   original: "Original language", und: "Unknown",
   "af": "Afrikaans",
@@ -66,6 +68,13 @@ const names: Record<string, string> = {
 };
 
 export const languageChoices = Object.keys(names);
+export const releaseLanguages = languageChoices.filter(code => code !== "und");
+
+export function usesReleaseLanguage(limits: components["schemas"]["QualityLimits"], code?: string) {
+  return (!!limits.release_language && (!code || limits.release_language === code)) ||
+    limits.formats?.some(f => f.conditions?.some(c => c.kind === "language" && (!code || c.value === code)));
+}
+
 export function languageName(code: string) {
   return Object.hasOwn(names, code) ? names[code] : code;
 }

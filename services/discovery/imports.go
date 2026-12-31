@@ -426,8 +426,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		template = j.Display.FilenameTemplate
 	}
 	m := processing.Movie{ReviewedSource: reviewed, LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
-	if j.Rule != nil {
-		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
+	m.RequiredAudioLanguages, valid = s.importLanguages(ctx, r.Media, j.Rule)
+	if !valid {
+		return fail(missingAudioLanguage)
 	}
 	var receipt, source, backup processing.Receipt
 	var folderInode uint64

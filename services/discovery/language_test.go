@@ -48,4 +48,25 @@ func TestOriginalLanguageForOlderRequests(t *testing.T) {
 	if err := s.attachOriginalLanguage(t.Context(), &q, contract.Media{Kind: "movie", TMDBID: 3}); err == nil || q.OriginalLanguage != "" || calls.Load() != 2 {
 		t.Fatal("unverified original language")
 	}
+	q.Rule.Formats = nil
+	q.Rule.RequiredAudioLanguages = "ORIGINAL, en"
+	legacy := contract.Media{Kind: "series", TMDBID: 2}
+	if err := s.attachOriginalLanguage(t.Context(), &q, legacy); err != nil || q.OriginalLanguage != "ja" {
+		t.Fatal("cannot resolve audio before selection", err)
+	}
+	if got, ok := s.importLanguages(t.Context(), legacy, q.Rule); !ok || got != "ja, en" {
+		t.Fatal("legacy audio requirement", got, ok)
+	}
+	missing := contract.Media{Kind: "movie", TMDBID: 3}
+	if err := s.attachOriginalLanguage(t.Context(), &q, missing); err == nil {
+		t.Fatal("download allowed without original audio metadata")
+	}
+	if _, ok := s.importLanguages(t.Context(), missing, q.Rule); ok {
+		t.Fatal("missing original lost its import check")
+	}
+	q.Rule.ReleaseLanguage = "original"
+	q.Rule.RequiredAudioLanguages = ""
+	if err := s.attachOriginalLanguage(t.Context(), &q, m); err != nil || q.OriginalLanguage != "fr" {
+		t.Fatal("profile original", q.OriginalLanguage, err)
+	}
 }

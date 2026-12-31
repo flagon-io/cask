@@ -9,6 +9,58 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+func TestProfileLanguageBeforeScoring(t *testing.T) {
+	limits := contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10, ScoreWeb: 500}
+	size, seeds := int64(1<<30), 30
+	for _, tc := range []struct{ wanted, original, suffix, reason string }{
+		{"", "", "MULTI", ""},
+		{"en", "", "JPN.ENG", ""},
+		{"en", "", "English.French", ""},
+		{"en", "", "French.English.Subs", "language"},
+		{"en", "", "MULTI", "language"},
+		{"original", "ja", "JPN.English", ""},
+		{"original", "ja", "ENG", "language"},
+		{"original", "fr", "Original", ""},
+		{"pt-br", "", "Portuguese", "language"},
+		{"pt-br", "", "Portuguese.Brazil", ""},
+	} {
+		limits.ReleaseLanguage = tc.wanted
+		suffix := "1080p.WEB-DL." + tc.suffix + "-Team"
+		result, err := testFormat(contract.FormatSample{Limits: limits, Suffix: suffix, OriginalLanguage: tc.original})
+		if err != nil || result.Rejection != tc.reason || result.Score != 500 {
+			t.Fatal(tc, result, err)
+		}
+		for _, kind := range []struct {
+			label           string
+			season, episode int
+			pack            bool
+		}{
+			{"2025", 0, 0, false}, {"S02E01", 2, 1, false}, {"S02.COMPLETE", 2, 1, true},
+		} {
+			q := contract.MovieSearch{Title: "English", Year: "2025", TMDBID: 1, RequestID: "request", Quality: "1080p", Season: kind.season, Episode: kind.episode, SeasonPack: kind.pack, OriginalLanguage: tc.original, Rule: &contract.MovieRule{QualityLimits: limits}}
+			hit, reason := matchMovie(q, savedConnection{}, adapter.Release{Title: "English." + kind.label + "." + suffix, Protocol: "torrent", Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("b", 40), SizeBytes: &size, Seeders: &seeds})
+			if reason != tc.reason || reason == "" && hit.Score != 500 {
+				t.Fatal(tc, kind.label, reason, hit.Score)
+			}
+		}
+	}
+	limits.ReleaseLanguage = "original"
+	if _, err := testFormat(contract.FormatSample{Limits: limits, Suffix: "1080p.ENG"}); err == nil {
+		t.Fatal("missing original")
+	}
+	limits.ReleaseLanguage = "en"
+	limits.LanguageLabels = "french"
+	if got, err := testFormat(contract.FormatSample{Limits: limits, Suffix: "1080p.ENG"}); err != nil || got.Rejection != "language" {
+		t.Fatal("lost separate label filter")
+	}
+	for _, bad := range []string{"any", "und", "eng", "en,fr", "unknown"} {
+		limits.ReleaseLanguage = bad
+		if limits.Valid() {
+			t.Fatal("invalid profile language", bad)
+		}
+	}
+}
+
 func TestLanguageFormats(t *testing.T) {
 	limits := contract.QualityLimits{Quality: "1080p", MinSeeders: 1, MinMiB: 1, MaxGiB: 10}
 	add := func(code string, except, negate bool, points int) {

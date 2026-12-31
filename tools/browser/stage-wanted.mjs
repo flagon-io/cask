@@ -43,18 +43,18 @@ export async function managers(partial,acrossSeasons){
   // The last format is needed to clear the minimum on real searches.
   // Losing it on save or restart would prevent either transfer.
   const more=Array.from({length:61},(_,i)=>({
-    id:20+i,name:i===60?"HD bonus":"Avoid group "+i,
-    specifications:[spec("ReleaseTitle",i===60?"1080p":"group"+i+"$")],
+    id:20+i,name:i===60?"HD bonus":i===59?"French bonus":"Avoid group "+i,
+    specifications:[spec("ReleaseTitle",i===60?"1080p":i===59?"fra":"group"+i+"$")],
   }));
   formats.push(...more);
   Object.assign(orders[0],{minFormatScore:12500,minUpgradeFormatScore:2500,cutoffFormatScore:13200,formatItems:[
     {format:7,name:"Preferred web",score:10000},{format:9,name:"Avoid dubbed",score:-10000},{format:11,name:"Clean HD web",score:2000},
-    ...more.map((f,i)=>({format:f.id,name:f.name,score:i===60?1200:-500})),
+    ...more.map((f,i)=>({format:f.id,name:f.name,score:i===60?1200:i===59?1000:-500})),
   ]});
   const routes={
     "/movies/api/v3/customformat":[...formats,clean(7,8)],
     "/shows/api/v3/customformat":[...formats,clean(3,4)],
-    "/movies/api/v3/qualityprofile":orders,
+    "/movies/api/v3/qualityprofile":[{...orders[0],language:{id:1,name:"English"}}],
     "/shows/api/v3/qualityprofile":orders,
     "/movies/api/v3/movie":[
       {id:1,title:"Fixture Automatic Movie",tmdbId:1003,monitored:true,hasFile:false},
@@ -143,6 +143,11 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
     if(!gap){
       await button(controls,"Read "+(kind==="Movie"?"Radarr":"Sonarr")+" quality orders").click();
       await controls.getByRole("alert").filter({hasText:"omits 1 unsupported"}).waitFor();
+      const copyLanguage=controls.getByRole("checkbox",{name:/Copy Radarr release language \(English\)/});
+      if(kind==="Movie"){
+        assert.equal(await copyLanguage.isChecked(),false);
+        await copyLanguage.check();
+      }else assert.equal(await copyLanguage.count(),0);
       const scores=controls.getByRole("group",{name:"Custom format scores"});
       const prefer=scores.getByRole("checkbox",{name:/Preferred web/});
       assert.equal(await prefer.isChecked(),false);
@@ -158,6 +163,12 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       await scores.getByText(/64 selected/).waitFor();
       await scores.getByRole("checkbox",{name:/Replace the local minimum/}).check();
       await button(controls,"Use quality order and selected scores").click();
+      await controls.locator("summary").filter({hasText:/^Release labels/}).click();
+      const languageFilter=controls.getByRole("combobox",{name:/Release language/});
+      if(kind==="Series")await choose(languageFilter,"en");
+      assert.equal(await languageFilter.getAttribute("data-value"),"en");
+      await controls.locator("summary").filter({hasText:/^Audio verification/}).click();
+      await controls.getByLabel("Required audio languages",{exact:true}).fill("original, en");
       const editor=controls.locator("details.score-editor").filter({hasText:"Custom formats"}).last();
       await editor.locator("summary").first().click();
       await choose(editor.getByRole("combobox",{name:"Edit custom format"}),2);
@@ -195,10 +206,13 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       await sample.getByText(/Label checks passed.*13200 points/).waitFor();
       await sample.getByText("Release group FixtureTeam",{exact:true}).waitFor();
       await sample.getByText("Language labels Japanese, English",{exact:true}).waitFor();
+      await labels.fill("1080p.WEB-DL.JPN.FRA-FixtureTeam");
+      await button(sample,"Test labels").click();
+      await sample.getByText(/Required language label missing.*14200 points/).waitFor();
       for(const tag of ["ENG","JPN"]){
         await labels.fill("1080p.WEB-DL."+tag+"-FixtureTeam");
         await button(sample,"Test labels").click();
-        await sample.getByText(/Below minimum score.*11200 points/).waitFor();
+        await sample.getByText(tag==="ENG"?/Below minimum score.*11200 points/:/Required language label missing.*11200 points/).waitFor();
       }
       await labels.fill("1080p.WEB-DL.JPN.ENG.FixtureTeam-RivalTeam");
       await button(sample,"Test labels").click();
@@ -248,6 +262,8 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   assert.equal((await post(member,body)).status(),403);
   if(!gap){
     for(const rule of [body.movie_rule,body.series_rule]){
+      assert.equal(rule.release_language,"en");
+      assert.equal(rule.required_audio_languages,"original, en");
       assert.equal(rule.quality_cutoff,1);
       assert.equal(rule.formats.length,64);
       assert.equal(rule.formats[63].name,"HD bonus");
@@ -430,5 +446,5 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
   assert.equal((await transfers()).length,2);
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
   assert.ok((await stat("/data/media/movies/"+title+"/"+title+".webm")).nlink>=2);
-  console.log("PASS: explicit resume after retiring the fixture managers imported a movie and three episodes and kept both torrents seeding");
+  console.log("PASS: skipped higher-scoring wrong-language releases, verified original and English audio on a movie and three episodes after manager retirement and kept both torrents seeding");
 }

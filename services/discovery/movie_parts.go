@@ -91,15 +91,14 @@ func movieSetKey(j fulfillmentJob, file acquisition.TransferFile, parts []proces
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 
-func (s *Service) setMovie(r contract.Request, j fulfillmentJob) processing.Movie {
+func (s *Service) setMovie(ctx context.Context, r contract.Request, j fulfillmentJob) (processing.Movie, bool) {
 	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
 	if j.Independent {
 		m.FilenameTemplate = r.Media.FilenameTemplate
 	}
-	if j.Rule != nil {
-		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
-	}
-	return m
+	languages, ok := s.importLanguages(ctx, r.Media, j.Rule)
+	m.RequiredAudioLanguages = languages
+	return m, ok
 }
 
 func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulfillmentJob, parts []processing.Receipt) (bool, error) {
@@ -111,7 +110,10 @@ func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulf
 	if ok, err := s.saveImport(r.ID, &j, "importing", "Verifying all movie parts before adding the folder"); err != nil || !ok {
 		return ok, err
 	}
-	m := s.setMovie(r, j)
+	m, valid := s.setMovie(ctx, r, j)
+	if !valid {
+		return fail(missingAudioLanguage)
+	}
 	var published processing.MovieSet
 	m.Set = &published
 	m.BeforePublish = func() bool {

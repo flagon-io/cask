@@ -354,6 +354,11 @@ FROM deluge AS deluge-reporting
 RUN --network=none timeout 300s node transmission.mjs --deluge --reporting && touch /tmp/deluge-reporting.ok
 
 FROM deluge AS deluge-staging
+# Simulate two tagged main tracks on every generated video in this test.
+RUN --network=none for input in movie episode1 episode2 episode3; do \
+    ffmpeg -nostdin -v error -i "/tmp/$input.webm" -map 0:v -map 0:a -map 0:a -c copy \
+      -metadata:s:a:0 language=jpn -metadata:s:a:1 language=eng /tmp/tagged.webm && \
+    mv /tmp/tagged.webm "/tmp/$input.webm" || exit 1; done
 COPY tools/browser/stage-wanted.mjs ./
 RUN --network=none timeout 420s node transmission.mjs --deluge --series --stage-wanted && touch /tmp/deluge-staging.ok
 

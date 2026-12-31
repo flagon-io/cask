@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -215,9 +216,15 @@ func (l releaseLabels) rejectLabels(rule *contract.MovieRule) string {
 	if rule == nil {
 		return ""
 	}
+	wanted := rule.ReleaseLanguage
+	if wanted == "original" {
+		wanted = l.original
+	}
 	switch {
 	case matchesLabels(suffix, rule.ExcludeLabels):
 		return "excluded"
+	case rule.ReleaseLanguage != "" && (wanted == "" || !slices.Contains(l.languages, wanted)):
+		return "language"
 	case rule.LanguageLabels != "" && !matchesLabels(suffix, rule.LanguageLabels):
 		return "language"
 	case rule.AudioLabels != "" && !matchesLabels(suffix, rule.AudioLabels):

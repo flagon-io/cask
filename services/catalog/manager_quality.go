@@ -13,6 +13,7 @@ import (
 )
 
 type managerQuality struct {
+	Language              json.RawMessage
 	FormatItems           []managerScore
 	MinFormatScore        int
 	MinUpgradeFormatScore int
@@ -100,6 +101,10 @@ func (s *Service) managerOrders(ctx context.Context, src SourceConfig) []contrac
 		order, ok := p.order(src.Name)
 		if !ok {
 			return nil
+		}
+		if src.Kind == "radarr" && len(p.Language) != 0 {
+			order.ReleaseLanguage = radarrProfileLanguage(p.Language)
+			order.LanguageUnsupported = order.ReleaseLanguage == ""
 		}
 		p.previewFormats(&order, formats, src.Kind, src.APIKey)
 		orders = append(orders, order)

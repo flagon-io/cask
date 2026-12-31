@@ -497,7 +497,7 @@ async function checkMovieFollow(app,member){
   const languages=review.getByLabel("Required audio languages");
   await languages.fill("und");
   await review.getByText(/Use language codes such as/).waitFor();
-  await languages.fill(mismatch?"en, ja":"en");
+  await languages.fill(process.argv.includes("--commentary")?"en, original":mismatch?"en, ja":"en");
   assert.ok(await button(review,"Start monitoring").isDisabled());
   await review.locator('input[name="copy"]').check();
   await button(review,"Save profile").click();
@@ -547,7 +547,7 @@ async function checkMovieFollow(app,member){
     headers:{Authorization:"Bearer "+token,"If-Match":refresh.headers()["if-match"]}})).status(),403);
   await follow.getByText(/1 added/).waitFor({timeout:35000});
   if(mismatch){
-    const failed=rows.filter({hasText:"Fixture Automatic Movie"}).getByText(/Could not verify every required audio language \(en, ja\)/);
+    const failed=rows.filter({hasText:"Fixture Automatic Movie"}).getByText(/Could not verify every required audio language \(en, ?ja\)/);
     await failed.waitFor({timeout:95000});
     await restart(app);
     await owner.reload();
@@ -562,7 +562,7 @@ async function checkMovieFollow(app,member){
     assert.ok(video.equals(await readFile(dir+"/"+release+".webm")));
     if(process.argv.includes("--commentary")){
       await rows.getByText(/Commentary does not count/).waitFor();
-      console.log("PASS: a Japanese commentary track did not satisfy the Japanese audio requirement");
+      console.log("PASS: a Japanese commentary track did not satisfy the TMDB original audio requirement");
     }
     console.log("PASS: routed profile required both languages, retained the download and kept the failed import visible through restart");
     return;

@@ -135,7 +135,7 @@ if(solidSeason||(lockedZIP&&series)){
 // A better seeded box is missing one deliberately unselected episode.
 const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
 // The better seeded WEB releases lose on group or on one missing language.
-const stagedListings=staging&&!partial?[movie,pack].flatMap(item=>[item,...["BluRay.JPN.ENG-FixtureTeam","HDTV.JPN.ENG-FixtureTeam","WEB.JPN.ENG-RivalTeam","WEB.JPN-FixtureTeam","WEB.ENG-FixtureTeam"].map((source,i)=>{
+const stagedListings=staging&&!partial?[movie,pack].flatMap(item=>[item,...["BluRay.JPN.ENG-FixtureTeam","HDTV.JPN.ENG-FixtureTeam","WEB.JPN.ENG-RivalTeam","WEB.JPN-FixtureTeam","WEB.ENG-FixtureTeam","WEB.JPN.FRA-FixtureTeam"].map((source,i)=>{
   const name=item.title.replace(/WEB\.JPN\.ENG-FixtureTeam$/,source);
   return {...item,title:name,seeders:500-i,...(item===movie?torrent(name+".webm",[{bytes:video}]):torrent(name,episodes))};
 })]):[];
