@@ -9,6 +9,7 @@ type LocalImportSource struct {
 	Size       int64  `json:"size"`
 	Season     int    `json:"season"`
 	Episode    int    `json:"episode"`
+	EpisodeEnd int    `json:"episode_end,omitempty" minimum:"2" maximum:"9999" doc:"Inclusive final episode of a combined file, only when explicitly labelled."`
 }
 type LocalImportFiles struct {
 	Shared bool                `json:"shared"`
@@ -21,6 +22,7 @@ type LocalImportChoice struct {
 	TMDBID       int    `json:"tmdb_id" minimum:"1" maximum:"2147483647"`
 	Season       int    `json:"season" minimum:"0" maximum:"999"`
 	Episode      int    `json:"episode" minimum:"0" maximum:"9999"`
+	EpisodeEnd   int    `json:"episode_end,omitempty" minimum:"2" maximum:"9999" doc:"Inclusive final episode of a combined file, only when explicitly labelled."`
 }
 type LocalImportMatchInput struct {
 	SourceKeys []string `json:"source_keys" nullable:"false" minItems:"1" maxItems:"24" uniqueItems:"true"`

@@ -16,7 +16,7 @@ import (
 func TestIntakeLabels(t *testing.T) {
 	for _, name := range []string{
 		"batch/S01E01.mkv", "My Folder/private.webm", "Film.mp4",
-		"Show.S01E01E02.mkv", "Wrong (2021)/Show.S01E02.mkv",
+		"Show.S01E01E03.mkv", "Show.S01E01-E09.mkv", "Show.S00E01E02.mkv", "Wrong (2021)/Show.S01E02.mkv",
 		"Show/Season 2/Show.S01E02.mkv", "Show.S02/Other.S02E01.mkv",
 		"Film (2021)/Film.2022.mp4", "Other (2021)/Film.2021.mp4",
 		"Film (2021) {tmdb-12}/Film (2021) [tmdbid-13].mp4",
@@ -96,6 +96,7 @@ func TestLocalImportMatching(t *testing.T) {
 		"Film.2022.Extended.1080p.mkv", "The Show (2020)/Season 01/S01E01.webm", "The.Show.2020.S01E02.mkv",
 		"The.Show.2020.S01E03.mkv", "Ambiguous (2022).mkv", "Common (2022).mkv",
 		"Other (2022) {tmdb-12}.mkv", "Private/opaque.webm", "Film (2022) [tmdbid-12].mkv",
+		"The.Show.2020.S01E01E02.webm", "The.Show.2020.S01E01-E03.mkv",
 	}
 	for _, name := range names {
 		p := filepath.Join(root, intakeDir, name)
@@ -146,6 +147,16 @@ func TestLocalImportMatching(t *testing.T) {
 		if item.Choice != nil || !strings.Contains(item.Reason, "Multiple files") {
 			t.Fatal(item)
 		}
+	}
+	out, err = match(selected[9:])
+	must(err)
+	if out.Items[0].Choice == nil || out.Items[0].Choice.EpisodeEnd != 2 || out.Items[1].Choice != nil {
+		t.Fatal("combined range with unaired episode", out)
+	}
+	out, err = match([]string{selected[2], selected[9]})
+	must(err)
+	if out.Items[0].Choice != nil || out.Items[1].Choice != nil {
+		t.Fatal("overlap", out)
 	}
 	before := reads.Load()
 	must(os.WriteFile(filepath.Join(root, intakeDir, names[1]), []byte("changed bytes"), 0600))

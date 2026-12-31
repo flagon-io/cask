@@ -6325,6 +6325,13 @@
             "minimum": 0,
             "type": "integer"
           },
+          "episode_end": {
+            "description": "Inclusive final episode of a combined file, only when explicitly labelled.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
+            "type": "integer"
+          },
           "kind": {
             "enum": [
               "movie",
@@ -6614,6 +6621,13 @@
         "properties": {
           "episode": {
             "format": "int64",
+            "type": "integer"
+          },
+          "episode_end": {
+            "description": "Inclusive final episode of a combined file, only when explicitly labelled.",
+            "format": "int64",
+            "maximum": 9999,
+            "minimum": 2,
             "type": "integer"
           },
           "last_status": {

@@ -37,13 +37,13 @@ func parseIntakeLabel(relative string) (intakeLabel, contract.LocalImportChoice,
 	file := path.Base(clean)
 	dir := path.Dir(clean)
 	parent := medianame.Words(path.Base(dir))
-	season, episode, numbered, exact := medianame.Episode(path.Base(relative))
+	season, episode, end, numbered := intakeNumbers(path.Base(relative))
 	folderSeason, seasonDir := medianame.BoxSeason(parent)
 	if numbered {
-		if !exact || seasonDir && folderSeason != season {
+		if episode == 0 || seasonDir && folderSeason != season {
 			return label, c, false
 		}
-		c.Kind, c.Season, c.Episode = "series", season, episode
+		c.Kind, c.Season, c.Episode, c.EpisodeEnd = "series", season, episode, end
 		title := medianame.EpisodePrefix(file)
 		if seasonDir {
 			parent = medianame.Words(path.Base(path.Dir(dir)))
@@ -176,7 +176,7 @@ func (s *Service) matchLocalImports(ctx context.Context, in contract.LocalImport
 			if err != nil || !label.matches(m) {
 				item.Reason = "Could not verify the title or release. Check TMDB and match manually."
 			} else {
-				item.Choice, item.Title, item.Year, item.EpisodeTitle = &c, m.Title, m.Year, ep.Name
+				item.Choice, item.Title, item.Year, item.EpisodeTitle = &c, m.Title, m.Year, ep.title()
 				candidates[len(out.Items)] = localPlan{Choice: c, Source: src}
 			}
 		}

@@ -4837,6 +4837,11 @@ export interface components {
         LocalImportChoice: {
             /** Format: int64 */
             episode: number;
+            /**
+             * Format: int64
+             * @description Inclusive final episode of a combined file, only when explicitly labelled.
+             */
+            episode_end?: number;
             /** @enum {string} */
             kind: "movie" | "series";
             /** @enum {string} */
@@ -4930,6 +4935,11 @@ export interface components {
         LocalImportSource: {
             /** Format: int64 */
             episode: number;
+            /**
+             * Format: int64
+             * @description Inclusive final episode of a combined file, only when explicitly labelled.
+             */
+            episode_end?: number;
             /** @enum {string} */
             last_status?: "queued" | "importing" | "imported" | "failed";
             name: string;
