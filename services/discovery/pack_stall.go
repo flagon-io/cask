@@ -8,12 +8,12 @@ import (
 )
 
 func (j fulfillmentJob) packStallEligible() bool {
-	return j.Display.Status == "waiting" && j.PackGroup != "" && j.Independent && !j.Usenet &&
+	return j.Display.Status == "waiting" && j.PackGroup != "" && j.Independent &&
 		!j.Restoring && j.ReacquireFolder == 0 && j.Published == nil && j.PackRetries < automaticLimit &&
 		j.Hash != "" && j.Selection != nil && j.Rule != nil && j.Rule.CopyToLibrary && j.ImportMode == "copy"
 }
 
-// Each waiting episode must independently confirm the same active torrent.
+// Each waiting episode must independently confirm the same active download.
 // A pause, outage or change in progress resets at least one timer, so one
 // stale observation cannot discard the other episodes' download.
 func (st state) reviewPackStall(id string, armed bool) (packReview, error) {
@@ -24,9 +24,9 @@ func (st state) reviewPackStall(id string, armed bool) (packReview, error) {
 	now := time.Now().UTC()
 	for _, m := range p.rows {
 		j := st.Jobs[m.ID]
-		if !j.packStallEligible() || j.ReplaceStall != armed || j.SpaceHold || j.PollErrors != 0 || j.Watch == nil ||
+		if !j.packStallEligible() || j.Usenet != p.job.Usenet || j.ReplaceStall != armed || j.SpaceHold || j.PollErrors != 0 || j.Watch == nil ||
 			j.Watch.Checked.After(now) || now.Sub(j.Watch.Checked) > 3*time.Minute {
-			return p, failure(409, "Wait for active progress from every episode on the same torrent.")
+			return p, failure(409, "Wait for active progress from every episode on the same download.")
 		}
 		if armed && (!j.stalled() || p.job.Watch == nil || j.Watch.Progress != p.job.Watch.Progress) {
 			return p, failure(409, "The pack has not stalled on all waiting episodes.")

@@ -17,12 +17,13 @@ import (
 )
 
 func TestAlternateReleaseBudgetAcrossRestarts(t *testing.T) {
-	t.Run("confirmed failures", func(t *testing.T) { testReplacementBudget(t, false) })
-	t.Run("stall and failures", func(t *testing.T) { testReplacementBudget(t, true) })
+	t.Run("confirmed failures", func(t *testing.T) { testReplacementBudget(t, false, false) })
+	t.Run("stall and failures", func(t *testing.T) { testReplacementBudget(t, true, false) })
+	t.Run("Usenet stall and failures", func(t *testing.T) { testReplacementBudget(t, true, true) })
 }
 
-func testReplacementBudget(t *testing.T, stall bool) {
-	var stalled atomic.Bool
+func testReplacementBudget(t *testing.T, stall, usenet bool) {
+	var stalled, absent atomic.Bool
 	stalled.Store(stall)
 	rule := testMovieRule()
 	rule.CopyToLibrary = true
@@ -32,7 +33,12 @@ func testReplacementBudget(t *testing.T, stall bool) {
 	for _, c := range []string{"1", "2", "3"} {
 		candidates = append(candidates, acquisition.MovieCandidate{ReleaseKey: key(c), ID: key(c), Quality: "1080p"})
 	}
-	// A different listing for the first failed torrent stays excluded.
+	if usenet {
+		for i := range candidates {
+			candidates[i].Protocol = "usenet"
+		}
+	}
+	// A different listing for the first failed release stays excluded.
 	candidates[0].ID = key("9")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
@@ -51,6 +57,10 @@ func testReplacementBudget(t *testing.T, stall bool) {
 		case "/v1/movie/submit":
 			send(acquisition.MovieResult{Status: "submitted", ClientBinding: rule.ClientBinding, Hash: "confirmed"})
 		case "/v1/movie/completion":
+			if absent.Load() {
+				send(acquisition.TransferFile{Status: "unavailable"})
+				return
+			}
 			if stalled.Load() {
 				p := 0.25
 				send(acquisition.TransferFile{Status: "waiting", ActiveProgress: &p})
@@ -103,14 +113,13 @@ func testReplacementBudget(t *testing.T, stall bool) {
 		s = open()
 		j = s.state.Jobs[id]
 		if stalled.Load() {
-			if !j.canArmStall() || j.ReplaceStall || j.Watch == nil {
-				t.Fatal("expected an active torrent with no stall permission")
+			if j.Usenet != usenet || !j.canArmStall() || j.ReplaceStall || j.Watch == nil {
+				t.Fatal("expected an active download with no stall permission")
 			}
 			for name, change := range map[string]func(*fulfillmentJob){
 				"pack":               func(j *fulfillmentJob) { j.PackGroup = "shared" },
 				"restoring":          func(j *fulfillmentJob) { j.Restoring = true },
 				"reacquiring":        func(j *fulfillmentJob) { j.ReacquireFolder = 1 },
-				"usenet":             func(j *fulfillmentJob) { j.Usenet = true },
 				"exhausted":          func(j *fulfillmentJob) { j.AllowedCount = automaticLimit },
 				"no active progress": func(j *fulfillmentJob) { j.Watch = nil },
 				"disk space":         func(j *fulfillmentJob) { j.SpaceHold = true },
@@ -163,6 +172,20 @@ func testReplacementBudget(t *testing.T, stall bool) {
 				t.Fatal("cancelled permission survived restart")
 			}
 			command("replace_stall")
+			// A cleanup tool can remove an armed job. Never treat a missing
+			// transfer as evidence of a stall or a confirmed failure.
+			absent.Store(true)
+			pollStall()
+			s = open()
+			missing := s.state.Jobs[id]
+			if missing.Hash != "confirmed" || missing.PollErrors != 1 || missing.Watch != nil || !missing.ReplaceStall || len(missing.Excluded) != 0 {
+				t.Fatal("lost the original job or authorized replacement after it disappeared")
+			}
+			absent.Store(false)
+			command("poll")
+			if ok, err := s.importOne(ctx); err != nil || !ok || s.state.Jobs[id].stalled() || s.state.Jobs[id].Watch == nil {
+				t.Fatal("returning transfer did not start a fresh timer", err)
+			}
 			pollStall()
 			stalled.Store(false)
 			s = open()

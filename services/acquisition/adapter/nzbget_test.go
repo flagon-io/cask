@@ -154,6 +154,25 @@ func TestNZBGetPreflightAndAcknowledgement(t *testing.T) {
 	}
 }
 
+func TestNZBGetUnknownPauseDoesNotCountAsProgress(t *testing.T) {
+	job := nzbgetJob{NZBID: 8, NZBFilename: "Show.nzb", Name: "Show", Kind: "NZB", Status: "DOWNLOADING"}
+	zero, one := uint32(0), uint32(1)
+	job.FileSizeHi, job.FileSizeLo = &zero, &one
+	job.RemainingSizeHi, job.RemainingSizeLo = &zero, &one
+	data, _ := json.Marshal([]nzbgetJob{job})
+	for _, status := range []string{"null", "{}", "false"} {
+		d, c := nzbgetFixture(t, func(method string, _ []any) string {
+			if method == "listgroups" {
+				return string(data)
+			}
+			return status
+		})
+		if got := d.CompletedFile(t.Context(), c, job.key()); got.Status != "waiting" || got.Paused || got.ActiveProgress != nil {
+			t.Fatal(status, got)
+		}
+	}
+}
+
 func TestNZBGetPausedQueue(t *testing.T) {
 	job := nzbgetJob{Category: "Shows", NZBID: 8, NZBFilename: "Show.nzb", Name: "Show", Kind: "NZB"}
 	for _, state := range []string{"QUEUED", "PAUSED", "DOWNLOADING", "UNPACKING"} {

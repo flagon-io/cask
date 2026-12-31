@@ -91,7 +91,7 @@ function ReplacePackDialog({monitor, close}: {monitor: Schema["Monitor"]; close:
       {plan.kept.length > 0 && <p>Keep existing files for {plan.kept_labels?.join(", ") || episodeList(plan.kept)}</p>}
       {stall ? <>
         <p>After two hours of unchanged active progress on every waiting episode, Cask will check the library again and search for another pack for the missing episodes. Pauses and outages restart the timer.</p>
-        <p>The original torrent stays in the client. Both packs can finish and use disk space. This approval covers one replacement and counts toward the two automatic retries.</p>
+        <p>The original download stays in the client. Both packs can finish and use disk space. This approval covers one replacement and counts toward the two automatic retries.</p>
       </> : <>
       <p className="muted">Cask will skip this pack for the same seasons and may download another full pack.
         Only the failed episodes will be imported. The original transfer stays in your client.</p>

@@ -18,6 +18,66 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+func TestSkippedNZBReceipts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte(`{"connections":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	open := func() *Service {
+		t.Helper()
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	key := adapter.OpaqueID("monitor", "original")
+	articles := adapter.NZBIdentity([]byte("<nzb><file><segments><segment>private@fixture</segment></segments></file></nzb>"))
+	in := contract.MovieDispatch{Search: contract.MovieSearch{Rule: &contract.MovieRule{}}}
+	adds := 0
+	send := func(name, release, content string) string {
+		t.Helper()
+		in.DispatchID, _ = ident.NewV7()
+		return s.submitNZBOnce(in, savedConnection{}, release, name, content, func() contract.MovieResult {
+			adds++
+			return contract.MovieResult{Status: "submitted", Hash: "job"}
+		}).Status
+	}
+	if send("Original", key, articles) != "submitted" {
+		t.Fatal("original blocked")
+	}
+	s = open()
+	in.Search.SkipKeys = []string{key}
+	alias := adapter.OpaqueID("nzb-alias", words("Different.Title"))
+	if got := send("Different.Title", alias, articles); got != "skipped_mirror" || adds != 1 {
+		t.Fatalf("renamed NZB status %q, client calls %d", got, adds)
+	}
+	s = open()
+	if !s.skippedNZBNames(in.Search)[alias] || len(s.skippedNZBNames(contract.MovieSearch{})) != 0 {
+		t.Fatal("lost alias or leaked into unrelated search")
+	}
+	raw, err := os.ReadFile(path + ".receipts")
+	if err != nil || bytes.Contains(raw, []byte("private@fixture")) || bytes.Contains(raw, []byte("Different")) {
+		t.Fatal("receipt must store only opaque identifiers", err)
+	}
+	if send("New", adapter.OpaqueID("monitor", "new"), adapter.OpaqueID("articles", "new")) != "submitted" {
+		t.Fatal("different NZB rejected")
+	}
+	for i := 1; i < maxNZBAliases; i++ {
+		if send(fmt.Sprint(i), alias, articles) != "skipped_mirror" {
+			t.Fatal("alias rejected")
+		}
+	}
+	if send("Over limit", alias, articles) != "blocked" || adds != 2 {
+		t.Fatal("unbounded retry or duplicate submission")
+	}
+	in.Search.SkipKeys = nil
+	if send("Different.Title", alias, articles) != "submitted" || adds != 3 {
+		t.Fatal("allowing the original did not restore its alias")
+	}
+}
+
 func TestMovieSelectionAndSubmission(t *testing.T) {
 	hash := strings.Repeat("a", 40)
 	magnet := "magnet:?xt=urn:btih:" + hash

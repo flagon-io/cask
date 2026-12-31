@@ -125,6 +125,10 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
     if(!second&&url.pathname!=="/api"||q.get("apikey")!=="fixture-key")return res.writeHead(403).end();
     if(two&&!second)return res.end("<rss><channel/></rss>");
     if(q.get("t")==="get"){
+      if(multi&&!listed&&q.get("id")==="renamed"){
+        stats.fetches++;
+        return res.end(nzbs[0].replaceAll(".First.",".Renamed."));
+      }
       const index=releases.findIndex((_,i)=>q.get("id")==="fixture"+i);
       if(index<0)return res.writeHead(404).end();
       fetchedAt=Date.now();
@@ -153,6 +157,10 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       individual && separate!==(i===releases.length-1)?"":
       (multi&&!fallback&&i===1)||(upgrade&&(adopt?i!==(releases.length===4&&stats.fetches?3:2):i>stats.fetches))?"":
       '<item>'+publication+'<title>'+r.title+'</title><enclosure url="/api?t=get&amp;id=fixture'+i+'"/><size>'+(r.data??video).length*r.names.length+'</size><attr name="tmdbid" value="'+(series?2000:1003)+'"/></item>').filter(Boolean):[];
+    if(multi&&!listed&&stats.fetches&&q.get("q")===query){
+      // A smaller listing outranks the replacement but repeats the failed articles.
+      items.push('<item><title>'+firstTitle.replace(".First",".Renamed")+'</title><enclosure url="/api?t=get&amp;id=renamed"/><size>'+video.length+'</size><attr name="tmdbid" value="2000"/></item>');
+    }
     if(upgrade && items.length>1){
       const offset=Number(q.get("offset"));
       return res.end('<rss><channel><response offset="'+offset+'" total="'+items.length+'"/>'+items[offset]+'</channel></rss>');
