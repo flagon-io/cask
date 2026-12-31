@@ -80,6 +80,11 @@ try{
   assert.ok((await list(member)).every(t=>!t.progress));
   app=await restart(app,null,null,2);
   await owner.reload();
+  const history=owner.locator(".viewing-history");
+  await history.locator("summary").click();
+  await history.getByText("Split Feature Part 2 of 3").waitFor();
+  await history.getByText(/Paused at/).waitFor();
+  assert.equal(await member.locator(".viewing-history").count(),0);
   await resume.click();
   await playing(2,3.8);
   await end();
@@ -89,6 +94,8 @@ try{
   await player.getByText("Finished",{exact:true}).waitFor();
   await close();
   assert.ok((await list(owner)).every(t=>t.progress?.completed));
+  await history.locator("li").filter({hasText:"Part 3 of 3"}).filter({hasText:"Finished"}).waitFor({state:"attached"});
+  assert.equal(await history.locator("li").count(),1);
   assert.equal(await resume.count(),0);
   console.log("PASS: three-part movie ordering, cancellation, continue watching, separate viewer progress, restart resume and automatic next disc");
   await rename(part(2),"/data/missing.webm");

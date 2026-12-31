@@ -720,6 +720,12 @@ body:has(dialog[open]) {overflow:hidden}
 @media(pointer:coarse){.sidebar-account :is(.account-avatar,.icon-button) {height:40px;width:40px;flex-basis:40px}.cover-action {height:36px;width:36px}}
 
 .continue { margin:0 0 20px; }
+.viewing-history { margin: 12px 0; font-size: .875rem; }
+.viewing-history summary { cursor: pointer; font-weight: 600; }
+.viewing-history p, .viewing-history time { opacity: .8; }
+.viewing-history ol { max-height: 45vh; overflow-y: auto; padding: 0; }
+.viewing-history li { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.viewing-history strong { margin-right: auto; overflow-wrap: anywhere; }
 .continue-head { display:flex; align-items:center; min-height:32px; margin-bottom:6px; }
 .continue-head h2 { margin-right:auto; }
 .continue-rail { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:none; padding:5px; margin:-5px; }

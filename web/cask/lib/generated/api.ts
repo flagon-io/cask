@@ -4757,6 +4757,8 @@ export interface components {
              * @description Matching rows after the requested grouping and filters
              */
             total: number;
+            /** @description Latest saved track per local title, including completed playback. Up to 50 titles for this viewer. */
+            viewing_history?: components["schemas"]["ContinueItem"][] | null;
         };
         IssueDate: {
             /** Format: date */
@@ -12128,6 +12130,8 @@ export interface operations {
                 match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
+                /** @description Include your latest saved track per title, including completions. Requires playback access. */
+                viewing_history?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
                 continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */
@@ -12657,6 +12661,8 @@ export interface operations {
                 match_state?: "unmatched" | "manual" | "metadata";
                 /** @description Group unambiguous matches by media type and TMDB ID before pagination. Player filters keep their own source records. */
                 group_titles?: boolean;
+                /** @description Include your latest saved track per title, including completions. Requires playback access. */
+                viewing_history?: boolean;
                 /** @description Include your unfinished videos and next episodes on the unfiltered first page when playback access is granted. */
                 continue_watching?: boolean;
                 /** @description Limit results to titles with an open link on this player source ID. */
