@@ -187,6 +187,40 @@ func TestLocalMovieEditionAvailability(t *testing.T) {
 	}
 }
 
+func TestFolderVersionLabels(t *testing.T) {
+	const group = "Film (2021) {tmdb-42}"
+	for _, tc := range []struct {
+		name, label string
+	}{
+		{group + " - Theatrical [1080p].mkv", "Theatrical"},
+		{group + " - 4K HEVC - Director's Cut.webm", "Director's Cut"},
+		{group + " - Extended Theatrical.mkv", ""},
+		{group + " - Extended preview.mkv", ""},
+		{"Other (2021) - Extended.mkv", ""},
+		{"Film (2021) - Extended.mkv", ""},
+		{"nested/" + group + " - Extended.mkv", ""},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "Movies", group, tc.name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]*localVideo{}
+		_, items := indexLibrary(t.Context(), dir, files)
+		if len(items) != 1 || len(files) != 1 || len(items[0].EditionKeys) != 0 || (len(items[0].MovieEditions) > 0) != (tc.label != "") {
+			t.Fatal(tc.name, items)
+		}
+		for _, file := range files {
+			if file.track.Edition != tc.label {
+				t.Fatal(tc.name, file.track.Edition)
+			}
+		}
+	}
+}
+
 func TestMovieEditionIsolation(t *testing.T) {
 	q := contract.AvailabilityQuery{Items: []contract.MediaIdentity{
 		{Kind: "movie", TMDBID: 1, MovieEdition: "extended"},
