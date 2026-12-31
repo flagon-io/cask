@@ -172,7 +172,14 @@ func wantedPackage(kind string, item contract.CollectionEntry, settings contract
 			}
 			n, err := strconv.Atoi(strings.TrimPrefix(item.ProviderID, prefix))
 			first, _ := time.Parse(time.DateOnly, watch.FirstDate)
-			if err == nil && n >= watch.FirstIssue && !issueDate(first, watch.Frequency, n-watch.FirstIssue).After(now) {
+			if err != nil || n < watch.FirstIssue {
+				continue
+			}
+			index := n - watch.FirstIssue
+			if watch.Frequency == "calendar" && index != 0 {
+				index = 1 + slices.IndexFunc(watch.FollowingIssues, func(i contract.IssueDate) bool { return i.Number == n })
+			}
+			if number, date := scheduledIssue(watch, first, index); number == n && !date.After(now) {
 				return true
 			}
 			continue

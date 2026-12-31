@@ -5874,6 +5874,26 @@
         ],
         "type": "object"
       },
+      "IssueDate": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "format": "date",
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "maximum": 99999,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "date"
+        ],
+        "type": "object"
+      },
       "Item": {
         "additionalProperties": false,
         "properties": {
@@ -10908,12 +10928,24 @@
             "minimum": 0,
             "type": "integer"
           },
+          "following_issues": {
+            "description": "Explicit dates after the first magazine issue. Only with calendar frequency.",
+            "items": {
+              "$ref": "#/components/schemas/IssueDate"
+            },
+            "maxItems": 100,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "frequency": {
             "enum": [
               "weekly",
               "monthly",
               "quarterly",
-              "yearly"
+              "yearly",
+              "calendar"
             ],
             "type": "string"
           },

@@ -4739,6 +4739,12 @@ export interface components {
              */
             total: number;
         };
+        IssueDate: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            number: number;
+        };
         Item: {
             /** Format: int64 */
             externalId?: number;
@@ -6660,8 +6666,10 @@ export interface components {
             first_date?: string;
             /** Format: int64 */
             first_issue?: number;
+            /** @description Explicit dates after the first magazine issue. Only with calendar frequency. */
+            following_issues?: components["schemas"]["IssueDate"][] | null;
             /** @enum {string} */
-            frequency?: "weekly" | "monthly" | "quarterly" | "yearly";
+            frequency?: "weekly" | "monthly" | "quarterly" | "yearly" | "calendar";
             /** @description ISBN, ISSN, MusicBrainz release or release group UUID, or numeric Comic Vine volume ID. */
             identifier?: string;
             /** @description Match any edition of this MusicBrainz release group. */

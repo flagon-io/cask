@@ -118,6 +118,13 @@ try{
   await button(panel,"Scan folder").click();
   await item.getByText("Orbit #12").waitFor();
   await panel.getByText(/^Missing #13, #14/).waitFor();
+  await button(panel,"Edit schedule").click();
+  await panel.getByLabel("calendar",{exact:true}).check();
+  await panel.getByLabel("Following issues (calendar only)").fill("15 2020-04-30, 18 2099-01-15");
+  await button(panel,"Save schedule").click();
+  await panel.getByText("Missing #15",{exact:true}).waitFor();
+  await panel.getByText("Due 2099-01-15 (#18)").waitFor();
+  assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await add(magazine,"Second #012.pdf");
   await button(panel,"Scan folder").click();
   await item.getByText("Check files").waitFor();
