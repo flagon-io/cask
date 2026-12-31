@@ -4125,6 +4125,8 @@ export interface components {
         FileVersion: {
             /** Format: date-time */
             archived?: string;
+            /** @description Recognized audio languages for review, excluding commentary and subtitles. */
+            audio_languages?: string[] | null;
             /** Format: int64 */
             bytes: number;
             /** @description A separate verified backup is available. */
@@ -4147,6 +4149,8 @@ export interface components {
             linked_series?: boolean;
             /** @description The reviewed movie is directly under the movies root and will remain there. */
             loose_movie?: boolean;
+            /** @description Title language from the metadata provider for score review. */
+            original_language?: string;
             /** @description Adopted or legacy version excluded from automatic backup removal. */
             protected_original?: boolean;
             /** @description Removal interrupted. Review and confirm again to finish. */
@@ -4214,15 +4218,17 @@ export interface components {
             groups: string[];
         };
         FormatCondition: {
+            /** @description Match when any detected language differs from the specified language. Applies before inversion. */
+            except_language?: boolean;
             /** @enum {string} */
-            kind: "title" | "source" | "resolution" | "size" | "release_group";
+            kind: "title" | "source" | "resolution" | "size" | "release_group" | "language";
             /** @description Invert this condition before combining it with its group. */
             negate?: boolean;
             /** @description Every required condition of this kind must pass. Without required conditions, any one must pass. */
             required?: boolean;
             /** @description Only for size conditions. Applies to the whole release, including packs. */
             size?: components["schemas"]["FormatSize"];
-            /** @description Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size. */
+            /** @description Go pattern over normalized title labels or the parsed release group, source name, resolution or language code (including original or und). Empty for size. */
             value: string;
         };
         FormatMatch: {
@@ -4241,6 +4247,8 @@ export interface components {
              */
             readonly $schema?: string;
             breakdown: components["schemas"]["ScoreContribution"][];
+            /** @description Language codes used for scoring from audio tags or release labels. Unknown is und. */
+            languages?: string[] | null;
             matched: string[];
             matches?: components["schemas"]["FormatMatch"][] | null;
             normalized: string;
@@ -4288,7 +4296,11 @@ export interface components {
              * @example https://example.com/api/v1/schemas/FormatSample.json
              */
             readonly $schema?: string;
+            /** @description Audio language codes for a file review. When present these replace release language labels. */
+            audio_languages?: string[] | null;
             limits: components["schemas"]["QualityLimits"];
+            /** @description Original language code for testing original-language rules. */
+            original_language?: string;
             /**
              * Format: int64
              * @description Whole release or inspected file size in bytes. Required for size conditions.
@@ -4961,6 +4973,8 @@ export interface components {
             movie_edition?: "theatrical" | "extended" | "directors_cut" | "final_cut" | "unrated";
             /** @description Regional release selected for a direct movie monitor. */
             movie_window?: components["schemas"]["MovieWindow"];
+            /** @description Original language code from the metadata provider, when supported. */
+            original_language?: string;
             overview?: string;
             /** @description Full seasons covered by a shared multi-season release. */
             pack_span?: components["schemas"]["PackSpan"];

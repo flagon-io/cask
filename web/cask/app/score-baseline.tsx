@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { languageName } from "./format-languages";
 import { snapshot, type Limits } from "./quality-fields";
 
 type S = components["schemas"];
@@ -16,6 +17,8 @@ function sample(file: File, limits: Limits, suffix: string): S["FormatSample"] {
   return {
     limits: { ...snapshot(limits), quality: file.quality as Limits["quality"], fallback: undefined, last_choice: undefined },
     size_bytes: file.bytes,
+    original_language: file.original_language,
+    audio_languages: limits.formats?.some(f => f.conditions?.some(c => c.kind === "language")) ? file.audio_languages : undefined,
     suffix,
   };
 }
@@ -67,6 +70,9 @@ export function useScoreBaselines(resetConsent: () => void) {
       </Label>
       <small>Enter the labels after the year or episode number, including {file.quality}.
         Use only labels you can confirm. Cask checks resolution, but cannot verify every label.</small>
+      {limits.formats?.some(f => f.conditions?.some(c => c.value === "original" && c.kind === "language")) && (
+        <small>{file.original_language ? "Original language from TMDB is " + languageName(file.original_language) + "." : "Original language unavailable. Check TMDB or choose a different profile."}</small>
+      )}
       <Button type="button" variant="secondary" disabled={busy || draft.pending || !draft.suffix.trim()} onClick={check}>
         {draft.pending ? "Checking..." : "Check current score"}
       </Button>
@@ -74,6 +80,7 @@ export function useScoreBaselines(resetConsent: () => void) {
       {result && <small role="status">
         Current score {result.score} points. {result.breakdown.map(b => b.label + " " + b.points).join(", ")}
         {limits.formats?.some(f => f.conditions?.some(c => c.kind === "release_group")) && <> Release group {result.release_group ?? "unknown"}.</>}
+        {result.languages && <> {file.audio_languages?.length ? "Audio tags" : "Language labels"} {result.languages.map(languageName).join(", ")}.</>}
         {" "}Replacements must keep {file.quality} and gain at least {limits.upgrade_delta || 1} points.
         {!baseline(file, limits, target) && " Set a positive target with that gain."}
       </small>}

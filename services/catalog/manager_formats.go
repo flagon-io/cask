@@ -27,10 +27,7 @@ type managerFormat struct {
 		Implementation string
 		Negate         bool
 		Required       bool
-		Fields         []struct {
-			Name  string
-			Value json.RawMessage
-		}
+		Fields         []managerField
 	}
 }
 
@@ -136,6 +133,14 @@ func (f managerFormat) releaseRule(manager, secret string) (string, []acquisitio
 	simple := true
 	for _, s := range f.Specifications {
 		c := acquisition.FormatCondition{Negate: s.Negate, Required: s.Required}
+		if s.Implementation == "LanguageSpecification" {
+			if !languageCondition(manager, s.Fields, &c) {
+				return "", nil, "unsupported"
+			}
+			simple = false
+			conditions = append(conditions, c)
+			continue
+		}
 		if s.Implementation == "SizeSpecification" {
 			var minGiB, maxGiB *float64
 			for _, field := range s.Fields {

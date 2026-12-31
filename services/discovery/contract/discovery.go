@@ -22,6 +22,7 @@ type PackSpan struct {
 }
 
 type Media struct {
+	OriginalLanguage  string               `json:"original_language,omitempty" doc:"Original language code from the metadata provider, when supported."`
 	UseLinkedSeries   bool                 `json:"use_linked_series,omitempty" doc:"Use the manually linked title-and-year series folder for episode imports. Requires a verified link and filenames without TMDB tags."`
 	DailyMapping      *DailyMapping        `json:"daily_mapping,omitempty" doc:"Reviewed part order for ambiguous same-day broadcasts."`
 	PackSpan          *PackSpan            `json:"pack_span,omitempty" doc:"Full seasons covered by a shared multi-season release."`

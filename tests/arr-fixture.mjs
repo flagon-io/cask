@@ -311,10 +311,10 @@ createServer(async (req,res) => {
       ...(process.env.CASK_FIXTURE_ORDER==="irregular"?[{type:2,id:"abcdef0123456789abcdef01",name:"Broadcast sequence"}]:[]),
       {type:2,id:"0123456789abcdef01234567",name:"Include specials"},
     ]};
-    const series = {id:2000,name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:3};
+    const series = {id:2000,original_language:"ja",name:"Fixture Discovery Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:202},number_of_seasons:3};
     const other = {id:1001,title:"Fixture Second Movie",release_date:"2026-01-01"};
     const available={id:1002,title:"Fixture Already Available",release_date:"2024-01-01"};
-    const automated={id:1003,runtime:100,title:"Fixture Automatic Movie",release_date:"2024-01-01"};
+    const automated={id:1003,original_language:"ja",runtime:100,title:"Fixture Automatic Movie",release_date:"2024-01-01"};
     const newSeries={id:2002,name:"Fixture Delegated Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:203},number_of_seasons:2};
     const librarySeries={id:2001,name:"Fixture Library Series",first_air_date:"2024-01-01",external_ids:{tvdb_id:201},number_of_seasons:3};
     const items = url.pathname.includes("/tv") ? [series,librarySeries,newSeries] : [movie,other,available,automated];

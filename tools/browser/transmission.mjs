@@ -17,8 +17,8 @@ const scoreUpgrade=process.argv.includes("--score-upgrade");
 const upgradeImport=process.argv.includes("--upgrade-import");
 const originalVideo=upgradeImport?await readFile("/tmp/fallback.webm"):video;
 const qualityRequest=process.argv.includes("--household-quality");
-const stagedGroup=process.argv.includes("--stage-wanted")&&!process.argv.includes("--sonarr-wanted")?"-FixtureTeam":"";
-const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?scoreUpgrade?"Fixture.Automatic.Movie.2024.1080p.HDTV":"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB"+stagedGroup;
+const stagedLabels=process.argv.includes("--stage-wanted")&&!process.argv.includes("--sonarr-wanted")?".JPN.ENG-FixtureTeam":"";
+const title=qualityRequest?"Fixture.Automatic.Movie.2024.2160p.WEB":upgradeImport?scoreUpgrade?"Fixture.Automatic.Movie.2024.1080p.HDTV":"Fixture.Automatic.Movie.2024.720p.WEB":"Fixture.Automatic.Movie.2024.1080p.WEB"+stagedLabels;
 const solidSeason=process.argv.includes("--solid-season");
 const archive=solidSeason||process.argv.includes("--archive");
 const lockedZIP=process.argv.includes("--zip-password");
@@ -105,7 +105,7 @@ const upgradeEpisode=process.argv.includes("--upgrade-episode");
 const multi=process.argv.includes("--multi");
 const box=process.argv.includes("--box-set");
 const lateBatch=process.argv.includes("--ordered-batch");
-const packTitle=sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB"+stagedGroup;
+const packTitle=sourceUpgrade?"Fixture.Discovery.Series.S02.COMPLETE.1080p.HDTV":lateBatch?"Fixture.Discovery.Series.-.013-016.Batch.720p.WEB":box?"Fixture.Discovery.Series.Complete.Series.1080p.WEB":"Fixture.Discovery.Series."+(multi?"S02-S04":"S02")+".COMPLETE."+(upgradeEpisode?"720p":"1080p")+".WEB"+stagedLabels;
 const matchTitles=process.argv.includes("--request-import")&&!process.argv.includes("--combined-request")&&!existingParts;
 const matchDates=matchTitles||existingParts&&(process.argv.includes("--direct-import")||process.argv.includes("--scan-deluge"));
 const assignFiles=process.argv.includes("--assign-files");
@@ -134,9 +134,9 @@ if(solidSeason||(lockedZIP&&series)){
 }
 // A better seeded box is missing one deliberately unselected episode.
 const incompleteTitle="Fixture.Discovery.Series.Box.Set.1080p.WEB";
-// Every rival has more seeders. The other WEB release only loses on group.
-const stagedListings=staging&&!partial?[movie,pack].flatMap(item=>[item,...["BluRay-FixtureTeam","HDTV-FixtureTeam","WEB-RivalTeam"].map((source,i)=>{
-  const name=item.title.replace(/WEB-FixtureTeam$/,source);
+// The better seeded WEB releases lose on group or on one missing language.
+const stagedListings=staging&&!partial?[movie,pack].flatMap(item=>[item,...["BluRay.JPN.ENG-FixtureTeam","HDTV.JPN.ENG-FixtureTeam","WEB.JPN.ENG-RivalTeam","WEB.JPN-FixtureTeam","WEB.ENG-FixtureTeam"].map((source,i)=>{
+  const name=item.title.replace(/WEB\.JPN\.ENG-FixtureTeam$/,source);
   return {...item,title:name,seeders:500-i,...(item===movie?torrent(name+".webm",[{bytes:video}]):torrent(name,episodes))};
 })]):[];
 const incomplete=box?{query:pack.query,title:incompleteTitle,tmdb:pack.tmdb,seeders:250,

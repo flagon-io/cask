@@ -152,14 +152,21 @@ func (s *FormatSize) Contains(bytes int64) bool {
 // FormatCondition evaluates one part of a custom format. Combine conditions
 // of each kind first, then require every kind to match.
 type FormatCondition struct {
-	Kind     string      `json:"kind" enum:"title,source,resolution,size,release_group"`
-	Value    string      `json:"value" maxLength:"100" doc:"Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size."`
-	Size     *FormatSize `json:"size,omitempty" doc:"Only for size conditions. Applies to the whole release, including packs."`
-	Negate   bool        `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
-	Required bool        `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
+	ExceptLanguage bool        `json:"except_language,omitempty" doc:"Match when any detected language differs from the specified language. Applies before inversion."`
+	Kind           string      `json:"kind" enum:"title,source,resolution,size,release_group,language"`
+	Value          string      `json:"value" maxLength:"100" doc:"Go pattern over normalized title labels or the parsed release group, source name, resolution or language code (including original or und). Empty for size."`
+	Size           *FormatSize `json:"size,omitempty" doc:"Only for size conditions. Applies to the whole release, including packs."`
+	Negate         bool        `json:"negate,omitempty" doc:"Invert this condition before combining it with its group."`
+	Required       bool        `json:"required,omitempty" doc:"Every required condition of this kind must pass. Without required conditions, any one must pass."`
 }
 
 func (c FormatCondition) Valid() bool {
+	if c.Kind == "language" {
+		return c.Size == nil && (c.Value == "original" || c.Value == "und" || ValidOriginalLanguage(c.Value))
+	}
+	if c.ExceptLanguage {
+		return false
+	}
 	if c.Kind == "size" {
 		_, _, ok := c.Size.bounds()
 		return c.Value == "" && ok

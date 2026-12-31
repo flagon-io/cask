@@ -313,6 +313,13 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 		return candidate{}, "edition"
 	}
 	facts := releaseLabels{suffix: suffix, size: *r.SizeBytes, group: parseReleaseGroup(title, q.Absolute > 0)}
+	if q.Rule != nil && q.Rule.UsesLanguage() {
+		if q.Rule.UsesOriginalLanguage() && !contract.ValidOriginalLanguage(q.OriginalLanguage) {
+			return candidate{}, "settings"
+		}
+		facts.original = q.OriginalLanguage
+		facts.languages = medianame.ReleaseLanguages(suffix, facts.group, facts.original)
+	}
 	quality, tier, reason := facts.checkSuffix(q.Quality, q.Rule)
 	if reason != "" {
 		return candidate{}, reason
