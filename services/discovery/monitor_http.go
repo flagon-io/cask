@@ -272,6 +272,10 @@ func (s *Service) registerMonitors(token string, register func(string, bool, fun
 		data, err := s.batchMonitors(r.Context(), in)
 		response(w, data, err)
 	})
+	register("POST /v1/monitors/check-streams", true, func(w http.ResponseWriter, r *http.Request, a actor) {
+		data, err := s.inspectNow(r.Context())
+		response(w, data, err)
+	})
 	register("POST /v1/monitors/check-files", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		data, err := s.checkFiles(r.Context())
 		response(w, data, err)

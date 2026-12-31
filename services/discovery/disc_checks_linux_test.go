@@ -194,7 +194,13 @@ func TestDiscChecks(t *testing.T) {
 			case "replaced folder", "other file":
 				status = "inaccessible"
 			}
-			if !(monitorFilter{status: status}).matchesStatus("", job) || (monitorFilter{status: "stream_issues"}).matchesStatus("", job) || job.monitorState(m, now) != "attention" {
+			// The fixture discs are text files. Only verified surviving discs
+			// should be probed, and they must report an unreadable format.
+			unknown := 0
+			if scenario != "manual" {
+				unknown = report.Verified
+			}
+			if report.StreamsUnknown != unknown || !(monitorFilter{status: status}).matchesStatus("", job) || (monitorFilter{status: "stream_issues"}).matchesStatus("", job) != (unknown > 0) || job.monitorState(m, now) != "attention" {
 				t.Fatal(status, job.fileHealth())
 			}
 		})

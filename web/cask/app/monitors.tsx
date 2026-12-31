@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { authenticatedApiClient } from "@/lib/api-client";
+import { FileInspections } from "./file-inspections";
 import { MoviePartRepair } from "./movie-part-repair";
 import { TorrentVideos } from "./torrent-videos";
 import { FollowTorrent } from "./follow-torrent";
@@ -1477,6 +1478,9 @@ function stateLabel(item: Monitor) {
   if (item.file_state === "missing") return "File missing";
   if (item.file_state === "changed") return "File changed";
   if (item.file_state === "unavailable") return "Check storage";
+  const discs = item.fulfillment.inspections?.files;
+  if (discs?.some(d=>d.stream_state==="no_audio")) return "Check audio";
+  if (discs?.some(d=>d.stream_state==="unknown")) return "Check format";
   if (item.stalled) return "Stalled";
   const s = item.fulfillment.status;
   if (s === "monitoring" && item.installed_quality) return "Watching";
@@ -1680,13 +1684,13 @@ export function Wanted({
   }
   const filtered = !!(query.trim() || kind || status || tag);
 
-  async function verifyFiles() {
+  async function verifyFiles(streams=false) {
     setSaving(true);
     setError("");
     setShowReport(false);
     try {
       const c = await authenticatedApiClient();
-      const { data, error } = await c.POST("/api/v1/monitors/check-files", {
+      const { data, error } = await c.POST(streams ? "/api/v1/monitors/check-streams" : "/api/v1/monitors/check-files", {
         signal: AbortSignal.timeout(30000),
       });
       if (!data) setError(error?.detail ?? "Could not verify imports.");
@@ -1792,11 +1796,16 @@ export function Wanted({
           <Button
             variant="secondary"
             disabled={busy || !count || checks?.running || bulk.active}
-            onClick={verifyFiles}
+            onClick={()=>void verifyFiles()}
             title="Check completed monitor imports on disk"
           >
             <FileCheck2 size={16} />
             Check files
+          </Button>
+          <Button variant="secondary" disabled={busy || checks?.running || bulk.active}
+            onClick={()=>void verifyFiles(true)}
+            title="Inspect monitored files and approved movie imports without starting repairs or downloads">
+            Check streams now
           </Button>
           <FindInDeluge disabled={busy || bulk.active} refresh={refresh} />
           <FileSchedule checks={checks} busy={busy} refresh={refresh} />
@@ -1828,13 +1837,16 @@ export function Wanted({
       {report && (
         <section className="surface file-report" aria-label="Last import check">
           <div role="status">
-            <strong>Completed imports</strong>
+            <strong>{report.stream_check ? "File and stream check" : "Completed imports"}</strong>
             <span>
               {report.verified} verified · {report.missing} missing ·{" "}
               {report.changed} changed · {report.unavailable} inaccessible
             </span>
             <RestoreSummary report={report} />
             <StreamSummary report={report} />
+            {!!report.request_problems && <a className="link-button" href="#requests">
+              Review requested movies with issues ({report.request_problems})
+            </a>}
             {!!report.untracked && (
               <small>
                 {report.untracked} older imports have no file record.
@@ -2217,6 +2229,7 @@ export function Wanted({
                     {m.metadata_schedule.problem && <small className="error">{m.metadata_schedule.problem}</small>}
                   </p>
                 )}
+                {m.fulfillment.inspections && <FileInspections results={m.fulfillment.inspections}/>}
                 {m.streams_checked && (
                   <p>
                     {m.stream_state === "ok" ? "Video and audio recognized" :

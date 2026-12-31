@@ -1600,7 +1600,7 @@
             "type": "boolean"
           },
           "streams": {
-            "description": "Inspect streams on verified imports during scheduled checks.",
+            "description": "Inspect streams on verified monitor imports and approved movie imports, including split movie discs, during scheduled checks.",
             "type": "boolean"
           },
           "weekday": {
@@ -4407,6 +4407,23 @@
         ],
         "type": "object"
       },
+      "FileInspections": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/VideoInspection"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "type": "object"
+      },
       "FileReport": {
         "additionalProperties": false,
         "properties": {
@@ -4455,6 +4472,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "request_problems": {
+            "description": "Approved movie requests with file or stream problems.",
+            "format": "int64",
+            "type": "integer"
+          },
           "restores_queued": {
             "description": "Missing videos queued for transfer verification and restoration. Completion is reported on the individual job.",
             "format": "int64",
@@ -4464,6 +4486,10 @@
             "description": "Jobs changed during the check",
             "format": "int64",
             "type": "integer"
+          },
+          "stream_check": {
+            "description": "This run included stream inspection.",
+            "type": "boolean"
           },
           "streams_deferred": {
             "format": "int64",
@@ -5106,6 +5132,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "inspections": {
+            "$ref": "#/components/schemas/FileInspections",
+            "description": "Administrator-only file and stream results for movie requests and monitored discs."
           },
           "is_native": {
             "type": "boolean"
@@ -15310,6 +15340,47 @@
         "required": [
           "revision",
           "interval"
+        ],
+        "type": "object"
+      },
+      "VideoInspection": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "Last inspection of the streams in this verified file.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "disc": {
+            "format": "int64",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "health": {
+            "enum": [
+              "verified",
+              "missing",
+              "changed",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/CodecReview"
+          },
+          "stream_state": {
+            "enum": [
+              "ok",
+              "no_audio",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "health",
+          "review"
         ],
         "type": "object"
       },
@@ -28122,6 +28193,139 @@
           }
         ],
         "summary": "Check monitored library videos for missing, changed or inaccessible files",
+        "tags": [
+          "Monitoring"
+        ]
+      }
+    },
+    "/api/v1/monitors/check-streams": {
+      "post": {
+        "operationId": "check-monitor-streams",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileReport"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Inspect verified monitor and approved movie imports without starting repairs or downloads",
         "tags": [
           "Monitoring"
         ]

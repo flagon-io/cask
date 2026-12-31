@@ -395,6 +395,9 @@ type FeedStatus struct {
 }
 
 type FileReport struct {
+	StreamCheck     bool `json:"stream_check,omitempty" doc:"This run included stream inspection."`
+	RequestProblems int  `json:"request_problems,omitempty" doc:"Approved movie requests with file or stream problems."`
+
 	LibrarySearches     int `json:"library_searches,omitempty"`
 	LibrarySkipped      int `json:"library_skipped,omitempty"`
 	ReplacementSearches int `json:"replacement_searches,omitempty" doc:"New Deluge replacement searches started for missing imports."`

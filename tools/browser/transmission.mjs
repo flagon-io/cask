@@ -1761,6 +1761,31 @@ async function repairMovieDiscs(app,member,container){
     return [1,2].every(n=>files.includes(libraryName+" - Disc "+n+" of 2.webm"));
   };
   const originals=await Promise.all([1,2].map(identity));
+  const streamURL=base+"/v1/monitors/check-streams";
+  assert.equal((await member.request.post(streamURL,{headers:await auth(member)})).status(),403);
+  await owner.bringToFront();
+  await owner.goto("http://127.0.0.1:8080/#wanted");
+  await owner.reload();
+  const [inspected]=await Promise.all([
+    owner.waitForResponse(r=>r.url()===streamURL),
+    button(owner,"Check streams now").click()
+  ]);
+  assert.equal(inspected.status(),200);
+  const report=await inspected.json();
+  assert.ok(report.stream_check && report.streams_ok>=2 && !report.restores_queued);
+  await owner.getByText("File and stream check",{exact:true}).waitFor();
+  if(movieSet){
+    assert.ok(report.request_movies>=1);
+    const memberList=await member.request.get(base+"/v1/requests",{headers:await auth(member)});
+    assert.equal(memberList.status(),200);
+    assert.ok((await memberList.json()).items.every(item=>!item.fulfillment?.inspections));
+    await owner.goto("http://127.0.0.1:8080/#requests");
+    await owner.reload();
+  }
+  await container.getByText("Import checks",{exact:true}).click();
+  for(const number of [1,2])await container.getByText("Disc "+number+" / Video and audio recognized",{exact:true}).waitFor();
+  assert.deepEqual(await Promise.all([1,2].map(identity)),originals);
+  console.log("PASS: administrator inspected both discs without restoration, original identities preserved");
   // Review both discs on Requests and a single gap on Wanted. Reverse
   // the cases for the scheduled recovery below.
   if(movieSet)await unlink(disc(1));
@@ -1839,6 +1864,7 @@ async function repairMovieDiscs(app,member,container){
   const restore=schedule.getByLabel("Restore missing videos from original torrents");
   assert.equal(await restore.isChecked(),false);
   await restore.check();
+  await schedule.getByLabel("Inspect video and audio streams").check();
   const multiple=schedule.getByLabel("Restore multiple missing discs in a split movie");
   assert.equal(await multiple.isChecked(),false);
   if(!movieSet)await multiple.check();
@@ -1875,7 +1901,12 @@ async function repairMovieDiscs(app,member,container){
   await owner.reload();
   await button(owner,"File check schedule").click();
   await schedule.getByText(movieSet?/1 queued for restoration from torrents/:/2 queued for restoration from torrents/).first().waitFor();
-  if(movieSet)await schedule.getByText(/Checks included 1 requested movie/).first().waitFor();
+  if(movieSet){
+    await schedule.getByText(/Checks included 1 requested movie/).first().waitFor();
+    const saved=JSON.parse(await readFile(state,"utf8"));
+    assert.equal(saved.file_checks.report.streams_ok,1);
+    assert.equal(saved.file_checks.report.missing,1);
+  }
   await button(schedule,"Cancel").click();
   console.log("PASS: scheduled Deluge repair completed after restart and history counted the restored discs");
   return app;

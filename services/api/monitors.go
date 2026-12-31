@@ -320,6 +320,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 	huma.Register(hapi, op("batch-monitors", "POST", "monitors/batch", "Apply one action to up to 100 reviewed monitors in a single state change"), func(ctx context.Context, i *MonitorBatchInput) (*connectionOutput[contract.MonitorResult], error) {
 		return discoveryCall[contract.MonitorResult](ctx, cfg, verifier, client, monitors.JoinPath("batch"), "POST", i.Authorization, i.Body, true)
 	})
+	huma.Register(hapi, op("check-monitor-streams", "POST", "monitors/check-streams", "Inspect verified monitor and approved movie imports without starting repairs or downloads"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
+		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-streams"), "POST", i.Authorization, nil, true)
+	})
 	huma.Register(hapi, op("check-monitor-files", "POST", "monitors/check-files", "Check monitored library videos for missing, changed or inaccessible files"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.FileReport], error) {
 		return discoveryCall[contract.FileReport](ctx, cfg, verifier, client, monitors.JoinPath("check-files"), "POST", i.Authorization, nil, true)
 	})

@@ -38,6 +38,7 @@ type fulfillmentJob struct {
 	LostTorrent       *acquisition.TransferLookup `json:"lost_torrent,omitempty"`
 	ManualIdentity    string                      `json:"manual_identity,omitempty"`
 	ScheduledDisc     bool                        `json:"scheduled_disc,omitempty"`
+	DiscChecks        []contract.VideoInspection  `json:"disc_checks,omitempty"`
 	SetHealth         string                      `json:"movie_set_health,omitempty"`
 	MovieSet          *processing.MovieSet        `json:"movie_set,omitempty"`
 	RepairQueue       []int                       `json:"repair_queue,omitempty"`
@@ -347,7 +348,7 @@ func (s *Service) withFulfillmentLocked(r contract.Request) contract.Request {
 		j.Display.CanFollowTorrent = j.canFollowTorrent()
 		if j.MovieSet != nil && (j.Display.Status == "imported" || j.Display.Status == "import_failed") {
 			j.Display.MovieParts = len(j.MovieSet.Files)
-			if j.setProblem() {
+			if j.SetHealth != "" && j.SetHealth != "verified" {
 				j.Display.Message = "Movie file check found a problem. Check movie parts to review each disc."
 			}
 		}
@@ -391,6 +392,7 @@ func updateJob(j *fulfillmentJob, status, message string) {
 		j.MovieSources = nil
 		j.MovieSet = nil
 		j.SetHealth = ""
+		j.DiscChecks = nil
 		j.ScheduledDisc = false
 		j.RepairPart = 0
 		j.RepairQueue = nil

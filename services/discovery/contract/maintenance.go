@@ -7,7 +7,7 @@ type CheckSchedule struct {
 	DelugeReplacements  int    `json:"deluge_replacements,omitempty" minimum:"0" maximum:"20" doc:"Maximum new searches per scheduled check when the library video, original download and original Deluge torrent are all missing. Requires restore_torrents. Zero disables new searches."`
 	RestoreMovieSets    bool   `json:"restore_movie_sets,omitempty" doc:"Allow scheduled torrent restoration when more than one disc is missing in the original movie folder. Requires restore_torrents."`
 	RestoreTorrents     bool   `json:"restore_torrents,omitempty" doc:"On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests."`
-	Streams             bool   `json:"streams,omitempty" doc:"Inspect streams on verified imports during scheduled checks."`
+	Streams             bool   `json:"streams,omitempty" doc:"Inspect streams on verified monitor imports and approved movie imports, including split movie discs, during scheduled checks."`
 	Frequency           string `json:"frequency" enum:"manual,daily,weekly"`
 	Hour                int    `json:"hour" minimum:"0" maximum:"23" doc:"UTC hour, 0 when manual"`
 	Weekday             int    `json:"weekday" minimum:"0" maximum:"6" doc:"Sunday is 0. Use 0 unless weekly."`

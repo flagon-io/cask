@@ -1163,6 +1163,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/monitors/check-streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect verified monitor and approved movie imports without starting repairs or downloads */
+        post: operations["check-monitor-streams"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/monitors/deluge-imports": {
         parameters: {
             query?: never;
@@ -3130,7 +3147,7 @@ export interface components {
             restore_movie_sets?: boolean;
             /** @description On scheduled checks, queue missing original-quality torrent imports for restoration from verified downloads. Includes approved movie requests. */
             restore_torrents?: boolean;
-            /** @description Inspect streams on verified imports during scheduled checks. */
+            /** @description Inspect streams on verified monitor imports and approved movie imports, including split movie discs, during scheduled checks. */
             streams?: boolean;
             /**
              * Format: int64
@@ -4128,6 +4145,9 @@ export interface components {
             running?: boolean;
             schedule: components["schemas"]["CheckSchedule"];
         };
+        FileInspections: {
+            files: components["schemas"]["VideoInspection"][];
+        };
         FileReport: {
             /**
              * Format: uri
@@ -4165,6 +4185,11 @@ export interface components {
             request_movies?: number;
             /**
              * Format: int64
+             * @description Approved movie requests with file or stream problems.
+             */
+            request_problems?: number;
+            /**
+             * Format: int64
              * @description Missing videos queued for transfer verification and restoration. Completion is reported on the individual job.
              */
             restores_queued?: number;
@@ -4173,6 +4198,8 @@ export interface components {
              * @description Jobs changed during the check
              */
             skipped: number;
+            /** @description This run included stream inspection. */
+            stream_check?: boolean;
             /** Format: int64 */
             streams_deferred?: number;
             /** Format: int64 */
@@ -4420,6 +4447,8 @@ export interface components {
             filename_template?: string;
             hardlink_imports?: boolean;
             id: string;
+            /** @description Administrator-only file and stream results for movie requests and monitored discs. */
+            inspections?: components["schemas"]["FileInspections"];
             is_native?: boolean;
             message: string;
             /**
@@ -8247,6 +8276,20 @@ export interface components {
             interval: "manual" | "hourly" | "daily" | "watch";
             /** Format: int64 */
             revision: number;
+        };
+        VideoInspection: {
+            /**
+             * Format: date-time
+             * @description Last inspection of the streams in this verified file.
+             */
+            checked?: string;
+            /** Format: int64 */
+            disc?: number;
+            /** @enum {string} */
+            health: "verified" | "missing" | "changed" | "unavailable";
+            review: components["schemas"]["CodecReview"];
+            /** @enum {string} */
+            stream_state?: "ok" | "no_audio" | "unknown";
         };
         WantedDelugeBatch: {
             /**
@@ -17227,6 +17270,117 @@ export interface operations {
         };
     };
     "check-monitor-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "check-monitor-streams": {
         parameters: {
             query?: never;
             header?: never;
