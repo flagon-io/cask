@@ -52,7 +52,7 @@ func probeStreams(ctx context.Context, f *os.File, formats string) (probeResult,
 	case <-ctx.Done():
 		return probeResult{}, ctx.Err()
 	}
-	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,channels:stream_tags=language,title,handler_name:stream_disposition=comment,attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
+	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist", formats, "-probesize", "5000000", "-analyzeduration", "5000000", "-show_entries", "format=duration:stream=index,codec_type,codec_name,width,height,channels:stream_tags=language,title,handler_name:stream_disposition=comment,attached_pic,timed_thumbnails,still_image,default,forced", "-of", "json", "/proc/self/fd/3")
 	cmd.ExtraFiles = []*os.File{f}
 	var buf bytes.Buffer
 	cmd.Stdout = &limitedOutput{file: &buf, remaining: 128 << 10}
@@ -93,6 +93,7 @@ func (t *streamTags) UnmarshalJSON(data []byte) error {
 }
 
 type probeStream struct {
+	Index                   int    `json:"index"`
 	Type                    string `json:"codec_type"`
 	Codec                   string `json:"codec_name"`
 	Width, Height, Channels int
