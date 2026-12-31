@@ -3235,6 +3235,8 @@ export interface components {
         CollectionMetadata: {
             /** @description MusicBrainz album artist UUID from local tags. */
             album_artist_id?: string;
+            /** @description Distinct MusicBrainz UUIDs on albums with multiple credited album artists. */
+            album_artist_ids?: string[] | null;
             chapter_titles?: string[] | null;
             /** Format: int64 */
             chapters?: number;

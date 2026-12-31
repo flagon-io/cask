@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,16 +52,43 @@ func audioTags(ctx context.Context, f *os.File, kind string) collectionTags {
 	return report.tags(kind)
 }
 
+// Only album-artist tags identify collaborations. Track artist credits
+// (including guests) must never satisfy an album watch.
+func albumArtists(raw string) string {
+	if len(raw) > 1024 {
+		return ""
+	}
+	ids := strings.Split(strings.NewReplacer(",", ";", "/", ";").Replace(raw), ";")
+	if len(ids) > 16 {
+		return ""
+	}
+	for i, id := range ids {
+		id = strings.TrimSpace(id)
+		if !releaseUUID.MatchString(id) {
+			return ""
+		}
+		ids[i] = strings.ToLower(id)
+	}
+	slices.Sort(ids)
+	return strings.Join(slices.Compact(ids), ";")
+}
+
 func (r audioReport) tags(kind string) collectionTags {
 	var t collectionTags
 	fields := map[string]string{}
 	merge := func(tags map[string]string) {
 		for k, v := range tags {
 			key := strings.NewReplacer(" ", "", "_", "", "-", "").Replace(strings.ToLower(k))
-			if text := tagText(v); text != "" && text != "und" {
-				if kind == "music" && key == "musicbrainzalbumartistid" && fields[key] != "" && !strings.EqualFold(fields[key], text) {
+			if kind == "music" && key == "musicbrainzalbumartistid" {
+				ids := albumArtists(v)
+				if len(ids) == 0 || t.AlbumArtistID != "" && t.AlbumArtistID != ids {
 					t.Conflict = true
+					continue
 				}
+				t.AlbumArtistID = ids
+				continue
+			}
+			if text := tagText(v); text != "" && text != "und" {
 				fields[key] = text
 			}
 		}
@@ -96,10 +124,6 @@ func (r audioReport) tags(kind string) collectionTags {
 			} else {
 				t.Conflict = true
 			}
-		}
-		// A guest track artist cannot identify the album artist.
-		if id := fields["musicbrainzalbumartistid"]; releaseUUID.MatchString(id) {
-			t.AlbumArtistID = strings.ToLower(id)
 		}
 		if id := fields["musicbrainzreleasegroupid"]; id != "" {
 			if releaseUUID.MatchString(id) {

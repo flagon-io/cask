@@ -1824,6 +1824,16 @@
             "description": "MusicBrainz album artist UUID from local tags.",
             "type": "string"
           },
+          "album_artist_ids": {
+            "description": "Distinct MusicBrainz UUIDs on albums with multiple credited album artists.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "chapter_titles": {
             "items": {
               "type": "string"

@@ -134,7 +134,8 @@ try{
   const silence=(path,...args)=>execFileSync("ffmpeg",["-nostdin","-v","error","-f","lavfi","-i","anullsrc=r=16000:cl=mono:d=2",...args,path]);
   const group="00000000-0000-4000-8000-000000000029";
   const artist="00000000-0000-4000-8000-000000000030";
-  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+artist);
+  const coArtist="00000000-0000-4000-8000-000000000032";
+  const track=(n,ext)=>silence(music+"/untitled-"+n+"."+ext,"-metadata","album=Open Sky","-metadata","album_artist=North","-metadata","track="+n+"/3","-metadata","musicbrainz_releasegroupid="+group,"-metadata","musicbrainz_albumartistid="+(n===2 ? artist+"; "+coArtist : coArtist+";"+artist));
   for(const n of [1,3])track(n,"flac");
   await writeFile("/tmp/times",";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\ntitle=The shore\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=The pier\n");
   silence(audio+"/story.m4b","-i","/tmp/times","-map_chapters","1","-c:a","aac","-f","mp4");
@@ -172,6 +173,8 @@ try{
   await artistWatch.getByText("1 present / 0 missing / 0 to review").waitFor();
   await panel.getByRole("searchbox").fill(artist);
   await tagged.getByText("Album artist "+artist).waitFor();
+  await panel.getByRole("searchbox").fill(coArtist);
+  await tagged.getByText("Album artist "+coArtist).waitFor();
   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("PASS: per-shelf watches, comic volume, independent audiobook, missing track, lossy copy, lossless completion");
   await button(panel,"Audiobooks").click();
