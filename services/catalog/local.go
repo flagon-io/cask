@@ -148,6 +148,11 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 						season, episode, end, exact = span.Season, span.First, span.Last, true
 					}
 				}
+				label := group
+				loose := kind == "series" && group == ""
+				if loose && labelled {
+					label = looseSeriesLabel(name)
+				}
 				var part moviePart
 				if kind == "movie" {
 					part = parseMoviePart(name, group)
@@ -181,14 +186,17 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 						switch {
 						case info.Size() == 0:
 							issue = "empty"
-						case kind == "series" && (group == "" || !labelled):
+						case kind == "series" && (label == "" || !labelled):
 							issue = "unlabelled"
 						case kind == "series" && !exact:
 							issue = "ambiguous"
 						}
 						scope := ""
 						if kind == "series" && issue == "" {
-							scope = filepath.Join(folderRoot(folder), group, strconv.Itoa(season))
+							scope = filepath.Join(folderRoot(folder), label, strconv.Itoa(season))
+							if loose {
+								scope = "loose/" + scope
+							}
 						}
 						if err := index.add(ctx, path, kind, issue, info, scope, episode, max(episode, end)); err != nil {
 							return err
@@ -196,7 +204,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					}
 					continue
 				}
-				if kind == "series" && (group == "" || !labelled) {
+				if kind == "series" && (label == "" || !labelled) {
 					continue
 				}
 				info, e := entry.Info()
@@ -206,7 +214,6 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				if !info.Mode().IsRegular() || info.Size() == 0 {
 					continue
 				}
-				label := group
 				if label == "" {
 					label = strings.TrimSuffix(name, filepath.Ext(name))
 					if part.number > 0 {
@@ -222,7 +229,13 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					id = 0
 				}
 				year, _ := strconv.Atoi(parts[2])
-				key := contract.LibraryItemID(kind, folderRoot(folder), label)
+				identity := label
+				if loose {
+					// A folder with this exact title may also exist. A slash
+					// cannot occur in an actual directory name.
+					identity = "loose/" + label
+				}
+				key := contract.LibraryItemID(kind, folderRoot(folder), identity)
 				idx, exists := indices[key]
 				if !exists {
 					idx = len(items)
@@ -230,7 +243,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if group != "" {
 						folders[key] = filepath.Join(folderRoot(folder), group)
 					}
-					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
+					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, LooseSeries: loose, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
 				if kind == "movie" {
@@ -333,7 +346,10 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			slices.Sort(keys)
 			item.MatchAnchor = matchDigest("editions", item.ID, strings.Join(keys, ""))
 		}
-		if item.Kind == "series" {
+		if item.LooseSeries {
+			// No show directory can vouch for new files in a shared root.
+			item.MatchAnchor = matchDigest("loose-series", item.ID, strings.Join(stamps, ""))
+		} else if item.Kind == "series" {
 			// Bind a show to its directory so adding a new episode keeps the match.
 			info, err := root.Lstat(folders[item.ID])
 			if err != nil || !info.IsDir() {
@@ -344,6 +360,27 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 		item.MatchToken = matchDigest(item.ID, item.MatchAnchor, strings.Join(stamps, ""))
 	}
 	return items, err
+}
+
+var looseExtra = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:sample|trailer|featurette|extras?)(?:[^a-z0-9]|$)`)
+
+func looseSeriesLabel(name string) string {
+	label := medianame.EpisodeLabel(name)
+	if label == "" || looseExtra.MatchString(name) {
+		return ""
+	}
+	parts := localName.FindStringSubmatch(label)
+	if len(parts) != 4 || medianame.Words(parts[1]) == "" {
+		return ""
+	}
+	// Never let a stray or conflicting tag outside the title identify a show.
+	if tags := strings.Count(strings.ToLower(name), "{tmdb-"); tags > 0 {
+		id, err := strconv.ParseInt(parts[3], 10, 32)
+		if err != nil || id <= 0 || tags != 1 {
+			return ""
+		}
+	}
+	return label
 }
 
 func folderRoot(path string) string {

@@ -134,6 +134,17 @@ func TestVideoIndex(t *testing.T) {
 	if p := request("POST", "view=issues", "", 200); p.Issues != 2 {
 		t.Fatal("stale flags", p)
 	}
+	// A loose title and a show directory with the same spelling are
+	// independent. Two overlapping loose episodes must flag each other.
+	collectionFile(t, root, "TV/Show.S01E01.mkv")
+	collectionFile(t, root, "TV/Other.S01E01.mkv")
+	if p := request("POST", "view=issues", "", 200); p.Issues != 2 {
+		t.Fatal("loose and folder titles collided", p)
+	}
+	collectionFile(t, root, "TV/Show - 1x01.webm")
+	if p := request("POST", "view=issues&q=show", "", 200); p.Issues != 4 {
+		t.Fatal("loose duplicate not detected", p)
+	}
 	for _, m := range []string{"GET", "POST", "PUT"} {
 		r := httptest.NewRequest(m, "/v1/video-index", nil)
 		w := httptest.NewRecorder()

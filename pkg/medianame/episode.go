@@ -31,6 +31,16 @@ func EpisodePrefix(name string) string {
 	return ""
 }
 
+// EpisodeLabel keeps the original spelling and tags before the first code.
+// It groups ambiguous files for review too. Only Episode and Combined can
+// determine whether the numbers are safe to use.
+func EpisodeLabel(name string) string {
+	if m := label.FindStringIndex(name); m != nil {
+		return strings.TrimRight(name[:m[0]], " ._-")
+	}
+	return ""
+}
+
 // EpisodeWords keeps query spelling and raw transfer identities intact.
 // Normalize only unambiguous single-episode results and feed notices.
 func EpisodeWords(name string) string {

@@ -24,6 +24,7 @@ type Item struct {
 	// Eligible local cuts keyed by edition. File identities stay internal.
 	EditionKeys map[string]string `json:"-"`
 
+	LooseSeries       bool            `json:"-"`
 	DuplicateEpisodes bool            `json:"-"`
 	MovieEditions     []string        `json:"movie_editions,omitempty" doc:"Recognized movie cuts reported by the primary source."`
 	RefreshPlan       *LibraryRefresh `json:"refresh_plan,omitempty"`

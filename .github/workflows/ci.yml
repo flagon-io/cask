@@ -203,7 +203,7 @@ jobs:
         if: matrix.deployment != 'browser'
         run: |
           mkdir -p "$RUNNER_TEMP/playback"
-          docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh -v "$RUNNER_TEMP/playback:/media" -v "$PWD/tests/playback-fixture.sh:/fixture.sh:ro" cask:local /fixture.sh /media
+          docker run --rm --user "$(id -u):$(id -g)" --entrypoint /bin/sh -v "$RUNNER_TEMP/playback:/media" -v "$PWD/tests/playback-fixture.sh:/fixture.sh:ro" cask:local /fixture.sh /media "${{ matrix.deployment }}"
           echo "CASK_LIBRARY_PATH=$RUNNER_TEMP/playback" >> "$GITHUB_ENV"
           echo "CASK_SMOKE_PLAYBACK=true" >> "$GITHUB_ENV"
       - run: docker compose up -d --no-build --wait --wait-timeout 120
