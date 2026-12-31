@@ -134,7 +134,7 @@ func (j fulfillmentJob) videoConflict(r contract.Request, file, relative string)
 	}
 	_, title := delugeNamedSeason(r.Media, file, relative)
 	_, dated := delugeAirDate(r.Media, file, relative)
-	if src == nil || src.Sample == "" || src.Path != relative || title.Key == "" && !dated && looseDelugeName(r.Media, file, relative) == "" && !assignableFile(r.Media, file, relative) {
+	if src == nil || src.Sample == "" || src.Path != relative || title.Key == "" && !dated && looseDelugeName(r.Media, file, relative).Key == "" && !assignableFile(r.Media, file, relative) {
 		return "The assigned file or its labels changed. Review the transfer again."
 	}
 	return ""
@@ -165,7 +165,7 @@ func (s *Service) verifyAssignment(ctx context.Context, m contract.Media, stamp,
 			return true
 		}
 	}
-	if label := looseDelugeName(m, file, relative); label != "" {
+	if label := looseDelugeName(m, file, relative); label.Key != "" {
 		seasons := delugeSeasons{{m.TMDBID, m.SeasonNumber}: season}
 		found, err := s.looseDelugeEpisode(ctx, seasons, delugeScope{}, m, label)
 		ep := found.episode
