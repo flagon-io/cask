@@ -44,7 +44,7 @@ func testPackStall(t *testing.T, mode string, s *Service, open func() *Service, 
 		"stale":            func(j *fulfillmentJob) { j.Watch = &transferWatch{Checked: now.Add(-4 * time.Minute)} },
 		"client":           func(j *fulfillmentJob) { j.ClientBinding = "changed" },
 		"transfer":         func(j *fulfillmentJob) { j.Hash = "other" },
-		"usenet":           func(j *fulfillmentJob) { j.Usenet = true },
+		"mixed protocols":  func(j *fulfillmentJob) { j.Usenet = !j.Usenet },
 		"budget":           func(j *fulfillmentJob) { j.PackRetries = automaticLimit },
 		"failed import":    func(j *fulfillmentJob) { j.Display.Status = "import_failed" },
 	} {
@@ -102,7 +102,7 @@ func testPackStall(t *testing.T, mode string, s *Service, open func() *Service, 
 		t.Fatal("poll", ok, err)
 	}
 	s = open()
-	replace := mode == "partial" || mode == "missing"
+	replace := mode == "partial" || mode == "missing" || mode == "usenet"
 	if (len(s.state.PackSkips) == 1) != replace || replace && !s.state.PackSkips[0].Details[0].Automatic {
 		t.Fatal("unexpected exclusions", s.state.PackSkips)
 	}

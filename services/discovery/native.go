@@ -260,6 +260,13 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 				}
 				var result acquisition.MovieResult
 				err := call(ctx, client, s.acquisition.JoinPath("submit"), "POST", in, &result)
+				if err == nil && result.Status == "skipped_mirror" && j.Rule != nil && j.Usenet && j.DispatchID != "" &&
+					len(in.Search.SkipKeys)+len(in.Search.SkippedPacks) > 0 && result.Hash == "" && result.ClientBinding == "" && result.DispatchID == "" && result.ReviewHash == "" && result.QueryRetryAt == "" {
+					j.discardPreview()
+					j.NextAttempt = time.Time{}
+					_, err := s.saveImport(r.ID, &j, "monitoring", "Renamed copy of a skipped NZB detected. Checking for another release.")
+					return err
+				}
 				// The worker may retry only an explicit pre-submission hold. A
 				// transport failure or contradictory receipt requires manual review.
 				if err == nil && result.Status == "deferred" && j.Rule != nil && result.Hash == "" && result.ClientBinding == "" {

@@ -428,6 +428,7 @@ func (s *Service) movieOptions(ctx context.Context, q contract.MovieSearch) (con
 // Only a submission needs a provider URL. Keep the chosen target private
 // and discard every other URL as soon as its page has been scored.
 func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, selected string) (contract.MovieOptions, map[string]releaseTarget, uint64) {
+	aliases := s.skippedNZBNames(q)
 	out := contract.MovieOptions{Items: []contract.MovieCandidate{}, Clients: []contract.MovieClient{}}
 	targets := map[string]releaseTarget{}
 	skipped := map[string]int{}
@@ -541,6 +542,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					seen[identity] = true
 					advanced = true
 					hit, reason := matchResolvedMovie(q, c, item, resolve)
+					if reason == "" && hit.Protocol == "usenet" && len(aliases) > 0 && aliases[adapter.OpaqueID("nzb-alias", words(hit.Title))] {
+						reason = "previously_skipped"
+					}
 					if reason == "" {
 						var retry time.Time
 						reason, retry = releaseAge(ageRule, item, time.Now())
@@ -757,9 +761,10 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 	}
 	// A quota on another indexer must not delay a verified selection.
 	// Never substitute an alternate listing for the pinned release.
-	if !slices.ContainsFunc(opts.Items, func(hit contract.MovieCandidate) bool {
+	idx := slices.IndexFunc(opts.Items, func(hit contract.MovieCandidate) bool {
 		return hit.ID == in.Selection.ReleaseID && hit.Quality == in.Selection.Quality
-	}) {
+	})
+	if idx < 0 {
 		if in.Search.Rule != nil && opts.QueryRetryAt != "" && opts.Sources == 1+len(in.Search.Rule.AdditionalSources) && opts.Unavailable > 0 && len(opts.Clients) == in.Search.Rule.ClientCount() && slices.ContainsFunc(opts.Clients, func(c contract.MovieClient) bool {
 			return c.ID == in.Selection.ClientID && c.Revision == in.Selection.ClientRevision
 		}) {
@@ -808,7 +813,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		if err != nil {
 			return contract.MovieResult{Status: "blocked", Message: "Could not retrieve the NZB from the selected source."}
 		}
-		return s.submitOnce(in, c, func() contract.MovieResult {
+		return s.submitNZBOnce(in, c, opts.Items[idx].ReleaseKey, release.name, adapter.NZBIdentity(payload), func() contract.MovieResult {
 			return client.SubmitNZB(ctx, c.driverConnection(), release.name, payload)
 		})
 	}

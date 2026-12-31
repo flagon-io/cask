@@ -151,7 +151,7 @@ func TestReplaceFailedPack(t *testing.T) {
 }
 
 func TestPackStallRecovery(t *testing.T) {
-	for _, mode := range []string{"cancel", "partial", "all", "missing", "unknown"} {
+	for _, mode := range []string{"cancel", "partial", "all", "missing", "unknown", "usenet"} {
 		t.Run(mode, func(t *testing.T) { testPackReplacement(t, mode) })
 	}
 }
@@ -240,6 +240,7 @@ func testPackReplacement(t *testing.T, stall string) {
 		j := s.state.Jobs[id]
 		j.Selection = &acquisition.MovieSelection{Quality: "1080p", ReleaseID: strings.Repeat("1", 64), ClientID: client, ClientRevision: 1}
 		j.PackGroup, j.Hash, j.ClientBinding, j.ImportMode = group, "original", rule.ClientBinding, "copy"
+		j.Usenet = stall == "usenet"
 		// Older saved packs only have a release key on their original leader.
 		if n == 1 {
 			j.ReleaseKey, j.ReleaseTitle = oldKey, "Original pack"
