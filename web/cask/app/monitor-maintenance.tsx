@@ -281,8 +281,8 @@ function ScheduleForm({
             <input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} />
             Restore missing videos from original torrents
           </label>
-          <p>Include approved movie requests. Scheduled checks can recreate deleted copies or hardlinks from a verified download, including episodes in a pack. Leave this off if you remove files on purpose.</p>
-          <p>Restoring an existing torrent uses no new downloads. Missing folders, changed videos and conversions need review.</p>
+          <p>Include approved movie requests. Scheduled checks can recreate deleted copies or hardlinks from a verified download, including episodes in a pack or a missing disc in a split movie. Leave this off if you remove files on purpose.</p>
+          <p>Restoring an existing torrent uses no new downloads. Missing folders, changed videos, multiple missing discs and conversions need review.</p>
           {restore && <>
             <label className="monitor-check version-confirm">
               <input type="checkbox" checked={replacements > 0} onChange={(e) => setReplacements(e.target.checked ? 1 : 0)} />

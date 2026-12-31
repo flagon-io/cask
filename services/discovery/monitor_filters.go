@@ -34,7 +34,7 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 	case "space_hold":
 		return j.SpaceHold
 	case "missing", "changed":
-		return j.fileProblem() && j.Published.Health == f.status
+		return j.fileHealth() == f.status
 	case "video_conversion", "audio_conversion", "embedded_subtitles":
 		if !j.checkableFile() || j.Published.Health != "verified" {
 			return false
@@ -42,9 +42,9 @@ func (f monitorFilter) matchesStatus(status string, j fulfillmentJob) bool {
 		review := j.Published.Review
 		return f.status == "video_conversion" && review.EncodeVideo || f.status == "audio_conversion" && review.EncodeAudio > 0 || f.status == "embedded_subtitles" && review.DropSubtitles > 0
 	case "stream_issues":
-		return j.fileProblem() && j.Published.Health == "verified"
+		return j.checkableFile() && j.fileProblem() && j.Published.Health == "verified"
 	case "inaccessible":
-		return j.fileProblem() && j.Published.Health == "unavailable"
+		return j.fileHealth() == "unavailable"
 	default:
 		return f.status == "" || status == f.status
 	}

@@ -75,6 +75,8 @@ In **Requests** or **Wanted**, open **Check movie parts** on the original import
 
 Cask needs the original movie folder, storage mode and complete torrent. It checks the remaining files and asks Catalog to check for competing copies or management claims before writing. Changed files, an unavailable client or a moved folder need manual review. Only new imports with recorded file identities offer this action. It cannot recover older sets by scanning filenames.
 
+To restore a single missing disc automatically, [schedule a file check](recovery.md) in **Wanted** and enable **Restore missing videos from original torrents**. This also covers approved movie requests. If more than one disc is missing, review the set manually.
+
 ## Enable Transmission downloads
 
 1. In **Settings → Sources & clients**, enter the full Transmission RPC URL. Set **Username and password** if required by the daemon. Save and test the connection. Existing connections remain read-only.

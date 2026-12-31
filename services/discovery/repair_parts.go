@@ -40,6 +40,9 @@ func (s *Service) checkPartRepair(ctx context.Context, r contract.Request, j ful
 	if !ok {
 		return "Check the original library folder for changed or unexpected files."
 	}
+	if j.ScheduledDisc && (j.Display.Status == "waiting" || j.Display.Status == "importing") && len(survivors)+1 != len(j.MovieSources) {
+		return "The set changed after the scheduled check. Review each disc before restoring."
+	}
 	if len(survivors) == len(j.MovieSources) {
 		return "All discs are present in the library."
 	}
@@ -108,15 +111,21 @@ func (s *Service) queueMoviePart(ctx context.Context, id string, in contract.Mov
 	if ctx.Err() != nil {
 		return none, failure(503, "Movie check timed out.")
 	}
-	j.RepairPart = in.Number
-	j.NextAttempt = time.Time{}
-	updateJob(&j, "waiting", fmt.Sprintf("Checking the original torrent to restore disc %d", in.Number))
+	j.queueDisc(in.Number, false)
 	next := s.state
 	putJob(&next, r.ID, j)
 	if err := s.commit(next); err != nil {
 		return none, err
 	}
 	return contract.MonitorResult{Count: 1}, nil
+}
+
+func (j *fulfillmentJob) queueDisc(number int, scheduled bool) {
+	j.ScheduledDisc = scheduled
+	j.RepairPart = number
+	j.SetHealth = ""
+	j.NextAttempt = time.Time{}
+	updateJob(j, "waiting", fmt.Sprintf("Checking the original torrent to restore disc %d", number))
 }
 
 func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j fulfillmentJob) (bool, error) {
@@ -138,6 +147,9 @@ func (s *Service) repairMoviePart(ctx context.Context, r contract.Request, j ful
 	}
 	s.catalog.invalidateInventory(ctx)
 	number := j.RepairPart
-	j.MovieSet, j.RepairPart = &restored, 0
+	j.MovieSet, j.RepairPart, j.ScheduledDisc = &restored, 0, false
+	check := discCheck{job: j}
+	check.inspect(s.roots, false)
+	j.SetHealth = check.health
 	return s.saveImport(r.ID, &j, "imported", fmt.Sprintf("Restored disc %d of %d from the original torrent.", number, len(restored.Files)))
 }
