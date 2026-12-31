@@ -2720,6 +2720,8 @@ export interface components {
             series_category?: number;
             /** @description Optional relative directory for new TV episodes under the configured client root. */
             series_folder?: string;
+            /** @description Local tags for manual indexer searches. */
+            source_tags?: string[] | null;
             /**
              * Format: int64
              * @description Automatic movie and episode queries charged this UTC hour.
@@ -2826,6 +2828,8 @@ export interface components {
             series_category?: number;
             /** @description Optional relative directory for new TV episodes under the configured client root. */
             series_folder?: string;
+            /** @description Local indexer tags for manual search. Each uses 1 to 32 lowercase letters, digits, hyphens or underscores. Omit to retain on edit, send an empty list to clear. */
+            source_tags?: string[] | null;
             url: string;
             username?: string;
         };
@@ -9813,6 +9817,7 @@ export interface operations {
         parameters: {
             query: {
                 query: string;
+                /** @description An enabled indexer UUID or tag:name to search enabled indexers with that local tag. Omit for all enabled indexers. */
                 source_id?: string;
                 category?: number;
                 /** @description Maximum results per enabled source */

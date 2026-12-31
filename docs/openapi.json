@@ -499,6 +499,18 @@
             "maxLength": 512,
             "type": "string"
           },
+          "source_tags": {
+            "description": "Local tags for manual indexer searches.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
           "title_used": {
             "description": "Automatic movie and episode queries charged this UTC hour.",
             "format": "int64",
@@ -718,6 +730,18 @@
             "description": "Optional relative directory for new TV episodes under the configured client root.",
             "maxLength": 512,
             "type": "string"
+          },
+          "source_tags": {
+            "description": "Local indexer tags for manual search. Each uses 1 to 32 lowercase letters, digits, hyphens or underscores. Omit to retain on edit, send an empty list to clear.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
           },
           "url": {
             "maxLength": 2048,
@@ -17672,10 +17696,12 @@
             }
           },
           {
+            "description": "An enabled indexer UUID or tag:name to search enabled indexers with that local tag. Omit for all enabled indexers.",
             "explode": false,
             "in": "query",
             "name": "source_id",
             "schema": {
+              "description": "An enabled indexer UUID or tag:name to search enabled indexers with that local tag. Omit for all enabled indexers.",
               "maxLength": 36,
               "type": "string"
             }

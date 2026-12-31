@@ -332,7 +332,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	}
 	// A refreshed seeder count doesn't change the selection. Any change of
 	// endpoint, identity, info hash, release name or size invalidates it.
-	id := adapter.OpaqueID(c.binding(), fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.Revision, hash, r.Identity, r.Title, *r.SizeBytes))
+	id := adapter.OpaqueID(c.binding(), fmt.Sprintf("%s:%d:%s:%q:%q:%d", q.RequestID, c.bindingRevision(), hash, r.Identity, r.Title, *r.SizeBytes))
 	seeders := 0
 	if r.Seeders != nil {
 		seeders = *r.Seeders

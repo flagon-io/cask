@@ -161,6 +161,10 @@ try{
     await choose(page.getByLabel("Episode query format"),"tvsearch");
     await page.getByText(/Sends the title, season and episode separately/).waitFor();
     await choose(page.getByLabel("Episode query format"),"1x02");
+    const tags=page.getByLabel("Indexer tags",{exact:true});
+    await tags.fill("Cinema, cinema");
+    assert.ok(await page.getByRole("button",{name:"Save connection",exact:true}).isDisabled());
+    await tags.fill("UHD, cinema");
     await page.getByLabel("Indexer priority").fill("7");
     await page.getByLabel("Feed page limit").fill("12");
     assert.equal(await page.getByLabel(/Resume missed feed pages/).isChecked(),false);
@@ -204,6 +208,7 @@ try{
     await card.getByText(/Last success/).waitFor();
     await card.getByRole("button",{name:"Edit",exact:true}).click();
     assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
+    assert.equal(await page.getByLabel("Indexer tags",{exact:true}).inputValue(),"cinema, uhd");
     assert.equal(await page.getByLabel("Feed page limit").inputValue(),"12");
     assert.equal(await page.getByLabel(/Resume missed feed pages/).isChecked(),true);
     console.log("PASS: optional feed backfill persists across source edits");
@@ -230,6 +235,24 @@ try{
   await page.getByRole("button",{name:"Finish later",exact:true}).click();
   await page.getByRole("heading",{name:"Discover",exact:true}).waitFor();
   assert.ok(await page.getByRole("button",{name:"Activity",exact:true}).isVisible());
+  if(proxied){
+    await page.getByRole("button",{name:"Activity",exact:true}).click();
+    await page.getByRole("tab",{name:"Release search",exact:true}).click();
+    await choose(page.getByRole("combobox",{name:"Indexer",exact:true}),"tag:cinema");
+    await page.getByLabel("Search releases",{exact:true}).fill("Paged Linux");
+    await page.getByLabel("Category ID (optional)").fill("2000");
+    const taggedSearch=()=>page.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/acquisition/releases");
+    for(const [label,offset] of [["Search releases",0],["Next",25],["Previous",0]]){
+      const response=taggedSearch();
+      const root=offset===0&&label!=="Previous"?page:page.getByRole("navigation",{name:"Release pages"});
+      await root.getByRole("button",{name:label,exact:true}).click();
+      const result=await response;
+      assert.equal(new URL(result.url()).searchParams.get("source_id"),"tag:cinema");
+      assert.equal(result.status(),200);
+      await page.getByRole("cell",{name:"Paged Linux "+(offset+1),exact:true}).waitFor();
+    }
+    console.log("PASS: tagged indexer search retains its scope across release pages");
+  }
   await page.getByRole("button",{name:"Settings",exact:true}).click();
   await page.getByRole("button",{name:/^Guided setup/}).click();
   await page.getByRole("heading",{name:"Acquisition",exact:true}).waitFor();
@@ -1127,11 +1150,12 @@ try{
   const feeds=page.locator("details.release-feeds");
   // The series feed may appear and disappear before the movie poll.
   // Expand the panel only after the expected row is mounted.
-  const movieFeed=feeds.getByText("Movie source · Movies",{exact:true});
+  const movieFeed=feeds.locator(".follow-row").filter({has:page.getByText("Movie source · Movies",{exact:true})});
   await movieFeed.waitFor({state:"attached",timeout:45000});
   await feeds.locator("summary").click();
   await movieFeed.waitFor();
-  await feeds.getByText("1 new · 1 search triggered",{exact:true}).waitFor();
+  // The row contains the last completed poll. Surface its actual counts on failure.
+  assert.equal(await movieFeed.locator(":scope > small").innerText(),"1 new · 1 search triggered");
   assert.equal(await future.getByRole("button",{name:"Search now"}).count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"release feed fits phone");
   console.log("PASS: new RSS release wakes the approved movie search and leaves future episodes scheduled");

@@ -9,8 +9,15 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
+func (c savedConnection) bindingRevision() int {
+	if c.BindingRevision != 0 {
+		return c.BindingRevision
+	}
+	return c.Revision
+}
+
 func (c savedConnection) binding() string {
-	return adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q", c.Instance, c.Revision, c.Kind, c.URL, c.Username))
+	return adapter.OpaqueID(c.ID, fmt.Sprintf("%s:%d:%s:%q:%q", c.Instance, c.bindingRevision(), c.Kind, c.URL, c.Username))
 }
 
 func (s *Service) canSubmit(c savedConnection) bool {

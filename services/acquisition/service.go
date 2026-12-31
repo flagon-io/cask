@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -32,9 +33,13 @@ type serviceError struct {
 func (e serviceError) Error() string        { return e.message }
 func fail(status int, message string) error { return serviceError{status, message} }
 
+var sourceTag = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
 type savedConnection struct {
-	BudgetHour int64  `json:"budget_hour,omitempty"`
-	Instance   string `json:"instance,omitempty"`
+	// Tag edits change the HTTP revision but leave automation and RSS pinned.
+	BindingRevision int    `json:"binding_revision,omitempty"`
+	BudgetHour      int64  `json:"budget_hour,omitempty"`
+	Instance        string `json:"instance,omitempty"`
 	contract.AcquisitionConnection
 	Secret    string `json:"secret,omitempty"`
 	RSSCookie string `json:"rss_cookie,omitempty"`
@@ -154,6 +159,17 @@ func (s *Service) validate(c savedConnection) error {
 	}
 	if c.FlareSolverrURL != "" && !slices.Contains(definition.Capabilities, "flaresolverr") {
 		return fail(400, "This connection cannot use FlareSolverr")
+	}
+	if c.BindingRevision < 0 || c.BindingRevision > 0 && (c.BindingRevision >= c.Revision || !slices.Contains(definition.Capabilities, adapter.SearchCapability)) {
+		return fail(400, "Invalid indexer binding revision")
+	}
+	if len(c.SourceTags) > 8 || len(c.SourceTags) > 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) {
+		return fail(400, "Only indexers can have tags, up to eight per source")
+	}
+	for i, tag := range c.SourceTags {
+		if !sourceTag.MatchString(tag) || i > 0 && tag <= c.SourceTags[i-1] {
+			return fail(400, "Use distinct indexer tags of up to 32 lowercase letters, digits, underscores or hyphens, starting with a letter or digit")
+		}
 	}
 	if c.Priority < 0 || c.Priority > 50 || c.Priority != 0 && !slices.Contains(definition.Capabilities, adapter.SearchCapability) {
 		return fail(400, "Choose priority 1 to 50 for a search source or clear it to use 25")
@@ -368,6 +384,12 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	c.FeedPages = in.FeedPages
 	c.ResumeFeed = in.ResumeFeed
 	c.EpisodeQuery = in.EpisodeQuery
+	if in.SourceTags == nil && c.Kind == old.Kind {
+		c.SourceTags = old.SourceTags
+	} else if len(in.SourceTags) > 0 {
+		c.SourceTags = slices.Clone(in.SourceTags)
+		slices.Sort(c.SourceTags)
+	}
 	c.Priority = in.Priority
 	c.HourlyQueries = in.HourlyQueries
 	c.InteractiveReserve = in.InteractiveReserve
@@ -399,15 +421,20 @@ func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contra
 	} else {
 		comparison := c
 		comparison.Revision = old.Revision
+		comparison.BindingRevision = old.BindingRevision
+		comparison.SourceTags = old.SourceTags
 		if reflect.DeepEqual(comparison, old) {
-			return old.usageAt(s.budgetNow()).publicConnection(), nil
+			if slices.Equal(c.SourceTags, old.SourceTags) {
+				return old.usageAt(s.budgetNow()).publicConnection(), nil
+			}
+			c.BindingRevision = old.bindingRevision()
 		}
 		next.Connections[pos] = c
 	}
 	if err := s.commit(next); err != nil {
 		return contract.AcquisitionConnection{}, err
 	}
-	if old.RSSHistoryDays > 0 {
+	if old.RSSHistoryDays > 0 && c.BindingRevision == 0 {
 		s.clearRSSLocked(id)
 	}
 	return c.usageAt(s.budgetNow()).publicConnection(), nil
@@ -539,11 +566,12 @@ func (s *Service) Search(ctx context.Context, q string, source string, category,
 	if q == "" || len(q) > 200 || strings.ContainsAny(q, "\x00\r\n") || category < 0 || category > 9999999 || limit < 1 || limit > 50 || offset < 0 || offset > 5000 {
 		return contract.AcquisitionSearchResult{}, fail(400, "Invalid release search")
 	}
-	if source != "" && !ident.ValidV7(source) {
+	tag, byTag := strings.CutPrefix(source, "tag:")
+	if byTag && !sourceTag.MatchString(tag) || !byTag && source != "" && !ident.ValidV7(source) {
 		return contract.AcquisitionSearchResult{}, fail(400, "Invalid source")
 	}
 	cs, _ := s.selectConnections(func(c savedConnection) bool {
-		return s.registry.Supports(c.Kind, adapter.SearchCapability) && (source == "" || c.ID == source)
+		return s.registry.Supports(c.Kind, adapter.SearchCapability) && (source == "" || c.ID == source || byTag && slices.Contains(c.SourceTags, tag))
 	})
 	if source != "" && len(cs) == 0 {
 		return contract.AcquisitionSearchResult{}, fail(404, "Enabled indexer not found")

@@ -54,6 +54,9 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
   </details>;
 }
 function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
+  const [tagText,setTagText]=useState(existing?.source_tags?.join(", ") ?? "");
+  const tags=tagText.trim() ? tagText.split(",").map(tag=>tag.trim().toLowerCase()) : [];
+  const validTags=tags.length<=8 && new Set(tags).size===tags.length && tags.every(tag=>/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag));
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
   const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,read_only_deluge:existing.read_only_deluge??false,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,feed_hourly_limit:existing.feed_hourly_limit,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,rss_history_days:existing.rss_history_days??0,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
@@ -128,17 +131,17 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
   }
   const cookieTLS=mode!=="cookie"||/^https:\/\//i.test(body.url);
   const days=body.rss_history_days ?? 0;
-  const valid = validCategoryLists(body) && !downloadPathProblem(body) && cookieTLS && Number.isInteger(days) && days>=0 && days<=30;
+  const source = adapter.capabilities.includes("search");
+  const valid = (!source || validTags) && validCategoryLists(body) && !downloadPathProblem(body) && cookieTLS && Number.isInteger(days) && days>=0 && days<=30;
   async function save() {
     if(detecting || !valid)return;
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
-      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,username:mode==="username_password"?body.username:undefined,rss_cookie:mode==="cookie"?body.secret||undefined:undefined,secret:mode!=="cookie"&&mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
+      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,source_tags:source?tags:undefined,username:mode==="username_password"?body.username:undefined,rss_cookie:mode==="cookie"?body.secret||undefined:undefined,secret:mode!=="cookie"&&mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
       if(data)onSaved(data); else setError(error?.detail??"Could not save connection.");
     }catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
-  const source = adapter.capabilities.includes("search");
   return <EditorSheet
     kind={source ? "source" : "client"}
     title={existing ? "Edit connection" : source ? "Add search source" : "Add download client"}
@@ -159,6 +162,11 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       {!cookieTLS&&<p className="error span-two">Session cookies require an HTTPS feed URL.</p>}
       {mode==="none"&&existing?.has_secret&&<p className="notice span-two">Saving will remove the stored credential.</p>}
       {adapter.capabilities.includes("download_mapping")&&<ClientPaths canRoute={adapter.capabilities.includes("download_folders")} config={body} update={setBody}/>}
+      {source && <div className="span-two">
+        <Label>Indexer tags<Input value={tagText} maxLength={270} placeholder="movies, hd" onChange={e=>setTagText(e.target.value)} /></Label>
+        <small>Separate up to eight tags with commas. Choose a tag in Activity to search those indexers together.</small>
+        {!validTags && <p role="alert" className="error">Use distinct tags of 1–32 letters, digits, hyphens or underscores. Start with a letter or digit.</p>}
+      </div>}
       <SourceOptions adapter={adapter} config={body} update={updateSource} fill={fillCategories}
         caps={existing && !credentialsChanged && !body.secret ? caps : undefined}
         detect={existing ? undefined : detect} detecting={detecting} detection={detection}/>
@@ -195,6 +203,7 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${[connection.movie_category,...(connection.additional_movie_categories??[])].join(", #")}`,connection.series_category&&`TV #${[connection.series_category,...(connection.additional_series_categories??[])].join(", #")}`,connection.episode_query==="tvsearch"?"Structured TV search":connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
+    {!!connection.source_tags?.length && <small>Tags · {connection.source_tags.join(", ")}</small>}
     {adapter?.capabilities.includes("search") && <small>Priority {connection.priority||25}</small>}
     {!!connection.hourly_queries && (
       <p className="muted">
@@ -306,6 +315,9 @@ function ReleaseSearch({
               onValueChange={(next) => setSource(next)}
             >
               <SelectItem value="">All enabled indexers</SelectItem>
+              {Array.from(new Set(sources.flatMap(c=>c.source_tags ?? []))).sort().map(tag=>(
+                <SelectItem key={tag} value={"tag:"+tag}>Tag · {tag}</SelectItem>
+              ))}
               {sources.map((c) => (
                 <SelectItem key={c.id} value={c.id}>
                   {c.name}
