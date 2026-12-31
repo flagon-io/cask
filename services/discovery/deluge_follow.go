@@ -38,7 +38,7 @@ func (s *Service) configureDelugeFollow(ctx context.Context, in contract.DelugeF
 		if client == "" || !cfg.CanImport || !cfg.EndpointsAvailable {
 			return none, failure(409, "Check the Deluge connection and download mapping.")
 		}
-	} else if in.Action != "stop" && in.Action != "check" || in.Binding != "" || in.MatchTitles {
+	} else if in.Action != "stop" && in.Action != "check" || in.Binding != "" || in.MatchTitles || in.MatchDates {
 		return none, failure(400, "Invalid watch action.")
 	}
 	s.mu.Lock()
@@ -65,10 +65,10 @@ func (s *Service) configureDelugeFollow(ctx context.Context, in contract.DelugeF
 		if old.Binding != "" || !next.acceptsDelugeRequest(r, now) && !next.seriesApproval(r) {
 			return none, failure(409, "Choose an approved, released movie or approved series without another download job or delegation.")
 		}
-		if in.MatchTitles && (r.Media.Kind != "series" || r.Season != nil && *r.Season == 0) {
-			return none, failure(400, "Only regular seasons can use episode titles.")
+		if (in.MatchTitles || in.MatchDates) && (r.Media.Kind != "series" || r.Season != nil && *r.Season == 0) {
+			return none, failure(400, "Only regular seasons can use episode titles or air dates.")
 		}
-		f = contract.DelugeFollow{MatchTitles: in.MatchTitles, Binding: in.Binding, Client: client, NextCheck: now.Format(time.RFC3339Nano)}
+		f = contract.DelugeFollow{MatchDates: in.MatchDates, MatchTitles: in.MatchTitles, Binding: in.Binding, Client: client, NextCheck: now.Format(time.RFC3339Nano)}
 	case "check":
 		if old.Binding == "" || r.Status != "approved" {
 			return none, failure(409, "This request has no active watch.")
@@ -154,6 +154,7 @@ func (s *Service) followMatches(ctx context.Context, scope delugeScope, r contra
 	scope.byBinding = map[string][]delugeCandidate{f.Binding: {{request: r, newJob: true, title: title + " "}}}
 	scope.automatic = true
 	scope.matchTitles = f.MatchTitles
+	scope.matchDates = f.MatchDates
 	scan := acquisition.DelugeScan{Titles: map[string][]string{f.Binding: {title}}}
 	var matches []delugeMatch
 	for page := 0; page < 10; page++ {

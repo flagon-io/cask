@@ -20,11 +20,12 @@ import (
 )
 
 func TestDelugeAssignmentRechecksApprovedEpisode(t *testing.T) {
-	t.Run("manual", func(t *testing.T) { testDelugeEpisodeRecheck(t, false) })
-	t.Run("title", func(t *testing.T) { testDelugeEpisodeRecheck(t, true) })
+	for _, kind := range []string{"manual", "title", "date", "whole series"} {
+		t.Run(kind, func(t *testing.T) { testDelugeEpisodeRecheck(t, kind) })
+	}
 }
 
-func testDelugeEpisodeRecheck(t *testing.T, named bool) {
+func testDelugeEpisodeRecheck(t *testing.T, kind string) {
 	for _, cmd := range []string{"ffmpeg", "ffprobe"} {
 		if _, err := exec.LookPath(cmd); err != nil {
 			t.Skip(cmd + " unavailable")
@@ -33,11 +34,16 @@ func testDelugeEpisodeRecheck(t *testing.T, named bool) {
 	ctx := t.Context()
 	dir, dst := t.TempDir(), t.TempDir()
 	name := "The.Show.S02/blue.mkv"
-	if named {
+	switch kind {
+	case "title":
 		name = "The.Show.S02/Return.mkv"
+	case "date":
+		name = "The.Show.S02/2020-01-02.mkv"
+	case "whole series":
+		name = "The.Show.2019.2020.01.02.1080p.mkv"
 	}
 	src := filepath.Join(dir, name)
-	if err := os.Mkdir(filepath.Dir(src), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(src), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", src).CombinedOutput(); err != nil {
@@ -58,8 +64,20 @@ func testDelugeEpisodeRecheck(t *testing.T, named bool) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		send := json.NewEncoder(w).Encode
 		switch r.URL.Path {
-		case "/tv/42/season/2":
+		case "/tv/42":
+			fmt.Fprint(w, `{"id":42,"name":"The Show","first_air_date":"2019-03-01","number_of_seasons":2}`)
+		case "/tv/42/season/1":
+			date := "2019-03-01"
 			if duplicate.Load() {
+				date = "2020-01-02"
+			}
+			fmt.Fprintf(w, `{"season_number":1,"episodes":[{"id":101,"season_number":1,"episode_number":1,"name":"The Start","air_date":"%s"}]}`, date)
+		case "/tv/42/season/2":
+			if duplicate.Load() && kind == "date" {
+				fmt.Fprint(w, `{"season_number":2,"episodes":[{"id":201,"season_number":2,"episode_number":1,"name":"Return","air_date":"2020-01-02"},{"id":208,"season_number":2,"episode_number":8,"name":"Later","air_date":"2020-01-02"}]}`)
+				return
+			}
+			if duplicate.Load() && kind == "title" {
 				fmt.Fprint(w, `{"season_number":2,"episodes":[{"id":201,"season_number":2,"episode_number":1,"name":"Return","air_date":"2020-01-02"},{"id":208,"season_number":2,"episode_number":8,"name":"RETURN!","air_date":"2099-01-01"}]}`)
 				return
 			}
@@ -90,10 +108,15 @@ func testDelugeEpisodeRecheck(t *testing.T, named bool) {
 	}
 	season := 2
 	s.state.Requests = []contract.Request{{ID: strings.Repeat("a", 32), Status: "approved", Season: &season, Media: contract.Media{Kind: "series", TMDBID: 42, Title: "The Show", Year: "2019"}}}
+	if kind == "whole series" {
+		s.state.Requests[0].Season = nil
+	}
 	review, err := s.reviewDeluge(ctx, contract.DelugeReview{ExistingTransfer: pick})
 	in := contract.DelugeImportBatch{ExistingTransfer: pick}
-	if named {
-		if err != nil || len(review.Options) != 1 || review.Options[0].EpisodeTitle != "Return" || len(review.Assignments) != 0 {
+	if kind != "manual" {
+		if err != nil || len(review.Options) != 1 || len(review.Assignments) != 0 ||
+			kind == "title" && review.Options[0].EpisodeTitle != "Return" ||
+			kind != "title" && review.Options[0].AirDate != "2020-01-02" {
 			t.Fatal(review, err)
 		}
 		opt := review.Options[0]
@@ -127,7 +150,7 @@ func testDelugeEpisodeRecheck(t *testing.T, named bool) {
 	if got, err := s.queueDeluge(ctx, in); err != nil || got.Count != 1 {
 		t.Fatal(got, err)
 	}
-	if named {
+	if kind != "manual" {
 		duplicate.Store(true)
 	} else {
 		providerID.Store(203)

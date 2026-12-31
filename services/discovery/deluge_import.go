@@ -135,6 +135,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	now := time.Now().UTC()
 	candidates := st.candidates(lookup.ClientBinding, now)
 	seasons := delugeSeasons{}
+	lineups := map[int][]int{}
 	st.namedEpisodes = map[[2]int]map[string]contract.Episode{}
 	var out []delugeMatch
 	if len(videos) > 1 {
@@ -181,18 +182,24 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			}
 			request := candidate.newJob
 			var episodes []contract.Episode
-			var titleMatch contract.Episode
-			if named {
+			var matched contract.Episode
+			var dateIdentity string
+			broadcast, dated := delugeAirDate(r.Media, v.Path, relative)
+			if dated || named {
 				var err error
-				r, titleMatch, err = s.namedDelugeEpisode(ctx, seasons, st, candidate, v.Path, relative, now)
+				if dated {
+					r, matched, dateIdentity, err = s.datedDelugeEpisode(ctx, seasons, lineups, st, candidate, broadcast, now)
+				} else {
+					r, matched, err = s.namedDelugeEpisode(ctx, seasons, st, candidate, v.Path, relative, now)
+				}
 				if err != nil {
 					return nil, err
 				}
-				if titleMatch.Number == 0 {
+				if matched.Number == 0 {
 					continue
 				}
 				if request {
-					episodes = []contract.Episode{titleMatch}
+					episodes = []contract.Episode{matched}
 				}
 			} else if request && r.Media.Kind == "series" {
 				var err error
@@ -204,7 +211,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 					continue
 				}
 			}
-			if !named && !delugeFileMatch(r, relative, folder) {
+			if !dated && !named && !delugeFileMatch(r, relative, folder) {
 				continue
 			}
 			if local.File.Path == "" {
@@ -240,12 +247,17 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 				continue
 			}
 			match := prepareDeluge(in, row, single, v, local, r, j, request, st.direct != nil, episodes)
-			if named {
+			if named || dated {
 				if st.sourceAssigned(local.File) {
 					continue
 				}
-				match.job.ManualIdentity = delugeTitleIdentity(r.Media, titleMatch)
-				match.option.EpisodeTitle = titleMatch.Name
+				if dated {
+					match.job.ManualIdentity = dateIdentity
+					match.option.AirDate = broadcast.date
+				} else {
+					match.job.ManualIdentity = delugeTitleIdentity(r.Media, matched)
+					match.option.EpisodeTitle = matched.Name
+				}
 				// Bind the browser choice to this provider identity. Keep the original
 				// video key for the worker's check against Deluge's full file list.
 				match.option.Key = assignmentDigest(match.option.Key, match.job.ManualIdentity)

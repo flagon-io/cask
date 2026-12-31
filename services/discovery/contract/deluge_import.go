@@ -24,6 +24,7 @@ type DelugeTarget struct {
 }
 
 type DelugeImportOption struct {
+	AirDate      string   `json:"air_date,omitempty" doc:"Verified broadcast date used to identify this episode instead of a numbered filename."`
 	EpisodeTitle string   `json:"episode_title,omitempty" doc:"Unique episode title matched in a regular season folder instead of a numbered filename."`
 	Parts        []string `json:"parts,omitempty" maxItems:"12" doc:"Ordered movie filenames. Approving this choice imports every listed part together."`
 	DelugeTarget
