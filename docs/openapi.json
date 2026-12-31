@@ -4758,7 +4758,8 @@
               "title",
               "source",
               "resolution",
-              "size"
+              "size",
+              "release_group"
             ],
             "type": "string"
           },
@@ -4775,7 +4776,7 @@
             "description": "Only for size conditions. Applies to the whole release, including packs."
           },
           "value": {
-            "description": "Go pattern over normalized release text, source name or resolution. Empty for size.",
+            "description": "Go pattern over normalized title labels or the parsed release group, source name or resolution. Empty for size.",
             "maxLength": 100,
             "type": "string"
           }
@@ -4856,6 +4857,10 @@
               "format_blocked",
               "score"
             ],
+            "type": "string"
+          },
+          "release_group": {
+            "description": "Release group parsed before label normalization, when recognized.",
             "type": "string"
           },
           "resolution": {

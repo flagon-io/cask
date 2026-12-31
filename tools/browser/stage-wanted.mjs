@@ -35,6 +35,7 @@ export async function managers(partial,acrossSeasons){
   const clean=(dl,rip)=>({id:11,name:"Clean HD web",specifications:[
     spec("ReleaseTitle","\\bweb\\b",true),spec("ReleaseTitle","\\bdubbed\\b",true,true),
     spec("Resolution",1080),spec("Source",dl),spec("Source",rip),
+    spec("ReleaseGroup","^FixtureTeam$",true),
     {implementation:"SizeSpecification",fields:[{name:"max",value:1},{name:"min",value:0}]},
   ]});
   // The last format is needed to clear the minimum on real searches.
@@ -158,7 +159,9 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       const editor=controls.locator("details.score-editor").filter({hasText:"Custom formats"}).last();
       await editor.locator("summary").first().click();
       await choose(editor.getByRole("combobox",{name:"Edit custom format"}),2);
-      const range=editor.getByRole("group",{name:"Condition 6",exact:true});
+      const group=editor.getByRole("group",{name:"Condition 6",exact:true});
+      assert.equal(await group.getByLabel("Pattern").inputValue(),"^FixtureTeam$");
+      const range=editor.getByRole("group",{name:"Condition 7",exact:true});
       assert.equal(await range.getByLabel("Over (GiB)").inputValue(),"0");
       const upper=range.getByLabel("Up to and including (GiB)");
       assert.equal(await upper.inputValue(),"1");
@@ -169,7 +172,7 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       const sample=controls.locator("details").filter({has:owner.locator("summary").filter({hasText:"Test release labels"})}).last();
       await sample.locator("summary").first().click();
-      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL");
+      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL-FixtureTeam");
       const size=sample.getByLabel("Sample size (GiB)");
       assert.ok(await button(sample,"Test labels").isDisabled());
       await size.fill("1");
@@ -183,7 +186,12 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       await size.fill("1");
       await button(sample,"Test labels").click();
       await sample.getByText(/Label checks passed.*13200 points/).waitFor();
-      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL.Dubbed");
+      await sample.getByText("Release group FixtureTeam",{exact:true}).waitFor();
+      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL.FixtureTeam-RivalTeam");
+      await button(sample,"Test labels").click();
+      await sample.getByText("Release group RivalTeam",{exact:true}).waitFor();
+      await sample.getByText(/Below minimum score.*11200 points/).waitFor();
+      await sample.getByLabel("Sample release labels").fill("1080p.WEB-DL.Dubbed-FixtureTeam");
       await button(sample,"Test labels").click();
       await sample.getByText(/Below minimum score.*1200 points/).waitFor();
       await invert.uncheck();
@@ -192,7 +200,7 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       await invert.check();
       await sample.locator("summary").first().click();
       await editor.locator("summary").first().click();
-      console.log("PASS: "+kind+" imported all 64 scores, enforced the size range, applied the 10000-point penalty and honored an edited negation");
+      console.log("PASS: "+kind+" imported all 64 scores, enforced the release group and size range, applied the 10000-point penalty and honored an edited negation");
       await controls.getByText(/Only listed sources/).waitFor();
     }
     await controls.getByLabel("Min MiB",{exact:true}).fill("1");
@@ -233,9 +241,10 @@ export async function stageWanted({app,owner,member,fixture,chooseFile,gap,third
       assert.deepEqual(rule.formats.slice(0,3).map(f=>[f.name,f.points,f.mode,f.regex]),[["Preferred web",10000,"score",true],["Avoid dubbed",-10000,"score",true],["Clean HD web",2000,"score",undefined]]);
       assert.deepEqual(rule.formats[2].conditions.map(c=>[c.kind,c.value,!!c.required,!!c.negate]),[
         ["title","\\bweb\\b",true,false],["title","\\bdubbed\\b",true,true],
-        ["resolution","1080p",false,false],["source","WEBDL",false,false],["source","WEBRip",false,false],["size","",false,false],
+        ["resolution","1080p",false,false],["source","WEBDL",false,false],["source","WEBRip",false,false],
+        ["release_group","^FixtureTeam$",true,false],["size","",false,false],
       ]);
-      assert.deepEqual(rule.formats[2].conditions[5].size,{min_gib:0,max_gib:1});
+      assert.deepEqual(rule.formats[2].conditions[6].size,{min_gib:0,max_gib:1});
       assert.equal(rule.score_minimum,12500);
       assert.equal(rule.upgrade_delta,2500);
       assert.deepEqual(rule.quality_tiers,["WEBRip-1080p,WEBDL-1080p","HDTV-1080p"]);

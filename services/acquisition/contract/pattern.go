@@ -57,12 +57,13 @@ type FormatMatch struct {
 }
 
 type FormatResult struct {
-	Resolution string              `json:"resolution,omitempty" doc:"Single resolution found in the sample release labels."`
-	Source     string              `json:"source,omitempty" doc:"Recognized source, or ambiguous for conflicting release labels."`
-	Matches    []FormatMatch       `json:"matches,omitempty"`
-	Normalized string              `json:"normalized"`
-	Rejection  string              `json:"rejection,omitempty" enum:"format,resolution,quality_source,codec,excluded,language,audio,edition,format_required,format_blocked,score"`
-	Matched    []string            `json:"matched" nullable:"false"`
-	Score      int                 `json:"score"`
-	Breakdown  []ScoreContribution `json:"breakdown" nullable:"false"`
+	ReleaseGroup string              `json:"release_group,omitempty" doc:"Release group parsed before label normalization, when recognized."`
+	Resolution   string              `json:"resolution,omitempty" doc:"Single resolution found in the sample release labels."`
+	Source       string              `json:"source,omitempty" doc:"Recognized source, or ambiguous for conflicting release labels."`
+	Matches      []FormatMatch       `json:"matches,omitempty"`
+	Normalized   string              `json:"normalized"`
+	Rejection    string              `json:"rejection,omitempty" enum:"format,resolution,quality_source,codec,excluded,language,audio,edition,format_required,format_blocked,score"`
+	Matched      []string            `json:"matched" nullable:"false"`
+	Score        int                 `json:"score"`
+	Breakdown    []ScoreContribution `json:"breakdown" nullable:"false"`
 }

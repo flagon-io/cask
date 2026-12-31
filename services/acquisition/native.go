@@ -312,7 +312,8 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if q.MovieEdition != "" && !medianame.MatchesEdition(suffix, q.MovieEdition) {
 		return candidate{}, "edition"
 	}
-	quality, tier, reason := checkSuffix(suffix, q.Quality, *r.SizeBytes, q.Rule)
+	facts := releaseLabels{suffix: suffix, size: *r.SizeBytes, group: parseReleaseGroup(title, q.Absolute > 0)}
+	quality, tier, reason := facts.checkSuffix(q.Quality, q.Rule)
 	if reason != "" {
 		return candidate{}, reason
 	}
@@ -358,7 +359,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 			hit.ReleaseKey = key
 		}
 	}
-	if !scoreRelease(suffix, q.Rule, &hit) {
+	if !facts.scoreRelease(q.Rule, &hit) {
 		return candidate{}, "score"
 	}
 	return candidate{MovieCandidate: hit, hash: hash, inspectBox: verifyBox}, ""
@@ -985,7 +986,8 @@ func (s *Service) transferFile(ctx context.Context, in contract.TransferLookup) 
 }
 
 // The offline sample and live candidate path share all suffix gates.
-func checkSuffix(suffix, preferred string, size int64, rule *contract.MovieRule) (string, int, string) {
+func (l releaseLabels) checkSuffix(preferred string, rule *contract.MovieRule) (string, int, string) {
+	suffix := l.suffix
 	if unsafeRelease.MatchString(suffix) {
 		return "", 0, "format"
 	}
@@ -1007,7 +1009,7 @@ func checkSuffix(suffix, preferred string, size int64, rule *contract.MovieRule)
 	if rule != nil && !matchesCodec(suffix, rule.Codec) {
 		return "", 0, "codec"
 	}
-	if reason := rejectLabels(suffix, size, rule); reason != "" {
+	if reason := l.rejectLabels(rule); reason != "" {
 		return "", 0, reason
 	}
 	return quality, tier, ""

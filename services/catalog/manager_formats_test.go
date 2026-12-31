@@ -70,8 +70,26 @@ func TestManagerScoredFormats(t *testing.T) {
 	}
 }
 
+func TestManagerGroupOnly(t *testing.T) {
+	var f managerFormat
+	if err := json.Unmarshal([]byte(`{"specifications":[{"implementation":"ReleaseGroupSpecification","required":true,"negate":true,"fields":[{"name":"value","value":"^Group$"}]}]}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	for _, manager := range []string{"radarr", "sonarr"} {
+		pattern, c, issue := f.releaseRule(manager, "")
+		if issue != "" || pattern != "" || len(c) != 1 || c[0].Kind != "release_group" || c[0].Value != "^Group$" || !c[0].Required || !c[0].Negate {
+			t.Fatal(manager, pattern, c, issue)
+		}
+		if pattern, c, issue := f.releaseRule(manager, "Group"); pattern != "" || c != nil || issue != "expression" {
+			t.Fatal("manager credential in group pattern")
+		}
+	}
+}
+
 func TestUnsupportedManagerFormats(t *testing.T) {
 	for _, spec := range []string{
+		`{"implementation":"ReleaseGroupSpecification","fields":[{"name":"value","value":"(?=group)"}]}`,
+		`{"implementation":"ReleaseGroupSpecification","fields":[{"name":"value","value":10}]}`,
 		`{"implementation":"SizeSpecification","fields":[{"name":"max","value":2}]}`,
 		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":null},{"name":"max","value":2}]}`,
 		`{"implementation":"SizeSpecification","fields":[{"name":"min","value":"0"},{"name":"max","value":2}]}`,

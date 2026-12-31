@@ -63,14 +63,14 @@ func TestNamedFormats(t *testing.T) {
 		{"ENG.Hybrid.IMAX.BluRay", "", 0},
 	} {
 		suffix := words(c.title)
-		if got := rejectLabels(suffix, 0, r); got != c.reason {
+		if got := (releaseLabels{suffix: suffix}).rejectLabels(r); got != c.reason {
 			t.Fatal(c.title, got)
 		}
 		if c.reason != "" {
 			continue
 		}
 		var hit contract.MovieCandidate
-		if !scoreRelease(suffix, r, &hit) || hit.Score != c.score {
+		if !(releaseLabels{suffix: suffix}).scoreRelease(r, &hit) || hit.Score != c.score {
 			t.Fatal(c.title, hit)
 		}
 	}
@@ -211,20 +211,20 @@ func TestCompoundFormats(t *testing.T) {
 		if match {
 			want = f.Points
 		}
-		if !scoreRelease(suffix, r, &hit) || hit.Score != want {
+		if !(releaseLabels{suffix: suffix}).scoreRelease(r, &hit) || hit.Score != want {
 			t.Errorf("%s: score %d, want %d", title, hit.Score, want)
 		}
 		for _, mode := range []string{"require", "reject"} {
 			rule := *r
 			rule.Formats = []contract.FormatRule{f}
 			rule.Formats[0].Mode, rule.Formats[0].Points = mode, 0
-			if blocked := rejectLabels(suffix, 0, &rule) != ""; blocked != (match == (mode == "reject")) {
+			if blocked := (releaseLabels{suffix: suffix}).rejectLabels(&rule) != ""; blocked != (match == (mode == "reject")) {
 				t.Errorf("%s %s blocked=%t", title, mode, blocked)
 			}
 		}
 	}
 	f.All = true
-	if matchesFormat(words("WEB HDR Atmos ENG"), 0, f) || !matchesFormat(words("WEB BluRay HDR Atmos ENG"), 0, f) {
+	if (releaseLabels{suffix: words("WEB HDR Atmos ENG")}).matchesFormat(f) || !(releaseLabels{suffix: words("WEB BluRay HDR Atmos ENG")}).matchesFormat(f) {
 		t.Fatal("lost all-phrases constraint")
 	}
 	for _, groups := range [][]string{{""}, {"HDR,"}, {" ", "Atmos"}, {"x", "y", "z", "w"}, {strings.Repeat("a", 101)}, {"HDR\nDV"}} {
@@ -315,7 +315,7 @@ func TestBranchExclusions(t *testing.T) {
 		"web dubbed bluray extended atmos french": -1, "web bluray extended": 0,
 		"web bluray atmos sample": -1, "bluray extendedcut": 1, "web dubbed": -1,
 	} {
-		if got := matchingBranch(input, 0, f); got != want {
+		if got := (releaseLabels{suffix: input}).matchingBranch(f); got != want {
 			t.Errorf("%s matched %d, want %d", input, got, want)
 		}
 	}
@@ -393,7 +393,7 @@ func TestSizeConditions(t *testing.T) {
 	c := contract.FormatCondition{Kind: "size", Negate: true, Required: true, Size: &contract.FormatSize{MinGiB: 1, MaxGiB: 2}}
 	conditions := []contract.FormatCondition{c, {Kind: "size", Size: &contract.FormatSize{MaxGiB: 3}}}
 	for size, want := range map[int64]bool{0: false, 1 << 30: true, 2 << 30: false, 4 << 30: true} {
-		if matchesConditions("", size, conditions) != want {
+		if (releaseLabels{size: size}).matchesConditions(conditions) != want {
 			t.Error(size, want)
 		}
 	}
@@ -403,7 +403,7 @@ func TestSizeConditions(t *testing.T) {
 	}
 	for _, bounds := range []*contract.FormatSize{nil, {}, {MinGiB: -1, MaxGiB: 1}, {MinGiB: 2, MaxGiB: 2}, {MaxGiB: 1 << 33}, {MaxGiB: 1e-12}} {
 		c.Size = bounds
-		if c.Valid() || matchesConditions("", 42, []contract.FormatCondition{c}) {
+		if c.Valid() || (releaseLabels{size: 42}).matchesConditions([]contract.FormatCondition{c}) {
 			t.Fatal("accepted invalid or inverted range", bounds)
 		}
 	}
@@ -448,7 +448,7 @@ func TestGroupedReleaseConditions(t *testing.T) {
 		"1080p.WEB-DL.HDTV.Atmos":         0,
 	} {
 		var hit contract.MovieCandidate
-		if !scoreRelease(words(title), r, &hit) || hit.Score != want {
+		if !(releaseLabels{suffix: words(title)}).scoreRelease(r, &hit) || hit.Score != want {
 			t.Errorf("%s scored %d, want %d", title, hit.Score, want)
 		}
 	}
@@ -466,7 +466,7 @@ func TestGroupedReleaseConditions(t *testing.T) {
 		{"HDR", "title", "(?=cam)", true, false},
 	} {
 		c := contract.FormatCondition{Kind: tc.kind, Value: tc.value, Negate: tc.negate}
-		if matchesConditions(words(tc.suffix), 0, []contract.FormatCondition{c}) != tc.want {
+		if (releaseLabels{suffix: words(tc.suffix)}).matchesConditions([]contract.FormatCondition{c}) != tc.want {
 			t.Errorf("unexpected match for %+v", tc)
 		}
 	}
