@@ -79,7 +79,14 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
   const news=tcp(socket=>{
     socket.on("error",()=>socket.destroy());
     socket.write("200 ready\r\n");
-    createInterface({input:socket,crlfDelay:Infinity}).on("line",async command=>{
+    const commands=createInterface({input:socket,crlfDelay:Infinity});
+    // Readline forwards input errors separately when NZBGet closes a peer
+    // during a write. Limit disconnect handling to the affected connection.
+    commands.on("error",error=>{
+      if(error.code!=="EPIPE"&&error.code!=="ECONNRESET")throw error;
+      socket.destroy();
+    });
+    commands.on("line",async command=>{
       if(command==="QUIT")return socket.end("205 closing\r\n");
       const match=/^(ARTICLE|BODY) <([1-9][0-9]*)@movie\.test>$/.exec(command);
       if(!match||Number(match[2])>parts.length)return socket.write("500 unsupported\r\n");
@@ -87,7 +94,7 @@ export async function serveNews(video,series,missing=false,onSearch=()=>{}){
       stats.articles[id-1]++;
       if(missing&&Number(id)<=2)return socket.write("430 No such article\r\n");
       if(Number(id)===parts.length)await hold.promise;
-      if(socket.destroyed)return;
+      if(!socket.writable)return;
       const key=id+" <"+id+"@movie.test>";
       socket.write(type==="ARTICLE"?"220 "+key+" article\r\nMessage-ID: <"+id+"@movie.test>\r\n\r\n":"222 "+key+" body\r\n");
       socket.write(parts[id-1]);
