@@ -656,7 +656,7 @@ async function checkCollections(app,member){
   await review.getByLabel("Monitor future movies daily").check();
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
   const folder="/data/media/movies/"+title;
-  const original=folder+"/"+title+" {edition-Theatrical}.webm";
+  const original=folder+"/"+title+" - Theatrical [1080p].webm";
   await mkdir(folder,{recursive:true});
   await writeFile(original,video,{flag:"wx"});
   const before=await stat(original,{bigint:true});
