@@ -12,9 +12,10 @@ import (
 // Keep every unmarked, matching candidate in the uniqueness check, even
 // when that file was skipped or only partially downloaded.
 type torrentVideo struct {
-	extras   bool
-	target   medianame.VideoTarget
-	selected contract.TransferFile
+	existingDeluge bool
+	extras         bool
+	target         medianame.VideoTarget
+	selected       contract.TransferFile
 }
 
 func validTorrentPath(name string) bool {
@@ -51,12 +52,20 @@ func (v *torrentVideo) consider(name string, size int64, complete bool) bool {
 		if len(v.selected.Videos) == 0 {
 			v.selected.Videos = []contract.TorrentVideo{{Path: v.selected.Path, Size: v.selected.Size}}
 		}
-		if len(v.selected.Videos) >= 50 {
+		limit := 50
+		if v.existingDeluge {
+			limit = contract.MaxDelugeVideos
+		}
+		if len(v.selected.Videos) >= limit {
 			return false
 		}
-		for _, file := range v.selected.Videos {
-			if file.Path == name {
-				return false
+		// Existing Deluge reads already check every path in the transfer,
+		// including skipped files, in a single pass.
+		if !v.existingDeluge {
+			for _, file := range v.selected.Videos {
+				if file.Path == name {
+					return false
+				}
 			}
 		}
 		v.selected.Videos = append(v.selected.Videos, contract.TorrentVideo{Path: name, Size: size})

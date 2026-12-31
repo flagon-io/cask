@@ -114,13 +114,32 @@ func (s *Service) scanDeluge(ctx context.Context, in contract.DelugeScan) (contr
 	if ctx.Err() != nil {
 		return out, ctx.Err()
 	}
-	for _, v := range candidates {
+	// As for watches, never split a torrent's file list across pages.
+	// A confirmation is atomic. Refuse oversized batches in full.
+	size := 0
+	for i, v := range candidates {
 		if v.ClientID == "" {
 			if confirming {
 				return out, fail(409, "Cannot verify the selected Deluge transfer.")
 			}
 			out.Skipped++
 			continue
+		}
+		data, err := json.Marshal(v)
+		if err != nil || len(data) > 1<<20 {
+			if confirming {
+				return out, fail(409, "Cannot verify this transfer.")
+			}
+			out.Skipped++
+			continue
+		}
+		size += len(data)
+		if size > 1536<<10 {
+			if confirming {
+				return out, fail(409, "Select fewer transfers at a time.")
+			}
+			out.Next = hits[i-1].ref.TransferID
+			break
 		}
 		out.Sources = append(out.Sources, v)
 	}

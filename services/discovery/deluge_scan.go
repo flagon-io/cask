@@ -54,6 +54,9 @@ func (s *Service) delugePage(ctx context.Context, in acquisition.DelugeScan) (ac
 		return out, failure(503, "Check the download and library mounts and connected services.")
 	}
 	if err := s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("deluge-scan"), "POST", in, &out); err != nil {
+		if len(in.Selected) > 1 {
+			return out, failure(409, "Cannot verify these transfers together. Refresh Deluge and try a smaller selection.")
+		}
 		return out, failure(409, "Cannot verify completed transfers. Refresh Wanted and check Deluge.")
 	}
 	return out, nil

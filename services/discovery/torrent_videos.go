@@ -27,7 +27,12 @@ func torrentVideoKey(j fulfillmentJob, candidate acquisition.TransferFile, sourc
 // No client paths, raw hashes or library paths are sent to the browser.
 // Remapping a client or replacing a file invalidates the choice.
 func (s *Service) videoCandidates(ctx context.Context, r contract.Request, j fulfillmentJob, file acquisition.TransferFile) []videoCandidate {
-	if file.Usenet || file.Status != "ambiguous" || len(file.Videos) < 2 || len(file.Videos) > 50 || j.Selection == nil {
+	if file.Usenet || file.Status != "ambiguous" || len(file.Videos) < 2 || len(file.Videos) > acquisition.MaxDelugeVideos || j.Selection == nil {
+		return nil
+	}
+	// Only the worker rechecking a reviewed Deluge file can use a larger
+	// list. Preserve the public failed-import picker's 50-video contract.
+	if len(file.Videos) > 50 && (j.VideoKey == "" || !importTransfer(r, j).SelectedDeluge) {
 		return nil
 	}
 	if set, ok := s.movieSet(ctx, r, j, file); ok {

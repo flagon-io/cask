@@ -285,7 +285,7 @@ func (info delugeStatus) completion(c Connection, target medianame.PackEpisode, 
 	if !*info.Finished || info.Progress == nil || *info.Progress != 100 || (info.State != "Seeding" && info.State != "Paused") {
 		return contract.TransferFile{Status: "waiting"}
 	}
-	video := torrentVideo{target: target}
+	video := torrentVideo{target: target, existingDeluge: selected}
 	var archive contract.TransferFile
 	archives := 0
 	parts := make(map[string]int64)

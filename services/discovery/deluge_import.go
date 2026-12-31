@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/ident"
@@ -137,8 +138,8 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 	videos := file.Videos
 	if file.Status == "ready" {
 		videos = []acquisition.TorrentVideo{{Path: file.Path, Name: row.Filename, Size: file.Size}}
-	} else if file.Status != "ambiguous" || len(videos) < 2 || len(videos) > 50 {
-		return nil, failure(409, "Select a completed transfer with up to 50 videos.")
+	} else if file.Status != "ambiguous" || len(videos) < 2 || len(videos) > acquisition.MaxDelugeVideos {
+		return nil, failure(409, fmt.Sprintf("Select a completed transfer with up to %d videos.", acquisition.MaxDelugeVideos))
 	}
 	now := time.Now().UTC()
 	candidates := st.candidates(lookup.ClientBinding, now)
@@ -166,6 +167,22 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			return out, nil
 		}
 	}
+	type target struct {
+		r                     contract.Request
+		request               bool
+		episodes              []contract.Episode
+		matched               contract.Episode
+		airDate, dateIdentity string
+	}
+	type inspection struct {
+		video    acquisition.TorrentVideo
+		file     acquisition.TransferFile
+		relative string
+		targets  []target
+		local    processing.LocalFile
+	}
+	var probes []inspection
+	total := 0
 	for _, v := range videos {
 		single := file
 		single.Status, single.Path, single.Size, single.Videos = "ready", v.Path, v.Size, nil
@@ -176,7 +193,7 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			}
 			continue
 		}
-		var local processing.LocalFile
+		var targets []target
 		folder := delugeEpisodeFolder(v.Path)
 		label := medianame.Words(path.Base(v.Path)) + " "
 		root, _, nested := strings.Cut(v.Path, "/")
@@ -225,23 +242,46 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 			if !dated && !named && !delugeFileMatch(r, relative, folder) {
 				continue
 			}
-			if local.File.Path == "" {
-				src, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
+			targets = append(targets, target{r, request, episodes, matched, broadcast.date, dateIdentity})
+			total++
+			if total > maxRequests {
+				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
+			}
+		}
+		if len(targets) != 0 {
+			probes = append(probes, inspection{video: v, file: single, relative: relative, targets: targets})
+		}
+	}
+
+	// Check each eligible file once, using at most the two available
+	// ffprobe slots. Preserve torrent order regardless of probe timing.
+	var wg sync.WaitGroup
+	for worker := 0; worker < min(2, len(probes)); worker++ {
+		wg.Go(func() {
+			for i := worker; i < len(probes) && ctx.Err() == nil; i += 2 {
+				p := &probes[i]
+				src, ok := processing.DownloadReceipt(s.roots.downloads, p.relative, p.video.Size)
 				if !ok {
-					if st.automatic {
-						return nil, failure(409, "Cannot verify a completed video.")
-					}
-					break
+					continue
 				}
-				var err error
-				local, err = src.InspectStreams(ctx, s.roots.downloads)
-				if err != nil || !validQuality(local.Quality) || st.direct != nil && st.sourceAssigned(src) {
-					if st.automatic {
-						return nil, failure(409, "Cannot verify video quality.")
-					}
-					break
+				local, err := src.InspectStreams(ctx, s.roots.downloads)
+				if err == nil && validQuality(local.Quality) {
+					p.local = local
 				}
 			}
+		})
+	}
+	wg.Wait()
+	for _, p := range probes {
+		v, single, local := p.video, p.file, p.local
+		if local.File.Path == "" || st.direct != nil && st.sourceAssigned(local.File) {
+			if st.automatic {
+				return nil, failure(409, "Cannot verify a completed video.")
+			}
+			continue
+		}
+		for _, target := range p.targets {
+			r, request, episodes := target.r, target.request, target.episodes
 			if !matchesRequestQuality(r.RequestQuality, local.Quality) {
 				continue
 			}
@@ -258,23 +298,23 @@ func (s *Service) matchDelugeFiles(ctx context.Context, st delugeScope, in contr
 				continue
 			}
 			match := prepareDeluge(in, row, single, v, local, r, j, request, st.direct != nil, episodes)
-			if named || dated {
+			if target.matched.Number != 0 {
 				if st.sourceAssigned(local.File) {
 					continue
 				}
-				if dated {
-					match.job.ManualIdentity = dateIdentity
-					match.option.AirDate = broadcast.date
+				if target.airDate != "" {
+					match.job.ManualIdentity = target.dateIdentity
+					match.option.AirDate = target.airDate
 				} else {
-					match.job.ManualIdentity = delugeTitleIdentity(r.Media, matched)
-					match.option.EpisodeTitle = matched.Name
+					match.job.ManualIdentity = delugeTitleIdentity(r.Media, target.matched)
+					match.option.EpisodeTitle = target.matched.Name
 				}
 				// Bind the browser choice to this provider identity. Keep the original
 				// video key for the worker's check against Deluge's full file list.
 				match.option.Key = assignmentDigest(match.option.Key, match.job.ManualIdentity)
 			}
 			out = append(out, match)
-			if len(out) > 50 {
+			if len(out) > acquisition.MaxDelugeVideos {
 				return nil, failure(409, "Too many matching files. Check overlapping monitors and requests.")
 			}
 		}

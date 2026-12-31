@@ -1,5 +1,9 @@
 package contract
 
+// MaxDelugeVideos bounds complete, selected video lists from an existing
+// Deluge transfer, including subsequent worker and restore checks.
+const MaxDelugeVideos = 500
+
 // DelugeScan is private. A review narrows observations by normalized title
 // prefixes per client binding. Confirmation resolves just the opaque IDs.
 type DelugeScan struct {

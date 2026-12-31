@@ -2,9 +2,13 @@ package adapter
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
 func TestDelugeSelectedVideos(t *testing.T) {
@@ -66,5 +70,41 @@ func TestDelugeSelectedVideos(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDelugeBoxSetSelection(t *testing.T) {
+	var files []any
+	var priorities []int
+	var progress []float64
+	for i := 0; i <= contract.MaxDelugeVideos; i++ {
+		files = append(files, map[string]any{"index": i, "path": fmt.Sprintf("Show/Season %02d/S%02dE%02d.mkv", 1+i/20, 1+i/20, 1+i%20), "size": 100})
+		priorities = append(priorities, 1)
+		progress = append(progress, 1)
+	}
+	data, err := json.Marshal(map[string]any{"state": "Seeding", "is_finished": true, "progress": 100, "files": files, "file_priorities": priorities, "file_progress": progress})
+	var info delugeStatus
+	if err != nil || json.Unmarshal(data, &info) != nil {
+		t.Fatal("invalid fixture")
+	}
+	check := func(count int) {
+		t.Helper()
+		got := info.completion(Connection{}, medianame.PackEpisode{}, true)
+		if got.Status != "ambiguous" || got.Path != "" || len(got.Videos) != count {
+			t.Fatal(got.Status, len(got.Videos))
+		}
+		if count > 0 && got.Videos[count-1].Path != "Show/Season 25/S25E20.mkv" {
+			t.Fatal("lost the last selected file")
+		}
+	}
+	check(0) // never offer a truncated set
+	*info.FilePriorities[contract.MaxDelugeVideos] = 0
+	check(contract.MaxDelugeVideos)
+	info.FileProgress[contract.MaxDelugeVideos-1] = 0.95
+	check(0)
+	info.FileProgress[contract.MaxDelugeVideos-1] = 1
+	info.Files[contract.MaxDelugeVideos].Path = info.Files[0].Path
+	if got := info.completion(Connection{}, medianame.PackEpisode{}, true); got.Status != "unavailable" {
+		t.Fatal("skipped duplicate path", got.Status)
 	}
 }

@@ -132,7 +132,18 @@ if(box){
     if(names[ep.code])ep.name=names[ep.code]+".webm";
   }
 }
-const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(solidSeason?torrent(packTitle+packExtension,[{bytes:await readFile("/tmp/season.rar")}]):archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,episodes))}:null;
+// Put the requested files after the former 50-video cutoff. The watch
+// must skip earlier seasons. Manual review must retain all aired matches.
+const largePack=process.argv.includes("--large-pack");
+const extraFiles=[];
+if(largePack||process.argv.includes("--large-watch")){
+  const bytes=await readFile("/tmp/short.webm");
+  for(let n=4;n<=60;n++){
+    const code="S0"+(largePack?2:1)+"E"+String(n).padStart(2,"0");
+    extraFiles.push({name:"Fixture.Discovery.Series."+code+".webm",bytes});
+  }
+}
+const pack=series?{query:lateBatch?"Fixture Discovery Series 13-16":box?"Fixture Discovery Series":multi?"Fixture Discovery Series S02-S04":"Fixture Discovery Series S02",title:packTitle,tmdb:2000,...(solidSeason?torrent(packTitle+packExtension,[{bytes:await readFile("/tmp/season.rar")}]):archive?archived(packTitle,episodes.map((ep,i)=>["episode"+(i+1)+".webm","Season/"+ep.name])):torrent(packTitle,[...extraFiles,...episodes]))}:null;
 if(solidSeason||(lockedZIP&&series)){
   assert.ok(series&&process.argv.includes("--series-rule"));
   const folder="/config/discovery/archive-passwords";
@@ -2050,9 +2061,9 @@ async function checkRequestedDelugeImports(app,member){
   ]);
   assert.equal(response.status(),200);
   const page=await response.json();
-  assert.equal(page.options.length,combinedRequest?5:4);
+  assert.equal(page.options.length,combinedRequest?5:4+extraFiles.length);
   assert.ok(page.options.every(v=>v.approved_request));
-  assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3);
+  assert.equal(new Set(page.options.filter(v=>v.requested_episode).map(v=>v.id)).size,3+extraFiles.length);
   for(const secret of [movie.hash,mapping.remote,"/data/"])assert.ok(!JSON.stringify(page).includes(secret));
   const dialog=owner.getByRole("dialog",{name:"Import from Deluge"});
   if(matchTitles){
@@ -2069,6 +2080,22 @@ async function checkRequestedDelugeImports(app,member){
     assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await dialog.getByRole("checkbox",{name:/approved movie request/}).check();
+  if(largePack){
+    const filter=dialog.getByRole("searchbox",{name:"Filter Deluge matches"});
+    await filter.fill("s02e60");
+    await button(dialog,"Select unique matches").click();
+    await button(dialog,"Queue imports (2)").waitFor();
+    await filter.fill("s02e01");
+    assert.ok(await dialog.getByRole("checkbox",{name:/approved movie request/}).isChecked());
+    // Removing the pin also removes this filtered-out checkbox.
+    const last=dialog.getByRole("checkbox",{name:/S02E60/});
+    assert.ok(await last.isChecked());
+    await last.click();
+    await last.waitFor({state:"detached"});
+    await button(dialog,"Queue imports (1)").waitFor();
+    await filter.fill("s02e0");
+    console.log("PASS: filtered 60 aired episodes and kept earlier selections visible across searches");
+  }
   if(combinedRequest){
     const combined=dialog.getByRole("checkbox",{name:/S02E01-E02.*requested episode/});
     const singles=dialog.getByRole("checkbox",{name:/S02E0[12] .*requested episode/});
@@ -2114,9 +2141,14 @@ async function checkRequestedDelugeImports(app,member){
     button(owner,"Find in Deluge").click(),
   ]);
   const available=(await remaining.json()).options;
-  assert.equal(available.length,1);
-  assert.match(available[0].title,/S02E03/);
-  if(matchTitles)assert.equal(available[0].episode_title,"Unselected");
+  assert.equal(available.length,1+extraFiles.length);
+  const third=available.find(v=>v.title.includes("S02E03"));
+  assert.ok(third);
+  if(matchTitles)assert.equal(third.episode_title,"Unselected");
+  if(largePack){
+    assert.ok(available.some(v=>v.title.includes("S02E60")));
+    assert.equal((await readdir(seasonDir)).length,2);
+  }
   assert.equal(pack.fetches,0);
   assert.ok(await readBack(pack)>0);
   await member.bringToFront();
@@ -2141,7 +2173,7 @@ async function checkRequestedDelugeImports(app,member){
   assert.equal(await button(player,"Next S02E03").count(),0);
   await button(member,"Close player").click();
   await member.reload();
-  console.log("PASS: member played the two reviewed episodes after restart and only the remaining episode was offered for import");
+  console.log("PASS: member played the two reviewed episodes after restart and only unselected episodes were offered for import");
   if(existingParts)await checkExistingParts();
   else{
     const before=await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true});
@@ -3144,7 +3176,7 @@ async function checkLargeMovieList(app,member){
 let managerFixture;
 async function test(){
   if(staging)managerFixture=await (await import("./stage-wanted.mjs")).managers(partial,!!thirdGap);
-  run("node",["arr-fixture.mjs"],matchDates?{CASK_FIXTURE_EPISODE_IDS:"1"}:process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
+  run("node",["arr-fixture.mjs"],matchDates?{CASK_FIXTURE_EPISODE_IDS:"1",...(largePack?{CASK_FIXTURE_LONG_SEASON:"1"}:{})}:process.argv.includes("--large-list")?{CASK_FIXTURE_LARGE_LIST:"1"}:libraryEpisode?{CASK_FIXTURE_LIBRARY_BATCH:"1"}:lateBatch?{CASK_FIXTURE_ORDER:"irregular",CASK_FIXTURE_REORDER:"1",CASK_FIXTURE_LATE_BATCH:"1"}:multi?{CASK_FIXTURE_MULTI:"1"}:{});
   const daemon=await setupDaemon();
   if(existingDeluge){
     await mkdir(preMovieDir,{recursive:true});
@@ -3153,6 +3185,7 @@ async function test(){
       await mkdir(preMovieDir+"/"+movie.title,{recursive:true});
       for(const file of movieFiles)await writeFile(preMovieDir+"/"+movie.title+"/"+file.name,file.bytes,{flag:"wx"});
     }else await writeFile(preMovieDir+"/"+movie.title+".webm",originalVideo,{flag:"wx"});
+    for(const ep of extraFiles)await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes,{flag:"wx"});
     for(const [i,ep] of episodes.entries()){
       // Supply the boundary piece shared with the last selected video.
       const bytes=selective&&i===3?ep.bytes.subarray(0,65536):ep.bytes;
