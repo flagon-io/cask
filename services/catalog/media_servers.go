@@ -320,9 +320,9 @@ func mediaBrowserInventory(ctx context.Context, client *http.Client, source Sour
 			}
 			item := serverItem(source, id, kind, r.Name, r.Year, tmdb, tvdb)
 			if kind == "movie" {
-				title := medianame.Words(r.Name)
+				titleCut := medianame.EditionID(r.Name)
 				for _, version := range r.MediaSources {
-					if cut := medianame.EditionID(version.Name); cut != "" && medianame.Words(version.Name) != title && !slices.Contains(item.MovieEditions, cut) {
+					if cut := medianame.EditionID(version.Name); cut != "" && cut != titleCut && !slices.Contains(item.MovieEditions, cut) {
 						item.MovieEditions = append(item.MovieEditions, cut)
 					}
 				}

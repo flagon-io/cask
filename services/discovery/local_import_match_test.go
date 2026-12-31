@@ -93,7 +93,7 @@ func TestLocalImportMatching(t *testing.T) {
 	must(s.SetEnvironmentToken("test-token"))
 	must(s.ConfigureImports("/done", root, t.TempDir()))
 	names := []string{
-		"Film.2022.Extended.1080p.mkv", "The Show (2020)/Season 01/S01E01.webm", "The.Show.2020.S01E02.mkv",
+		"Film (2022) Extended Edition/Film.2022.Extended.1080p.mkv", "The Show (2020)/Season 01/S01E01.webm", "The.Show.2020.S01E02.mkv",
 		"The.Show.2020.S01E03.mkv", "Ambiguous (2022).mkv", "Common (2022).mkv",
 		"Other (2022) {tmdb-12}.mkv", "Private/opaque.webm", "Film (2022) [tmdbid-12].mkv",
 		"The.Show.2020.S01E01E02.webm", "The.Show.2020.S01E01-E03.mkv",

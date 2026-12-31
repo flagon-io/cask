@@ -32,6 +32,8 @@ func ValidEdition(kind, id string) bool {
 
 var editionExtra = regexp.MustCompile(`\b(samples?|trailers?|extras?|featurettes?|deleted scenes|behind the scenes|bonus|cd ?[0-9]+|part ?[0-9]+|s[0-9]+e[0-9]+)\b`)
 
+var conflictingEdition = regexp.MustCompile(`\b(?:alternate|uncut|imax|unofficial|not|without)\b`)
+
 var otherCut = regexp.MustCompile(`\b(?:cut|edition|uncut|alternate|imax)\b`)
 
 // UnlabelledEdition excludes conflicting cuts and extras even if the
@@ -55,7 +57,7 @@ func UnlabelledEdition(relative, title, year string) bool {
 // Match only normalized words after the title and year. Mixed cut labels
 // are insufficient evidence for selecting a particular movie version.
 func MatchesEdition(suffix, id string) bool {
-	if id == "" || editionExtra.MatchString(suffix) {
+	if id == "" || editionExtra.MatchString(suffix) || conflictingEdition.MatchString(suffix) {
 		return false
 	}
 	found := false
@@ -82,12 +84,7 @@ func EditionFile(name, title, year, id string) bool {
 // EditionPath expects a slash-separated path relative to the download root.
 func EditionPath(relative, title, year, id string) bool {
 	dir, name := path.Split(relative)
-	for folder := range strings.SplitSeq(dir, "/") {
-		if editionExtra.MatchString(Words(folder)) {
-			return false
-		}
-	}
-	return EditionFile(name, title, year, id)
+	return EditionFile(name, title, year, id) && compatibleEditionFolders(dir, title, year, id)
 }
 
 // MoviePartEdition checks the actual source of a numbered disc. A folder
@@ -96,9 +93,11 @@ func EditionPath(relative, title, year, id string) bool {
 func MoviePartEdition(relative, title, year, id string) bool {
 	dir, file := path.Split(relative)
 	stem, _, n, _ := MoviePart(strings.TrimSuffix(file, path.Ext(file)))
-	if n == 0 || !EditionFile(stem+".mkv", title, year, id) {
-		return false
-	}
+	return n != 0 && EditionFile(stem+".mkv", title, year, id) && compatibleEditionFolders(dir, title, year, id)
+}
+
+// A matching folder may repeat the cut, but cannot supply a missing file label.
+func compatibleEditionFolders(dir, title, year, id string) bool {
 	prefix := Words(title) + " " + year + " "
 	for folder := range strings.SplitSeq(dir, "/") {
 		if UnlabelledEdition(folder, title, year) {
@@ -113,11 +112,8 @@ func MoviePartEdition(relative, title, year, id string) bool {
 
 // DetectedEdition returns only an unambiguous cut from the movie filename.
 func DetectedEdition(relative, title, year string) string {
-	if !UnlabelledEdition(path.Dir(relative), title, year) {
-		return ""
-	}
 	for _, e := range editions {
-		if EditionFile(path.Base(relative), title, year, e.id) {
+		if EditionPath(relative, title, year, e.id) {
 			return e.id
 		}
 	}
@@ -136,13 +132,26 @@ func LibraryEdition(name string) string {
 	return ""
 }
 
-// EditionID accepts a standalone version label, never a substring of a
-// title, release name or arbitrary server annotation.
+// Servers can prepend or append a short technical description to an
+// edition name. Strip only one complete, recognized description.
+const versionFormat = `(?:720p|1080p|2160p|4k|uhd)(?: (?:hevc|avc|h264|h265|hdr10|hdr|sdr|dv|av1)){0,3}`
+
+var versionPrefix = regexp.MustCompile(`^` + versionFormat + ` `)
+var versionSuffix = regexp.MustCompile(` ` + versionFormat + `$`)
+
+// EditionID accepts a version label, never a substring of a title,
+// release name or arbitrary server annotation.
 func EditionID(label string) string {
 	if len(label) > 64 || strings.ContainsAny(label, "/\\") {
 		return ""
 	}
-	switch Words(label) {
+	name := Words(label)
+	if rest := versionPrefix.ReplaceAllString(name, ""); rest != name {
+		name = rest
+	} else {
+		name = versionSuffix.ReplaceAllString(name, "")
+	}
+	switch name {
 	case "theatrical", "theatrical cut", "theatrical edition", "theatrical version":
 		return "theatrical"
 	case "extended", "extended cut", "extended edition", "extended version":
