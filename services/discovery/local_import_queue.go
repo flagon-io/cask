@@ -39,7 +39,7 @@ func validLocalImports(items []localImport) bool {
 		}
 		if !validMonitor(monitorRecord{Media: p.Media}) || p.Media.TMDBID != p.Choice.TMDBID ||
 			p.Media.Kind != p.Choice.Kind || p.Media.MovieEdition != p.Choice.MovieEdition ||
-			p.Media.SeasonNumber != p.Choice.Season || p.Media.EpisodeNumber != p.Choice.Episode {
+			p.Media.SeasonNumber != p.Choice.Season || p.Media.EpisodeNumber != p.Choice.Episode || p.Media.EpisodeEnd != p.Choice.EpisodeEnd {
 			return false
 		}
 		if !filepath.IsLocal(p.Source.Path) || path.Clean(name) != name || !strings.HasPrefix(name, intakeDir+"/") ||
@@ -63,14 +63,15 @@ func (p localPlan) usesSource(src processing.Receipt) bool {
 func sameIntake(old localPlan, c contract.LocalImportChoice, src processing.Receipt) bool {
 	a := old.Choice
 	return old.usesSource(src) ||
-		a.Kind == c.Kind && a.TMDBID == c.TMDBID && a.Season == c.Season && a.Episode == c.Episode
+		a.Kind == c.Kind && a.TMDBID == c.TMDBID && a.Season == c.Season &&
+			a.Episode <= max(c.Episode, c.EpisodeEnd) && c.Episode <= max(a.Episode, a.EpisodeEnd)
 }
 
 func (st state) acceptsLocalImport(m contract.Media, src processing.Receipt, except string) bool {
 	if !st.canAddDirectVideo(m, time.Now().UTC()) || st.transferSourceAssigned(src) {
 		return false
 	}
-	c := contract.LocalImportChoice{Kind: m.Kind, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber}
+	c := contract.LocalImportChoice{Kind: m.Kind, TMDBID: m.TMDBID, Season: m.SeasonNumber, Episode: m.EpisodeNumber, EpisodeEnd: m.EpisodeEnd}
 	for _, v := range st.LocalImports {
 		if v.Job.ID != except && v.active() && sameIntake(v.Plan, c, src) {
 			return false
@@ -215,7 +216,7 @@ func (s *Service) publishLocal(ctx context.Context, item localImport, reserve in
 		check, cancel := context.WithTimeout(ctx, 25*time.Second)
 		defer cancel()
 		m, ep, err := s.intakeTarget(check, &intakeMetadata{}, p.Choice, p.Source)
-		if err != nil || assignmentIdentity(p.Media, ep) != p.Identity || assignmentIdentity(m, ep) != p.Identity ||
+		if err != nil || ep.identity(p.Media) != p.Identity || ep.identity(m) != p.Identity ||
 			s.monitorAvailability(check, m, fulfillmentJob{}) != "no_match" || p.Source.DownloadHealth(s.roots.downloads) != "verified" {
 			return false
 		}

@@ -97,25 +97,34 @@ func (s *Service) delugeEpisode(ctx context.Context, seasons delugeSeasons, st d
 	if err != nil {
 		return r, none, err
 	}
+	episodes, date := episodeLineup(list, span)
+	r.Media.ReleaseDate = date
+	if len(episodes) == 0 || st.direct != nil && !st.canAddDirectVideo(r.Media, now) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
+		return r, none, nil
+	}
+	return r, episodes, nil
+}
+
+func episodeLineup(list contract.Season, span medianame.Span) ([]contract.Episode, string) {
 	// Bind the review to the whole lineup in episode order, even if the
 	// provider returned it in a different order. A gap invalidates the file.
 	episodes := make([]contract.Episode, span.Last-span.First+1)
-	r.Media.ReleaseDate = ""
+	var date string
 	for _, ep := range list.Episodes {
 		if ep.Number < span.First || ep.Number > span.Last {
 			continue
 		}
 		i := ep.Number - span.First
 		if episodes[i].Number != 0 || ep.AirDate == "" {
-			return r, none, nil
+			return nil, ""
 		}
 		episodes[i] = ep
-		r.Media.ReleaseDate = max(r.Media.ReleaseDate, ep.AirDate)
+		date = max(date, ep.AirDate)
 	}
-	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) || st.direct != nil && !st.canAddDirectVideo(r.Media, now) || !released(r.Media, now) || !validMonitor(monitorRecord{Media: r.Media}) {
-		return r, none, nil
+	if slices.ContainsFunc(episodes, func(ep contract.Episode) bool { return ep.Number == 0 }) {
+		return nil, ""
 	}
-	return r, episodes, nil
+	return episodes, date
 }
 
 // A review token groups alternative copies of one episode. Only a confirmed

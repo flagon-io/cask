@@ -56,17 +56,30 @@ func TestLocalImportBatch(t *testing.T) {
 			fmt.Fprint(w, `{"id":42,"name":"The Show","first_air_date":"2020-01-01"}`)
 		case "/tv/42/season/1":
 			fmt.Fprintf(w, `{"season_number":1,"episodes":[{"id":%d,"name":"Arrival","season_number":1,"episode_number":2,"air_date":"2020-05-02"}]}`, providerID.Load())
+		case "/tv/42/season/2":
+			fmt.Fprintf(w, `{"season_number":2,"episodes":[
+    {"id":203,"name":"Finale","season_number":2,"episode_number":3,"air_date":"2021-03-01"},
+    {"id":201,"name":"First","season_number":2,"episode_number":1,"air_date":"2021-01-01"},
+    {"id":%d,"name":"Middle","season_number":2,"episode_number":2,"air_date":"2021-02-01"}]}`, providerID.Load())
 		case "/v1/availability":
 			var q catalog.AvailabilityQuery
-			if r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 || r.URL.Query().Get("fresh") != "true" {
+			if r.Header.Get("Authorization") != "Bearer internal" || json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Items) != 1 && len(q.Items) != 3 || r.URL.Query().Get("fresh") != "true" {
 				t.Error("missing ownership check")
 				return
 			}
-			state := "no_match"
-			if reads.Add(1) == claimAt.Load() {
-				state = "managed"
+			var matches catalog.AvailabilityResult
+			claimed := reads.Add(1) == claimAt.Load()
+			for i, id := range q.Items {
+				if len(q.Items) == 3 && (id.Season != 2 || id.Episode != i+1) {
+					t.Error("unexpected range", q.Items)
+				}
+				state := "no_match"
+				if claimed && i == len(q.Items)/2 {
+					state = "managed"
+				}
+				matches.Items = append(matches.Items, catalog.AvailabilityMatch{MediaIdentity: id, State: state})
 			}
-			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: q.Items[0], State: state}}})
+			json.NewEncoder(w).Encode(matches)
 		case "/v1/availability/invalidate":
 			fmt.Fprint(w, "{}")
 		default:
@@ -220,5 +233,70 @@ func TestLocalImportBatch(t *testing.T) {
 	must(err)
 	if files.Files[0].LastStatus != "imported" || files.Files[1].LastStatus != "imported" {
 		t.Fatal("lost import history")
+	}
+
+	// One physical copy must pass identity and ownership checks for every episode.
+	providerID.Store(202)
+	name := "The.Show.S02E01-E03.mkv"
+	single := "The.Show.S02E02.mkv"
+	for _, f := range []string{name, single} {
+		must(os.WriteFile(filepath.Join(dir, f), original, 0600))
+	}
+	files, err = s.localImportFiles(ctx)
+	must(err)
+	var combined, middle contract.LocalImportChoice
+	for _, f := range files.Files {
+		c := contract.LocalImportChoice{SourceKey: f.SourceKey, Kind: "series", TMDBID: 42, Season: f.Season, Episode: f.Episode, EpisodeEnd: f.EpisodeEnd}
+		switch f.Name {
+		case name:
+			combined = c
+		case single:
+			middle = c
+		}
+	}
+	if combined.Episode != 1 || combined.EpisodeEnd != 3 || middle.Episode != 2 {
+		t.Fatal("wrong range", combined, middle)
+	}
+	truncated, expanded := combined, middle
+	truncated.EpisodeEnd = 0
+	expanded.EpisodeEnd = 3
+	for _, choices := range [][]contract.LocalImportChoice{{truncated}, {expanded}, {combined, middle}, {middle, combined}} {
+		if _, err := s.reviewLocalImports(ctx, contract.LocalImportSelection{Choices: choices}); err == nil {
+			t.Fatal("accepted overlap or modified range", choices)
+		}
+	}
+	write = preview(combined)
+	providerID.Store(999)
+	if _, err := s.queueLocalImports(ctx, write); err == nil {
+		t.Fatal("accepted changed middle episode")
+	}
+	providerID.Store(202)
+	_, err = s.queueLocalImports(ctx, write)
+	must(err)
+	s = open()
+	if _, err := s.reviewLocalImports(ctx, contract.LocalImportSelection{Choices: []contract.LocalImportChoice{middle}}); err == nil {
+		t.Fatal("queue failed to reserve middle episode")
+	}
+	claimAt.Store(reads.Load() + 2)
+	process()
+	failed = s.state.LocalImports[7].Job
+	if failed.Status != "failed" {
+		t.Fatal("ignored ownership change", failed)
+	}
+	if _, err := os.Stat(filepath.Join(dst, failed.Destination)); !os.IsNotExist(err) {
+		t.Fatal("published an overlapping range")
+	}
+	_, err = s.queueLocalImports(ctx, preview(combined))
+	must(err)
+	process()
+	job := s.state.LocalImports[8].Job
+	if job.Status != "imported" || job.EpisodeTitle != "E01 First / E02 Middle / E03 Finale" || !strings.HasSuffix(job.Destination, "S02E01-E03.mkv") {
+		t.Fatal(job)
+	}
+	for _, file := range []string{filepath.Join(dst, job.Destination), filepath.Join(dir, name)} {
+		data, err := os.ReadFile(file)
+		if err != nil || !bytes.Equal(data, original) {
+			t.Fatal("combined video changed", err)
+		}
 	}
 }

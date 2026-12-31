@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/ui/panel";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { episodeCode } from "./episode-code";
 import { editions } from "./movie-editions";
 import { TitlePicker } from "./deluge-import";
 import { videoSize } from "./monitor-maintenance";
@@ -164,7 +165,7 @@ function ImportPanel({close}: {close: () => void}) {
       <TitlePicker local series={marked.length > 1 || !!marked[0]?.episode} select={({label,title}) => {
         if (title.kind === "movie" && (marked.length !== 1 || marked[0].episode)) return setError("Choose one movie file without an episode label.");
         setPicks([...picks, ...marked.map(file => ({file, label:title.movie_edition ? label + " / " + editions[title.movie_edition as keyof typeof editions] : label, choice:{
-          source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode,
+          source_key:file.source_key, kind:title.kind, tmdb_id:title.tmdb_id, movie_edition:title.movie_edition as S["LocalImportChoice"]["movie_edition"], season:file.season, episode:file.episode, episode_end:file.episode_end,
         }}))]);
         setNotes(Object.fromEntries(Object.entries(notes).filter(([key])=>!marked.some(f=>f.source_key===key))));
         setMarked([]); setFinding(false); setError(""); setQuery("");
@@ -179,7 +180,7 @@ function ImportPanel({close}: {close: () => void}) {
             onClick={() => void submit("preview")}>Review destinations</Button></div>
         <ol>{picks.map(({file, label, choice},i)=><li key={file.source_key}>
           <div><strong>{i+1}. {file.name}</strong><small>{label}</small>
-            {choice.kind === "series" && <div className="flex flex-wrap gap-2">
+            {choice.episode_end ? <small>{episodeCode(choice)} in one file</small> : choice.kind === "series" && <div className="flex flex-wrap gap-2">
               {(["season","episode"] as const).map(k => <label key={k}>{k === "season" ? "Season" : "Episode"}
                 <Input type="number" className="w-24" min={k === "season" ? 0 : 1} max={k === "season" ? 999 : 9999}
                   disabled={busy || !!file.episode} aria-label={k+" for "+file.name}
@@ -200,7 +201,7 @@ function ImportPanel({close}: {close: () => void}) {
         <div className="actions">
           <Button variant="secondary" disabled={busy || !marked.length} onClick={()=>void submit("match")}>Auto-match selected ({marked.length})</Button>
         </div>
-        <p>Use a movie title and year or a series name and episode code such as S02E01. Check suggested titles before importing.</p>
+        <p>Use a movie title and year or a series name and episode code such as S02E01 or S02E01-E03. Check suggested titles before importing.</p>
         {Object.keys(notes).length > 0 && <p role="status">{Object.keys(notes).length} {Object.keys(notes).length === 1 ? "file needs" : "files need"} manual matching. Select one movie or episodes of the same series and choose Match selected.</p>}
         {handled.length > 0 && <label className="monitor-check"><input type="checkbox" checked={showImported}
           onChange={e=>setShowImported(e.target.checked)}/>Show queued and previously imported files ({handled.length})</label>}
