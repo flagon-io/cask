@@ -11,6 +11,39 @@ import (
 	"testing"
 )
 
+func TestCollectedComicIssues(t *testing.T) {
+	for _, tc := range []struct {
+		labels, state, gaps string
+	}{
+		{"Sunrise #01-3,Sunrise #4,Sunrise #4.5", "complete", ""},
+		{"#2-#3,Issue 1.5", "incomplete", "1,4"},
+		{"#4,Issue 2,01 - Pilot,#0.5", "incomplete", "3"},
+		{"#1-3,#2", "conflict", ""},
+		{"#2-4,#1-2", "conflict", ""},
+		{"#1.5,#01.50", "conflict", ""},
+		{"#4-1", "conflict", ""},
+		{"#1-5", "conflict", ""},
+		{"#1-2.5", "unverified", ""},
+		{"#1 and #3", "unverified", ""},
+		{"Sunrise 2025", "unverified", ""},
+	} {
+		g := newCollectionGroup("comics", "Sunrise [issues-4]")
+		labels := strings.Split(tc.labels, ",")
+		for _, label := range labels {
+			g.add("comics", label, "cbz", 1, false, false, collectionTags{})
+		}
+		got := g.finish("comics")
+		if got.Files != len(labels) || got.State != tc.state || strings.Join(got.Gaps, ",") != tc.gaps || got.Missing != len(got.Gaps) {
+			t.Fatalf("%s: %+v", tc.labels, got)
+		}
+	}
+	g := newCollectionGroup("comics", "Sunrise [issues-10000]")
+	g.add("comics", "#30-9999", "pdf", 1, false, false, collectionTags{})
+	if got := g.finish("comics"); got.Missing != 30 || len(got.Gaps) != 20 || got.Gaps[19] != "20" {
+		t.Fatal(got)
+	}
+}
+
 func collectionFile(t *testing.T, dir, path string) {
 	t.Helper()
 	p := filepath.Join(dir, path)

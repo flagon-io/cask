@@ -40,6 +40,24 @@ func tagBook(t *testing.T, target, doc string) {
 	}
 }
 
+func TestFictionBookHeader(t *testing.T) {
+	const doc = `<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><stylesheet/><description>
+<title-info><book-title>Morning</book-title><author><first-name>Mo</first-name><last-name>Lane</last-name></author><author><nickname>Sky</nickname></author><lang>en</lang></title-info>
+<publish-info><publisher>North</publisher><isbn>978-0-306-40615-7</isbn></publish-info></description><body><isbn>wrong</isbn></body></FictionBook>`
+	read := func(s string) collectionTags { return fb2Tags(strings.NewReader(s)) }
+	if got := read(doc); got.Title != "Morning" || got.Creator != "Mo Lane, Sky" || got.Language != "en" || got.Publisher != "North" || got.ProviderID != "isbn:9780306406157" || got.Conflict {
+		t.Fatal(got)
+	}
+	for _, bad := range []string{"<!DOCTYPE FictionBook>" + doc, strings.Repeat(" ", 512<<10) + doc, "<FictionBook><body>" + doc, "<FictionBook><description>"} {
+		if !read(bad).Unreadable {
+			t.Fatal("invalid or oversized header accepted")
+		}
+	}
+	if !read(strings.Replace(doc, "</publish-info>", "<isbn>9780131103627</isbn></publish-info>", 1)).Conflict {
+		t.Fatal("conflicting editions accepted")
+	}
+}
+
 func TestEmbeddedBookIdentityAndCache(t *testing.T) {
 	root := t.TempDir()
 	s := &Service{library: root, configPath: filepath.Join(t.TempDir(), "catalog.json")}

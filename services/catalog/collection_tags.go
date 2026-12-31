@@ -68,7 +68,7 @@ func (c *tagCache) save(ctx context.Context, tx *sql.Tx, kind string) error {
 
 func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, format string, info fs.FileInfo) (collectionTags, error) {
 	var out collectionTags
-	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && format == "epub")
+	eligible := kind == "music" || kind == "audiobooks" || (kind == "books" && (format == "epub" || format == "fb2"))
 	if c == nil || info.Size() == 0 || !eligible {
 		return out, nil
 	}
@@ -106,6 +106,8 @@ func (c *tagCache) read(ctx context.Context, dir *os.Root, folder, name, kind, f
 	}
 	if format == "epub" {
 		out = epubTags(f, info.Size())
+	} else if format == "fb2" {
+		out = fb2Tags(f)
 	} else {
 		out = audioTags(ctx, f, kind)
 	}
