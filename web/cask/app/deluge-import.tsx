@@ -14,6 +14,75 @@ type S = components["schemas"];
 type Transfer = S["AcquisitionTransfer"];
 type Option = S["DelugeImportOption"] | S["WantedDelugeOption"];
 
+export function DelugeRequestWatch({ item, refresh }: { item: S["Request"]; refresh: () => void }) {
+  const follow = item.deluge_follow;
+  const [open, setOpen] = useState(false);
+  const [queues, setQueues] = useState<S["MovieEndpoint"][]>();
+  const [binding, setBinding] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open || follow?.binding) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void (async () => {
+      try {
+        const api = await authenticatedApiClient();
+        const { data } = await api.GET("/api/v1/movie-automation", { signal, cache: "no-store" });
+        if (signal.aborted) return;
+        if (!data?.endpoints_available) throw new Error();
+        const available = data.endpoints.deluge_queues ?? [];
+        setQueues(available);
+        if (!data.can_import || !available.length) { setQueues([]); setError("Configure library imports and enable a Deluge queue in Sources & clients."); }
+        else if (available.length === 1) setBinding(available[0].binding);
+      } catch {
+        if (!signal.aborted) setError("Could not load Deluge queues.");
+      }
+    })();
+    return () => controller.abort();
+  }, [open, follow?.binding]);
+
+  async function save(action: S["DelugeFollowWrite"]["action"]) {
+    setBusy(true);
+    setError("");
+    try {
+      const api = await authenticatedApiClient();
+      const { data, error } = await api.PUT("/api/v1/monitors/deluge-imports/follow", {
+        body: { action, request_id: item.id, revision: follow?.revision ?? 0, binding: action === "start" ? binding : undefined },
+      });
+      if (!data) return setError(error?.detail ?? "Could not change the watch.");
+      setOpen(false);
+      refresh();
+    } catch { setError("Could not reach Requests."); }
+    finally { setBusy(false); }
+  }
+
+  return <>
+    <Button variant="secondary" onClick={() => { setBinding(""); setQueues(undefined); setError(""); setOpen(true); }}>
+      {follow?.binding ? "Manage Deluge watch" : "Watch Deluge"}
+    </Button>
+    {open && <Review title="Watch Deluge" busy={busy} error={error} close={() => setOpen(false)}
+      disabled={!follow?.binding && !binding} commit={follow?.binding ? "Stop watching" : "Start watching"}
+      apply={() => void save(follow?.binding ? "stop" : "start")}>
+      <p><strong>{item.media.title}</strong> {item.season !== undefined && (item.season === 0 ? "Specials" : "Season " + item.season)}</p>
+      {follow?.binding ? <>
+        <p>Watching {follow.client}. {follow.message || "Check pending."}</p>
+        <p>Stopping leaves queued imports, files and torrents in place.</p>
+        <Button variant="secondary" disabled={busy} onClick={() => void save("check")}>Check queue now</Button>
+      </> : <>
+        <p>Every 15 minutes, automatically import {item.media.kind === "movie" ? "one matching completed movie, then stop" : "matching aired episodes as they arrive"} from this queue into your library. Cask leaves the originals in Deluge and never starts downloads from this watch.</p>
+        <p>Matches use filenames and measured resolution. Review multiple copies in Find in Deluge.</p>
+        {!queues && !error && <p>Loading queues...</p>}
+        {!!queues?.length && <><p>Deluge queue</p><SelectField aria-label="Deluge queue" value={binding} onValueChange={setBinding}>
+          {queues.length > 1 && <SelectItem value="" disabled>Choose a queue</SelectItem>}
+          {queues.map(q => <SelectItem key={q.binding} value={q.binding}>{q.name}</SelectItem>)}
+        </SelectField></>}
+      </>}
+    </Review>}
+  </>;
+}
+
 function coveredIDs(option: Option) {
   return [option.id, ...(option.additional_episodes ?? [])];
 }

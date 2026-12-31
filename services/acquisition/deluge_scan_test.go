@@ -64,12 +64,12 @@ func TestScanDelugeBacklog(t *testing.T) {
 	cfg, _ := s.connection(c.ID)
 	ctx := t.Context()
 	stale := contract.DelugeScan{Titles: map[string][]string{"old-binding": {"planet"}}}
-	if _, err := s.scanDeluge(ctx, stale); err != nil || observations.Load() != 0 {
+	if page, err := s.scanDeluge(ctx, stale); err != nil || page.Observed != 0 || observations.Load() != 0 {
 		t.Fatal("queried a different client", err)
 	}
 	in := contract.DelugeScan{Titles: map[string][]string{cfg.binding(): {"planet"}}}
 	first, err := s.scanDeluge(ctx, in)
-	if err != nil || len(first.Sources) != 6 || first.Next == "" || first.Complete != 107 || first.Skipped != 0 || first.Unavailable != 0 {
+	if err != nil || first.Observed != 1 || len(first.Sources) != 6 || first.Next == "" || first.Complete != 107 || first.Skipped != 0 || first.Unavailable != 0 {
 		t.Fatal("first page", err, len(first.Sources), first.Complete, first.Skipped, first.Unavailable)
 	}
 	in.After = first.Next

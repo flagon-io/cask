@@ -1,0 +1,172 @@
+package discovery
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/flagon-io/cask/pkg/ident"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	catalog "github.com/flagon-io/cask/services/catalog/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+)
+
+func TestDelugeFollow(t *testing.T) {
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(name); err != nil {
+			t.Skip(name + " required")
+		}
+	}
+	ctx := t.Context()
+	downloads, library, db := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "state.json")
+	name := "Film.2023.1080p.WEB.mkv"
+	if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", filepath.Join(downloads, name)).CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+	info, err := os.Stat(filepath.Join(downloads, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _ := ident.NewV7()
+	binding := strings.Repeat("a", 64)
+	id := strings.Repeat("b", 32)
+	title := contract.Media{Kind: "movie", TMDBID: 12, Title: "Film", Year: "2023", ReleaseDate: "2023-01-01"}
+	source := func(h string) acquisition.DelugeSource {
+		hash := strings.Repeat(h, 40)
+		return acquisition.DelugeSource{
+			ExistingTransfer: acquisition.ExistingTransfer{ClientID: client, TransferID: acquisition.ObservationID(client, hash)},
+			Snapshot:         acquisition.DelugeSnapshot{Lookup: acquisition.TransferLookup{ClientID: client, ClientBinding: binding, ClientRevision: 1, Hash: hash}, Filename: name, File: acquisition.TransferFile{Status: "ready", Directory: "/done", Path: name, Size: info.Size()}},
+		}
+	}
+	var reads atomic.Int32
+	var mode atomic.Value
+	mode.Store("offline")
+	inspecting, resume := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer internal" {
+			t.Error("missing internal auth")
+		}
+		switch r.URL.Path {
+		case "/v1/movie/endpoints":
+			json.NewEncoder(w).Encode(acquisition.MovieEndpoints{DelugeQueues: []acquisition.MovieEndpoint{{Name: "Queue", Binding: binding}}})
+		case "/v1/movie/deluge-scan":
+			var in acquisition.DelugeScan
+			if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Titles) != 1 || len(in.Titles[binding]) != 1 || in.Titles[binding][0] != "film" || len(in.RequestTitles)+len(in.Selected) != 0 {
+				t.Error("widened scope")
+			}
+			n := reads.Add(1)
+			p := acquisition.DelugePage{Observed: 1, Sources: []acquisition.DelugeSource{source("f")}}
+			switch mode.Load() {
+			case "offline":
+				p.Observed = 0
+			case "truncated":
+				p.Truncated = true
+			case "skipped":
+				p.Skipped = 1
+			case "changed":
+				if n == 2 {
+					p.Sources[0] = source("d")
+				}
+			case "duplicate":
+				if in.After == "" {
+					p.Next = strings.Repeat("c", 64)
+				} else {
+					p.Sources[0] = source("d")
+				}
+			case "stop":
+				if n == 2 {
+					close(inspecting)
+					<-resume
+				}
+			}
+			json.NewEncoder(w).Encode(p)
+		case "/v1/availability":
+			if r.URL.Query().Get("fresh") != "true" {
+				t.Error("cached availability")
+			}
+			state := "no_match"
+			if mode.Load() == "owned" {
+				state = "managed"
+			}
+			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{{MediaIdentity: catalog.MediaIdentity{Kind: "movie", TMDBID: 12}, State: state}}})
+		default:
+			t.Error("unexpected upstream operation", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	open := func() *Service {
+		s, err := Open(db, srv.URL)
+		if err != nil || s.ConnectCatalog(srv.URL, "internal") != nil || s.ConnectAcquisition(srv.URL) != nil || s.ConfigureImports("/done", downloads, library) != nil {
+			t.Fatal("setup", err)
+		}
+		return s
+	}
+	s := open()
+	s.state.Requests = []contract.Request{{ID: id, Media: title, Status: "pending", UpdatedAt: "2026-01-01T00:00:00Z"}}
+	start := contract.DelugeFollowWrite{RequestID: id, Action: "start", Binding: binding}
+	if _, err := s.configureDelugeFollow(ctx, start); err == nil {
+		t.Fatal("watched pending request")
+	}
+	s.state.Requests[0].Status = "approved"
+	if _, err := s.configureDelugeFollow(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	now := time.Now().UTC()
+	for _, m := range []string{"offline", "truncated", "skipped", "duplicate", "owned", "changed"} {
+		reads.Store(0)
+		mode.Store(m)
+		if err := s.checkDelugeFollow(ctx, now); err != nil || reads.Load() == 0 || len(s.state.Jobs) != 0 || s.state.DelugeFollows[id].Message == "" {
+			t.Fatal(m, reads.Load(), err)
+		}
+		n := reads.Load()
+		if err := s.checkDelugeFollow(ctx, now.Add(time.Minute)); err != nil || reads.Load() != n {
+			t.Fatal("retried before deadline", m)
+		}
+		now = now.Add(16 * time.Minute)
+	}
+	reads.Store(0)
+	mode.Store("stop")
+	finished := make(chan error, 1)
+	go func() { finished <- s.checkDelugeFollow(ctx, now) }()
+	select {
+	case <-inspecting:
+	case err := <-finished:
+		t.Fatal("verification skipped", err)
+	case <-time.After(10 * time.Second):
+		close(resume)
+		t.Fatal("verification timeout")
+	}
+	stopped, stopErr := s.configureDelugeFollow(ctx, contract.DelugeFollowWrite{Action: "stop", RequestID: id, Revision: 1})
+	close(resume)
+	if err := <-finished; err != nil || stopErr != nil || len(s.state.Jobs) != 0 || s.state.DelugeFollows[id].Binding != "" {
+		t.Fatal("import after stop", err, stopErr)
+	}
+	if _, err := s.configureDelugeFollow(ctx, start); err == nil {
+		t.Fatal("stale start")
+	}
+	start.Revision = stopped.Revision
+	if _, err := s.configureDelugeFollow(ctx, start); err != nil {
+		t.Fatal(err)
+	}
+	reads.Store(0)
+	mode.Store("success")
+	if err := s.checkDelugeFollow(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	job := s.state.Jobs[id]
+	if job.Display.Status != "waiting" || !job.AutoCopy || job.ManualSource == nil || job.ClientBinding != binding || job.Hash != strings.Repeat("f", 40) || s.state.DelugeFollows[id].Binding != "" || reads.Load() != 2 {
+		t.Fatal("missing verified import", job.Display, reads.Load())
+	}
+	if err := s.checkDelugeFollow(ctx, now.Add(time.Hour)); err != nil || reads.Load() != 2 {
+		t.Fatal("repeated import", err)
+	}
+}

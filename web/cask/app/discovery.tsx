@@ -5,7 +5,7 @@ import { HomeActivity, type ActivityProps } from "./home-activity";
 import { useWatchlist, SaveTitle, WatchlistError } from "./watchlist";
 import { BlockAction } from "./blocklist";
 import { MovieDates, windowLabels } from "./movie-dates";
-import { FindInDeluge } from "./deluge-import";
+import { DelugeRequestWatch, FindInDeluge } from "./deluge-import";
 import { RequestConversation } from "./request-conversation";
 import { RequestEpisodes } from "./request-episodes";
 import { BrowserAlerts } from "./browser-alerts";
@@ -407,7 +407,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
   },[page,revision,status]);
   const hasImports = list?.items?.some(item=>item.episode_progress?.active || item.fulfillment && ["waiting","importing"].includes(item.fulfillment.status)) ?? false;
   const hasSearches = list?.items?.some(item=>item.episode_progress || item.fulfillment?.status==="monitoring" || !!item.fulfillment?.next_search_at) ?? false;
-  const hasActive = list?.items?.some(item=>item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
+  const hasActive = list?.items?.some(item=>item.deluge_follow?.binding && !item.deluge_follow.message || item.fulfillment && !item.fulfillment.next_search_at && ["queued","dispatching","retrying","reconciling","monitoring"].includes(item.fulfillment.status)) ?? false;
   const awaitingReview = !admin && list?.items?.some(item=>item.status==="pending");
   useEffect(()=>{
     if(loading || pending || (!hasActive&&!hasImports&&!hasSearches&&!awaitingReview))return;
@@ -524,11 +524,13 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
                 : " Review the current request and movie rule before trying again."}
             </p>
           )}
-          {item.episode_progress?<EpisodeProgress progress={item.episode_progress}/>:item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
+          {admin && item.deluge_follow?.binding && <small className="muted">Watching {item.deluge_follow.client}. {item.deluge_follow.message || "Check pending."} {item.deluge_follow.next_check && <>Next check {new Date(item.deluge_follow.next_check).toLocaleString()}.</>}</small>}
+          {item.deluge_follow?.binding && !item.episode_progress ? null : item.episode_progress?<EpisodeProgress progress={item.episode_progress}/>:item.status==="approved"&&!item.fulfillment&&<small className="muted">{item.season===undefined?"Awaiting fulfillment":
             admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
           <RequestPlayback item={item}/>
           <RequestEpisodes item={item}/>
+          {admin && item.status==="approved" && !item.fulfillment && (item.deluge_follow?.binding || enabledRoutes && !enabledRoutes.includes(item.media.kind)) && <DelugeRequestWatch item={item} refresh={refreshRequests}/>}
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}
           <Button variant="secondary" onClick={()=>setThread(item)}>
             {item.open_issue ? "Open issue" : "Discussion"}{item.conversation_count ? " ("+item.conversation_count+")" : ""}

@@ -90,6 +90,10 @@ type DelugeReviewInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.DelugeReview
 }
+type DelugeFollowInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.DelugeFollowWrite
+}
 type WantedDelugeScanInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	Body          contract.WantedDelugeScan
@@ -242,6 +246,9 @@ func registerMonitors(hapi huma.API, cfg Config, base *url.URL, verifier *auth.V
 		}
 		u.RawQuery = q.Encode()
 		return paged(discoveryCall[contract.Monitors](ctx, cfg, verifier, client, &u, "GET", i.Authorization, nil, true))
+	})
+	huma.Register(hapi, op("follow-request-in-deluge", "PUT", "monitors/deluge-imports/follow", "Watch a Deluge queue for an approved request or stop watching"), func(ctx context.Context, i *DelugeFollowInput) (*connectionOutput[contract.DelugeFollow], error) {
+		return discoveryCall[contract.DelugeFollow](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "follow"), "PUT", i.Authorization, i.Body, true)
 	})
 	huma.Register(hapi, op("find-wanted-in-deluge", "POST", "monitors/deluge-imports/scan", "Scan completed Deluge transfers for Wanted monitors and approved requests"), func(ctx context.Context, i *WantedDelugeScanInput) (*connectionOutput[contract.WantedDelugePage], error) {
 		return discoveryCall[contract.WantedDelugePage](ctx, cfg, verifier, client, monitors.JoinPath("deluge-imports", "scan"), "POST", i.Authorization, i.Body, true)

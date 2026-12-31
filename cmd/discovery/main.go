@@ -44,6 +44,7 @@ func main() {
 	go s.RunRelay(ctx)
 	go s.RunFulfillment(ctx)
 	go s.RunMovieSearches(ctx)
+	go s.RunDelugeFollows(ctx)
 	go s.RunMetadataRefresh(ctx)
 	go s.RunWatchlists(ctx)
 	go s.RunReleaseFeeds(ctx)

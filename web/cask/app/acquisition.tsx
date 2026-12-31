@@ -165,7 +165,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       <Label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn || body.read_only_deluge?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</Label>
       {body.kind==="deluge"&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" checked={!!body.read_only_deluge} onChange={e=>setBody({...body,read_only_deluge:e.target.checked})}/>Read-only Deluge queue</Label>
-        <small>Inspect completed downloads and import reviewed files into your library. Blocks new downloads and cross-seeding from Cask. Changing the connection revision requires reviewing existing jobs.</small>
+        <small>Import completed videos manually or through watches you enable in Requests. Blocks new downloads and cross-seeding from Cask. Review jobs and restart watches after editing this connection.</small>
         <Label className="check-label"><input type="checkbox" disabled={body.read_only_deluge} checked={!!body.protect_seeding} onChange={e=>setBody({...body,protect_seeding:e.target.checked})}/>Keep new torrents seeding past the ratio limit</Label>
         <small>Disable Deluge's ratio stop and removal rules for new Cask downloads. They can keep using disk space and upload bandwidth until you stop them. Existing torrents keep their settings.</small>
         <Label htmlFor="archive-limit">Maximum unpacked video size (GiB)</Label>

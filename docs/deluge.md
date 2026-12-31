@@ -3,6 +3,7 @@
 [Quick start](../README.md#quick-start) · [Connect a client](clients.md) · [Download approvals](automation.md) · [Tested workflows](replacement.md#deluge-replacement-progress)
 
 - [Find Wanted movies and episodes in Deluge](#find-wanted-movies-and-episodes-in-deluge)
+- [Watch Deluge for approved requests](#watch-deluge-for-approved-requests)
 - [Import a torrent already in Deluge](#import-a-torrent-already-in-deluge)
 - [Import a movie or season from a Deluge archive](#import-a-movie-or-season-from-a-deluge-archive)
 - [Cross-seed an existing Deluge transfer](#cross-seed-an-existing-deluge-transfer)
@@ -31,6 +32,18 @@ Cask checks active and paused monitors across all Wanted pages, regardless of th
 Check the client, torrent, file, measured resolution and size. **Select unique matches** selects the first 12 requests or monitors with only one candidate in the loaded results. For multiple copies, select a specific file. An episode such as `The.Show.S02.COMPLETE/S02E03.mkv` can use the title from its immediate season folder inside the torrent. A conflicting title or season cannot supply a match.
 
 Confirm and queue up to 12 videos from any combination of transfers. Cask verifies every selected file and its monitor or request before saving the batch together. If a selection changed, review again. After queueing, each import runs independently with its own status and retry in Wanted or Requests. Deluge keeps the originals.
+
+## Watch Deluge for approved requests
+
+Use a watch when another tool or person adds torrents to Deluge. An administrator can have Cask import matching completed videos, including future episodes, without an indexer. Read-only Deluge connections work. This writes to your library and leaves Deluge jobs and their files alone.
+
+1. Configure the download mapping and library imports. Approve the movie, season or series in **Requests** without starting a download or delegating the title.
+2. On the approved request, choose **Watch Deluge**, select one queue and choose **Start watching**. A movie must already be released. The first check runs automatically.
+3. Watch the request for import progress. A movie watch ends when its job is queued. A season or series watch looks for newly completed aired episodes about every 15 minutes. Under **Manage Deluge watch**, choose **Check queue now** to bring the next check forward or **Stop watching** to leave existing jobs and imports in place.
+
+Cask looks for completed torrents starting with the requested title. It checks filenames, measured resolution, the requested quality and episode dates. Whole-series watches exclude specials. Each check queues up to 12 files and rechecks the queue and ownership before import. A paused episode monitor or subscription still owns its scope. If a combined video overlaps individual copies, use **Find in Deluge** to choose between them. Video contents cannot establish the title or cut.
+
+A changed connection needs a new watch. An incomplete scan holds imports for review, including when more than 60 torrents match the title prefix, the queue exceeds 5,000 transfers, or an eligible file cannot be inspected. Each transfer supports up to 50 videos and 12 matching seasons. Use manual review for large collections, unlabelled files or archives.
 
 ## Import a torrent already in Deluge
 

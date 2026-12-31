@@ -95,3 +95,22 @@ func TestDelugeRequestedEpisodes(t *testing.T) {
 		t.Fatal("specials must stay separate")
 	}
 }
+
+func TestUniqueWatchedVideos(t *testing.T) {
+	match := func(id string, additional ...string) delugeMatch {
+		return delugeMatch{option: contract.DelugeImportOption{DelugeTarget: contract.DelugeTarget{ID: id}, AdditionalEpisodes: additional}}
+	}
+	for _, matches := range [][]delugeMatch{
+		{match("1", "2"), match("1"), match("2"), match("3")},
+		{match("1"), match("3"), match("1")},
+		{match("1", "2"), match("2", "4"), match("3")},
+		{match("3"), match("2"), match("1", "2")},
+	} {
+		if got := uniqueDelugeFiles(matches); len(got) != 1 || got[0].option.ID != "3" {
+			t.Fatalf("selected overlapping episodes: %v", got)
+		}
+	}
+	if got := uniqueDelugeFiles([]delugeMatch{match("1", "2"), match("3")}); len(got) != 2 {
+		t.Error("dropped distinct videos")
+	}
+}

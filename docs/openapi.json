@@ -457,7 +457,7 @@
             "type": "integer"
           },
           "read_only_deluge": {
-            "description": "Deluge queue observation and reviewed imports only.",
+            "description": "Allow observation, reviewed imports and explicitly watched requests only.",
             "type": "boolean"
           },
           "remote_download_root": {
@@ -669,7 +669,7 @@
             "type": "boolean"
           },
           "read_only_deluge": {
-            "description": "Allow queue observation and reviewed imports only. Blocks new downloads and cross-seeding. Omit to retain the current setting.",
+            "description": "Allow observation, reviewed imports and explicitly watched requests only. Blocks new downloads and cross-seeding. Omit to retain the current setting.",
             "type": "boolean"
           },
           "remote_download_root": {
@@ -3231,6 +3231,88 @@
           "title",
           "id",
           "revision"
+        ],
+        "type": "object"
+      },
+      "DelugeFollow": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DelugeFollow.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "binding": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "last_check": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next_check": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "type": "object"
+      },
+      "DelugeFollowWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DelugeFollowWrite.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "start",
+              "stop",
+              "check"
+            ],
+            "type": "string"
+          },
+          "binding": {
+            "description": "Current Deluge queue binding. Required to start.",
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "request_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "revision",
+          "action"
         ],
         "type": "object"
       },
@@ -7841,6 +7923,16 @@
             },
             "type": "array"
           },
+          "deluge_queues": {
+            "description": "Enabled Deluge queues for local imports, including read-only clients.",
+            "items": {
+              "$ref": "#/components/schemas/MovieEndpoint"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/MovieEndpoint"
@@ -10508,6 +10600,10 @@
           "createdAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "deluge_follow": {
+            "$ref": "#/components/schemas/DelugeFollow",
+            "description": "Administrator view of the optional queue watch for this request."
           },
           "episode_progress": {
             "$ref": "#/components/schemas/EpisodeProgress"
@@ -26375,6 +26471,149 @@
           }
         ],
         "summary": "Queue reviewed Deluge files for import without submitting a new transfer",
+        "tags": [
+          "Monitoring"
+        ]
+      }
+    },
+    "/api/v1/monitors/deluge-imports/follow": {
+      "put": {
+        "operationId": "follow-request-in-deluge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelugeFollowWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelugeFollow"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Watch a Deluge queue for an approved request or stop watching",
         "tags": [
           "Monitoring"
         ]

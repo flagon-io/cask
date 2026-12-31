@@ -20,7 +20,7 @@ type AcquisitionConnectionConfig struct {
 	RSSHistoryDays             *int  `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Direct RSS only. Allow manual and scheduled searches to use past listings for this many days. Zero disables history. Changing the source clears saved listings."`
 	InspectPrivateEnclosures   *bool `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            *int  `json:"archive_limit_gib,omitempty" minimum:"0" maximum:"128" doc:"Deluge only. Maximum GiB per video extracted from ZIP or RAR. Zero disables extraction. Omit to retain the previous setting."`
-	ReadOnlyDeluge             *bool `json:"read_only_deluge,omitempty" doc:"Allow queue observation and reviewed imports only. Blocks new downloads and cross-seeding. Omit to retain the current setting."`
+	ReadOnlyDeluge             *bool `json:"read_only_deluge,omitempty" doc:"Allow observation, reviewed imports and explicitly watched requests only. Blocks new downloads and cross-seeding. Omit to retain the current setting."`
 	ProtectSeeding             *bool `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
 	AdditionalMovieCategories  []int `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`
@@ -69,7 +69,7 @@ type AcquisitionConnection struct {
 	RSSHistoryDays             int           `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Configured search history for a direct RSS source, in days."`
 	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            int           `json:"archive_limit_gib,omitempty" doc:"Maximum extracted video size in GiB for Deluge. Disabled by default."`
-	ReadOnlyDeluge             bool          `json:"read_only_deluge,omitempty" doc:"Deluge queue observation and reviewed imports only."`
+	ReadOnlyDeluge             bool          `json:"read_only_deluge,omitempty" doc:"Allow observation, reviewed imports and explicitly watched requests only."`
 	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`
 	AdditionalMovieCategories  []int         `json:"additional_movie_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra movie category IDs sent alongside movie_category. Requires a primary ID."`
 	AdditionalSeriesCategories []int         `json:"additional_series_categories,omitempty" maxItems:"7" uniqueItems:"true" doc:"Extra TV category IDs sent alongside series_category. Requires a primary ID."`

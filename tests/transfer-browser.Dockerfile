@@ -197,6 +197,9 @@ RUN --network=none for n in 1 2 3; do ffmpeg -nostdin -loglevel error -y -i /tmp
 FROM deluge-fallback AS deluge-combined-request
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --combined-request && touch /tmp/deluge-combined-request.ok
 
+FROM deluge AS deluge-watch
+RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import --watch-queue && touch /tmp/deluge-watch.ok
+
 FROM deluge AS deluge-request-import
 RUN --network=none timeout 300s node transmission.mjs --deluge --series --existing-deluge --request-import && touch /tmp/deluge-request-import.ok
 
@@ -419,6 +422,7 @@ COPY --from=deluge-season-a-checks / /
 COPY --from=deluge-season-b-checks / /
 
 FROM scratch AS deluge-import-a-checks
+COPY --from=deluge-watch /tmp/deluge-watch.ok /
 COPY --from=deluge-combined-request /tmp/deluge-combined-request.ok /
 COPY --from=deluge-request-import /tmp/deluge-request-import.ok /
 COPY --from=deluge-scan /tmp/deluge-scan.ok /

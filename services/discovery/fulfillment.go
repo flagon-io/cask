@@ -703,6 +703,27 @@ func validFulfillmentState(st state) bool {
 		}
 		qualities[r.ID] = r.RequestQuality
 		requests[r.ID] = r.Media.Kind
+		// Admin projections are never persisted on a request.
+		if r.DelugeFollow != nil {
+			return false
+		}
+	}
+	for id, f := range st.DelugeFollows {
+		if requests[id] == "" || f.Revision < 1 {
+			return false
+		}
+		if f.Binding == "" {
+			if f != (contract.DelugeFollow{Revision: f.Revision}) {
+				return false
+			}
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339Nano, f.NextCheck); err != nil || !validBinding.MatchString(f.Binding) || f.Client == "" {
+			return false
+		}
+		if _, err := time.Parse(time.RFC3339Nano, f.LastCheck); f.LastCheck != "" && err != nil {
+			return false
+		}
 	}
 	monitored := map[string]bool{}
 	for _, m := range st.Monitors {

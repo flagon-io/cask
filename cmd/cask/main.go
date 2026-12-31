@@ -70,6 +70,7 @@ func main() {
 	go discoveryService.RunRelay(ctx)
 	go discoveryService.RunFulfillment(ctx)
 	go discoveryService.RunMovieSearches(ctx)
+	go discoveryService.RunDelugeFollows(ctx)
 	go discoveryService.RunMetadataRefresh(ctx)
 	go discoveryService.RunWatchlists(ctx)
 	go discoveryService.RunReleaseFeeds(ctx)

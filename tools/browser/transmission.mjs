@@ -1702,6 +1702,72 @@ const siblingFile=seasonDir+"/"+showName+" - S02E02-E03.webm";
 
 const preMovieDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.movies;
 const prePackDir=mapping&&"/data/torrents/"+mapping.local+"/"+mapping.tv;
+async function watchApprovedQueue(app,member,season){
+  const endpoint="/api/v1/monitors/deluge-imports/follow";
+  const dialog=owner.getByRole("dialog",{name:"Watch Deluge"});
+  const save=async label=>{
+    const [res]=await Promise.all([
+      owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="PUT"),
+      button(dialog,label).click(),
+    ]);
+    assert.equal(res.status(),200,"watch action "+label);
+    await dialog.waitFor({state:"detached"});
+    return res;
+  };
+  assert.equal(await button(member,"Watch Deluge").count(),0);
+  await button(season(owner),"Watch Deluge").click();
+  await dialog.getByRole("combobox",{name:"Deluge queue"}).getByText("Local Deluge").waitFor();
+  const started=await save("Start watching");
+  const {token}=await (await member.request.get("http://127.0.0.1:8080/api/auth/token")).json();
+  const headers={Authorization:"Bearer "+token};
+  assert.equal((await member.request.put(started.url(),{headers,data:started.request().postDataJSON()})).status(),403);
+  const list=await member.request.get("http://127.0.0.1:8080/api/v1/requests",{headers});
+  assert.equal(list.status(),200);
+  assert.ok((await list.json()).items.every(r=>!r.deluge_follow));
+  await season(owner).getByText(/Waiting for a completed video/).waitFor({timeout:30000});
+  await button(row(owner),"Watch Deluge").click();
+  await save("Start watching");
+  await row(owner).getByText("Imported",{exact:true}).waitFor({timeout:85000});
+  assert.equal((await transfers()).length,1);
+  assert.equal((await stat(libraryFile,{bigint:true})).ino,(await stat(preMovieDir+"/"+movie.title+".webm",{bigint:true})).ino);
+  console.log("PASS: an administrator watched a read-only Deluge queue and imported a movie without a search or a second torrent");
+
+  app=await restart(app);
+  await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
+  await owner.reload();
+  await button(season(owner),"Manage Deluge watch").click();
+  await save("Check queue now");
+  await season(owner).getByText("3 of 3 tracked episodes available").waitFor({timeout:85000});
+  await button(season(owner),"Manage Deluge watch").click();
+  await save("Stop watching");
+  await button(season(owner),"Watch Deluge").waitFor();
+  await restart(app);
+  await owner.reload();
+  await button(season(owner),"Watch Deluge").waitFor();
+  await member.reload();
+  await season(member).getByText("3 of 3 tracked episodes available").waitFor();
+  for(const [i,ep] of episodes.entries()){
+    const dst=seasonDir+"/"+showName+" - S02E0"+(i+1)+".webm";
+    assert.equal((await stat(dst,{bigint:true})).ino,(await stat(prePackDir+"/"+pack.title+"/"+ep.name,{bigint:true})).ino);
+  }
+  assert.equal(movie.fetches+pack.fetches,0);
+  assert.equal((await transfers()).length,2);
+  for(const release of [movie,pack])assert.ok(await readBack(release)>0);
+  await member.bringToFront();
+  await button(season(member),"Playback").click();
+  await button(member,"Watch in Cask").click();
+  const player=member.getByRole("dialog",{name:/Playing Fixture Discovery Series/});
+  for(const code of ["S02E01","S02E02","S02E03"]){
+    if(code!=="S02E01")await button(player,"Next "+code).click();
+    await player.getByText(code,{exact:true}).waitFor();
+    await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0);
+  }
+  await button(member,"Close player").click();
+  await member.reload();
+  await playback(member);
+  console.log("PASS: the saved watch picked up a later season pack after restart. Stopping it preserved all episodes, seeding and member playback");
+}
+
 async function checkRequestedDelugeImports(app,member){
   const settings=member.getByRole("dialog",{name:"Import TMDB list"});
   const privateList=member.getByRole("region",{name:"Your TMDB Watchlist"});
@@ -1757,6 +1823,7 @@ async function checkRequestedDelugeImports(app,member){
   await button(season(owner),"Approve").click();
   await season(owner).getByText("approved",{exact:true}).waitFor();
   assert.equal(await button(member,"Find in Deluge").count(),0);
+  if(process.argv.includes("--watch-queue"))return watchApprovedQueue(app,member,season);
   const endpoint="/api/v1/monitors/deluge-imports/scan";
   const [response]=await Promise.all([
     owner.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST"),
@@ -2659,7 +2726,7 @@ async function test(){
     await writeFile(preMovieDir+"/"+movie.title+".webm",originalVideo,{flag:"wx"});
     for(const ep of episodes)await writeFile(prePackDir+"/"+pack.title+"/"+ep.name,ep.bytes,{flag:"wx"});
     await observe.addExisting(movie,mapping.remote+"/"+mapping.movies);
-    await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
+    if(!process.argv.includes("--watch-queue"))await observe.addExisting(pack,mapping.remote+"/"+mapping.tv);
   }
   if(libraryEpisode){
     await mkdir(seasonDir,{recursive:true});

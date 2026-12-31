@@ -27,6 +27,9 @@ func (s *Service) endpointsFor(connections []savedConnection) contract.MovieEndp
 	for _, c := range connections {
 		driver, def, _ := s.registry.Get(c.Kind)
 		endpoint := contract.MovieEndpoint{Protocol: def.Protocols[0], Name: c.Name, Binding: c.binding()}
+		if c.Kind == "deluge" && c.Enabled {
+			out.DelugeQueues = append(out.DelugeQueues, endpoint)
+		}
 		if s.canSubmit(c) {
 			out.Clients = append(out.Clients, endpoint)
 		}
