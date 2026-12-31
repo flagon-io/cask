@@ -7609,6 +7609,8 @@ export interface components {
         TorrentVideoOption: {
             key: string;
             name: string;
+            /** @description Ordered filenames for a split movie. One selection imports the complete set. */
+            parts?: string[] | null;
             /** Format: int64 */
             size: number;
         };

@@ -59,6 +59,16 @@ With Deluge, qBittorrent and Transmission, Cask can import a feature or episode 
 
 The picker handles up to 50 complete candidates. It excludes conflicting movie IDs, editions and episode numbers. Check the original client if the filenames are unclear or no matching files are available. If the selected file changes or another manager claims the title, Cask stops before publishing.
 
+## Import a split movie from Deluge
+
+When a Cask movie download finishes with several main videos, open **Requests** or **Wanted** and select **Choose video** on the failed import. For a numbered set, check the order and confirm the final disc is present before choosing **Import all parts**. A name like `Film.2024.CD2.webm` alone cannot tell Cask whether there should be a third disc.
+
+- Use 2 to 12 files in one directory with the same title, year, release name and part label. Start at 1 and put the number immediately before the extension. Examples include `Film.2024.CD1.webm` and `Film.2024.CD2.webm`. A declared total such as `Disc 1 of 2` must match the file count.
+- Choose original quality with copy or shared storage hardlinks. Each part must pass the selected resolution and any required audio language checks. Cask checks the transfer and library ownership again before making the folder visible. The filesystem must support atomic directory rename without replacement.
+- Open the movie in **Library** to [play or resume a part](playback.md#play-a-movie-split-across-files). All downloads remain available for seeding.
+
+This covers new movie folders for Cask downloads. Conversion, edition-specific requests, upgrades, repair and adoption of existing Deluge sets remain unsupported. If an import is interrupted, inspect the movie folder and any hidden `.cask-*.partial` directory before retrying.
+
 ## Enable Transmission downloads
 
 1. In **Settings → Sources & clients**, enter the full Transmission RPC URL. Set **Username and password** if required by the daemon. Save and test the connection. Existing connections remain read-only.

@@ -39,7 +39,7 @@ func assignmentSeason(folder string, m contract.Media) (int, bool) {
 }
 
 func assignableFile(m contract.Media, file, relative string) bool {
-	if conflictingDownload(relative, m) || !movieYear.MatchString(m.Year) {
+	if splitMovieFile(m, file) || conflictingDownload(relative, m) || !movieYear.MatchString(m.Year) {
 		return false
 	}
 	if assignmentExtra.MatchString(medianame.Words(path.Dir(path.Dir(file)))) {

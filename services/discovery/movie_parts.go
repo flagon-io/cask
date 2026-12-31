@@ -1,0 +1,118 @@
+package discovery
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"math"
+	"path"
+	"strings"
+
+	"github.com/flagon-io/cask/pkg/medianame"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
+	"github.com/flagon-io/cask/services/discovery/contract"
+	"github.com/flagon-io/cask/services/discovery/processing"
+)
+
+func splitMovieFile(m contract.Media, name string) bool {
+	if m.Kind != "movie" {
+		return false
+	}
+	file := path.Base(name)
+	stem := strings.TrimSuffix(file, path.Ext(file))
+	_, _, n, _ := medianame.MoviePart(stem)
+	return n > 0 && medianame.Words(stem) != medianame.Words(m.Title)
+}
+
+// Only offer the entire transfer as one choice. Do not infer completion
+// from a subset of its videos or let one disc satisfy a movie request.
+func (s *Service) movieSet(ctx context.Context, r contract.Request, j fulfillmentJob, file acquisition.TransferFile) (videoCandidate, bool) {
+	var none videoCandidate
+	n := len(file.Videos)
+	if n < 2 || n > 12 || file.Usenet || file.Status != "ambiguous" || !j.allowsVideoReview() ||
+		r.Media.Kind != "movie" || r.Media.MovieEdition != "" || r.Media.Year == "" || j.ImportMode != "copy" ||
+		j.Upgrade || j.AfterImport != nil || j.LinkedMovie || j.Published != nil || j.Installed != nil || !validQuality(j.Selection.Quality) {
+		return none, false
+	}
+	parts := make([]processing.Receipt, n)
+	names := make([]string, n)
+	seen := map[[2]uint64]bool{}
+	var size int64
+	var stem, marker, dir string
+	for i, v := range file.Videos {
+		name := path.Base(v.Path)
+		base, family, num, total := medianame.MoviePart(strings.TrimSuffix(name, path.Ext(name)))
+		if num < 1 || num > n || total != 0 && total != n || names[num-1] != "" || v.Name == "" || v.Size <= 0 || v.Size > math.MaxInt64-size || ctx.Err() != nil {
+			return none, false
+		}
+		if i == 0 {
+			stem, marker, dir = base, family, path.Dir(v.Path)
+		}
+		if base != stem || !strings.EqualFold(family, marker) || path.Dir(v.Path) != dir ||
+			!strings.HasPrefix(medianame.Words(base)+" ", medianame.Words(r.Media.Title)+" "+r.Media.Year+" ") {
+			return none, false
+		}
+		single := file
+		single.Path = v.Path
+		relative, ok := relativeDownload(s.roots.remote, single)
+		if !ok || conflictingDownload(relative, r.Media) {
+			return none, false
+		}
+		src, ok := processing.DownloadReceipt(s.roots.downloads, relative, v.Size)
+		inode := [2]uint64{src.Device, src.Inode}
+		if !ok || src.Inode == 0 || seen[inode] {
+			return none, false
+		}
+		seen[inode] = true
+		size += v.Size
+		parts[num-1], names[num-1] = src, v.Name
+	}
+	data, _ := json.Marshal([]any{"movie-parts", j.Display.ID, j.Hash, j.Selection.ClientID, j.Selection.ClientRevision, j.ClientBinding, file.DownloadMapping, file.Directory, parts, names})
+	key := fmt.Sprintf("%x", sha256.Sum256(data))
+	return videoCandidate{option: contract.TorrentVideoOption{Key: key, Name: fmt.Sprintf("Movie set (%d parts)", n), Size: size, Parts: names}, parts: parts}, true
+}
+
+func (s *Service) importMovieSet(ctx context.Context, r contract.Request, j fulfillmentJob, parts []processing.Receipt) (bool, error) {
+	fail := func(msg string) (bool, error) { return s.saveImport(r.ID, &j, "import_failed", msg) }
+	if s.monitorAvailability(ctx, r.Media, j) != "no_match" {
+		return fail("Check library ownership before importing the movie set.")
+	}
+	j.PollErrors = 0
+	if ok, err := s.saveImport(r.ID, &j, "importing", "Verifying all movie parts before adding the folder"); err != nil || !ok {
+		return ok, err
+	}
+	m := processing.Movie{Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
+	if j.Independent {
+		m.FilenameTemplate = r.Media.FilenameTemplate
+	}
+	if j.Rule != nil {
+		m.RequiredAudioLanguages = j.Rule.RequiredAudioLanguages
+	}
+	m.BeforePublish = func() bool {
+		var current acquisition.TransferFile
+		if s.catalog.callDelegation(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("completion"), "POST", importTransfer(r, j), &current) != nil {
+			return false
+		}
+		set, ok := s.movieSet(ctx, r, j, current)
+		return ok && set.option.Key == j.VideoKey && s.monitorAvailability(ctx, r.Media, j) == "no_match"
+	}
+	switch err := processing.ImportMovieParts(ctx, s.roots.downloads, s.roots.library, m, parts); err {
+	case nil:
+		s.catalog.invalidateInventory(ctx)
+		return s.saveImport(r.ID, &j, "imported", fmt.Sprintf("Imported all %d movie parts. The original files remain in the torrent.", len(parts)))
+	case processing.ErrSpace:
+		if m.ReserveBytes != 0 {
+			return true, s.holdForSpace(r.ID, j, "waiting", capacityLow)
+		}
+		return fail("Not enough free space for all parts. Free space and retry.")
+	case processing.ErrExists:
+		return fail("The movie folder already exists. No files were replaced.")
+	case processing.ErrQuality, processing.ErrAudioLanguage:
+		return fail("One or more parts failed the resolution or audio requirements. Check the release.")
+	case processing.ErrSource, processing.ErrChanged:
+		return fail("Movie parts, transfer or ownership changed. Review the original files before retrying.")
+	default:
+		return fail("Could not add the complete movie folder. Check storage, permissions and atomic rename support.")
+	}
+}

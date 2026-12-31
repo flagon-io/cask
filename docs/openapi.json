@@ -13849,6 +13849,16 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "description": "Ordered filenames for a split movie. One selection imports the complete set.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "size": {
             "format": "int64",
             "minimum": 1,

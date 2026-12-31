@@ -297,6 +297,9 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 		if j.VideoKey != "" {
 			for _, candidate := range s.videoCandidates(ctx, r, j, file) {
 				if candidate.option.Key == j.VideoKey {
+					if len(candidate.parts) > 0 {
+						return s.importMovieSet(ctx, r, j, candidate.parts)
+					}
 					file = candidate.file
 					reviewed = &candidate.source
 					break
@@ -839,6 +842,9 @@ func archiveMatch(r contract.Request, member string) bool {
 }
 
 func importConflict(r contract.Request, relative string) string {
+	if splitMovieFile(r.Media, relative) {
+		return "One movie part cannot be imported as the whole film. Check the completed set."
+	}
 	if r.Media.MovieEdition != "" && !medianame.EditionPath(filepath.ToSlash(relative), r.Media.Title, r.Media.Year, r.Media.MovieEdition) {
 		return "The video filename must identify the selected movie, year and edition. Review the download manually."
 	}
