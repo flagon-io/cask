@@ -58,10 +58,13 @@ const relay=createServer(async(req,res)=>{
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
     const body=Buffer.concat(chunks);
+    // NZBGet can request all articles before its append response reaches
+    // this relay. Count submissions when forwarded, including duplicates.
+    const submission=JSON.parse(body).method==="append" ? ++submissions : 0;
     const upstream=await fetch(rpcURL,{method:"POST",body,signal:AbortSignal.timeout(5000),
       headers:{Authorization:req.headers.authorization,"Content-Type":"application/json"}});
     const data=await upstream.text();
-    if(JSON.parse(body).method==="append"&&++submissions===2){
+    if(submission===2){
       accepted.resolve(JSON.parse(data).result);
       await resume.promise;
     }
@@ -656,7 +659,7 @@ async function checkCollections(app,member){
   await review.getByLabel("Monitor future movies daily").check();
   const title="Fixture Automatic Movie (2024) {tmdb-1003}";
   const folder="/data/media/movies/"+title;
-  const original=folder+"/"+title+" {edition-Theatrical}.webm";
+  const original=folder+"/"+title+" - Theatrical [1080p].webm";
   await mkdir(folder,{recursive:true});
   await writeFile(original,video,{flag:"wx"});
   const before=await stat(original,{bigint:true});

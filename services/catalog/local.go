@@ -246,13 +246,22 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					items = append(items, contract.Item{ID: key, SourceID: localID, Kind: kind, LooseSeries: loose, Title: strings.TrimSpace(parts[1]), Year: year, TMDBID: int(id), FileState: "has_files", FileCount: new(int)})
 				}
 				record := &items[idx]
+				var edition string
 				if kind == "movie" {
 					if *record.FileCount == 0 {
 						record.MovieKey = movieKey(path, info)
 					} else {
 						record.MovieKey = ""
 					}
-					id := medianame.LibraryEdition(name)
+					edition = medianame.LibraryEdition(name)
+					if edition == "" && depth == 2 && year > 0 && group != "" {
+						// A version name must repeat the exact movie folder. Keep
+						// transfer of ownership restricted to canonical filenames.
+						if suffix, ok := strings.CutPrefix(strings.TrimSuffix(name, filepath.Ext(name)), group+" - "); ok {
+							edition = medianame.EditionID(suffix)
+						}
+					}
+					id := edition
 					// Match a group of cuts only when every file is directly in
 					// the film folder and repeats its exact name and a distinct cut.
 					if id != "" && depth == 2 && year > 0 && parts[3] == "" && strings.TrimSuffix(name, filepath.Ext(name)) == group+" {edition-"+medianame.EditionLabel(id)+"}" {
@@ -295,7 +304,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 						season, episode = 0, 0
 					}
 					if kind == "movie" || (season >= 0 && episode > 0) {
-						indexVideo(files, *record, path, info, season, episode, end)
+						indexVideo(files, *record, path, info, season, episode, end, edition)
 					}
 				}
 			}
