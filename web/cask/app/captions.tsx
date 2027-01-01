@@ -109,11 +109,13 @@ export function CaptionControls({
       const shown = Array.from(node!.querySelectorAll("track")).filter(
         (el) => el.track.mode === "showing",
       );
-      const active = shown.find(el => el.dataset.id === preferred.current) ?? shown[0];
-      for (const el of shown) {
-        if (el !== active) el.track.mode = "disabled";
+      const saved = shown.find(el => el.dataset.id === preferred.current);
+      if (saved) {
+        for (const el of shown) {
+          if (el !== saved) el.track.mode = "disabled";
+        }
       }
-      select(active?.dataset.id ?? "");
+      select((saved ?? shown[0])?.dataset.id ?? "");
     }
     function restore() {
       if (preferred.current !== null) apply(preferred.current);
