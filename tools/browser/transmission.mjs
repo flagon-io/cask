@@ -1502,6 +1502,14 @@ const accessTrace=[];
 function traceAccess(page,tab="owner"){
   function record(request,status){
     const {pathname}=new URL(request.url());
+    if(pathname.startsWith("/api/v1/playback/")) {
+      const stage=pathname.includes("/titles/")?"playlist":pathname.endsWith("/format")?"format":"";
+      if(stage) {
+        accessTrace.push([tab,stage,status]);
+        if(accessTrace.length>32)accessTrace.shift();
+      }
+      return;
+    }
     if(!["/api/auth/get-session","/api/auth/token","/api/v1/me","/api/v1/monitors"].includes(pathname))return;
     accessTrace.push([tab,pathname,status]);
     if(accessTrace.length>32)accessTrace.shift();
@@ -3349,6 +3357,7 @@ async function test(){
     console.log("PASS: Cask found the movie and season in retained RSS history after restart with both entries off the live feed");
   }
   const member=await session(browser,false);
+  traceAccess(member,"member");
   if(trackerGoals){
     await button(owner,"Activity").click();
     await button(owner,"Seeding goals").click();
