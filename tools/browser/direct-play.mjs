@@ -206,7 +206,11 @@ export async function testDirectPlay(page) {
   await page.reload();
   await resume.click();
   await running(5.8);
-  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.startTime===0.25);
+  await page.waitForFunction(()=>{
+    const shown=Array.from(document.querySelector("video")?.textTracks??[]).filter(t=>t.mode==="showing");
+    const cue=shown[0]?.activeCues?.[0];
+    return shown.length===1 && shown[0].language==="fr" && cue?.text==="Bonjour" && cue.startTime===0.25;
+  });
   await page.setViewportSize({ width: 844, height: 390 });
   await running(5.8);
   await button("Next S01E02").click();
