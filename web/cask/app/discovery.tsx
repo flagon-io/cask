@@ -301,7 +301,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!held&&
           <RequestSubtitles key={mediaKey(selected)} subject={viewer.subject} rules={subtitles} change={setSubtitles} busy={pending!==undefined}/>}
         {play && detail && !detailLoading && !detail.request_blocked && !movieAvailable && streamMode && streamMode!=="disabled" &&
-          <StreamPicker key={mediaKey(detail)} media={detail} mode={streamMode} season={season} close={()=>setSelected(undefined)}/>}
+          <StreamPicker key={"stream-"+mediaKey(detail)} media={detail} mode={streamMode} season={season} close={()=>setSelected(undefined)}/>}
         <div className="title-actions">
           {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||held||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
