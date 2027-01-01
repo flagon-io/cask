@@ -1,5 +1,6 @@
 "use client";
 
+import { LibraryRetention } from "./library-retention";
 import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import { Check, CircleAlert, HardDrive, LoaderCircle } from "lucide-react";
@@ -92,7 +93,7 @@ export function StorageCheck({
         {shared ? "the download and library folders" : "the library"}. Media
         stays untouched.
       </p>
-      {configured && !readOnly && <ReserveEditor />}
+      {configured && !readOnly && <><ReserveEditor report={report} /><LibraryRetention /></>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -147,7 +148,9 @@ export function StorageCheck({
 
 type Policy = components["schemas"]["ReserveSettings"];
 
-function ReserveEditor() {
+function ReserveEditor({report}:{report?: Report}) {
+  const [percent, setPercent] = useState("0");
+  const [maximum, setMaximum] = useState("0");
   const [policy, setPolicy] = useState<Policy>();
   const [value, setValue] = useState("");
   const [notice, setNotice] = useState("");
@@ -168,6 +171,8 @@ function ReserveEditor() {
         if (!signal.aborted) {
           setPolicy(data);
           setValue(String(data.gib));
+        setPercent(String(data.max_used_percent ?? 0));
+        setMaximum(String(data.max_used_gib ?? 0));
         }
       } catch {
         if (!signal.aborted) setError("Could not load the free space reserve.");
@@ -185,12 +190,14 @@ function ReserveEditor() {
       const c = await authenticatedApiClient();
       const { data, error } = await c.PUT("/api/v1/storage/reserve", {
         params: { header: { "If-Match": '"rev-' + policy.revision + '"' } },
-        body: { gib: Number(value) },
+        body: { gib: Number(value), max_used_gib:Number(maximum), max_used_percent:Number(percent) },
       });
       if (data) {
         setPolicy(data);
         setValue(String(data.gib));
-        setNotice(data.gib ? "Reserve saved" : "Reserve disabled");
+        setPercent(String(data.max_used_percent ?? 0));
+        setMaximum(String(data.max_used_gib ?? 0));
+        setNotice(data.gib || data.max_used_percent || data.max_used_gib ? "Reserve saved" : "Reserve disabled");
       } else setError(error?.detail ?? "Could not save the reserve.");
     } catch {
       setError(
@@ -204,7 +211,15 @@ function ReserveEditor() {
     value.trim() !== "" &&
     Number.isInteger(Number(value)) &&
     Number(value) >= 0 &&
-    Number(value) <= 1048576;
+    Number(value) <= 1048576 && /^[0-9]+$/.test(percent) && Number(percent)<=100 &&
+    /^[0-9]+$/.test(maximum) && Number(maximum)<=1048576;
+  const changed=Number(value)!==policy?.gib || Number(percent)!==(policy?.max_used_percent??0) || Number(maximum)!==(policy?.max_used_gib??0);
+  function capacity(name:string,total?:number,free?:number|null) {
+    if(!valid || !total || free==null)return null;
+    const gib=2**30;
+    const floor=Math.max(Number(value)*gib,total*(1-(Number(percent)||100)/100), Number(maximum)?total-Number(maximum)*gib:0);
+    return <small>{name} · {(total/gib).toFixed(1)} GiB total · {Math.max(0,(free-floor)/gib).toFixed(1)} GiB available within these limits</small>;
+  }
   return (
     <form
       className="reserve-editor"
@@ -213,6 +228,15 @@ function ReserveEditor() {
         if (!saving && valid) void save();
       }}
     >
+      <strong>Storage budget</strong>
+      <small>Set a ceiling per mounted filesystem. All files on it count. Zero turns off that limit. Cask waits before writing more and never deletes files to meet a budget.</small>
+      <label htmlFor="storage-percent">Maximum drive usage (%)</label>
+      <Input id="storage-percent" type="number" min={0} max={100} value={percent} disabled={!policy||saving} onChange={e=>{setPercent(e.target.value); setNotice("");}}/>
+      <label htmlFor="storage-maximum">Maximum used space (GiB)</label>
+      <Input id="storage-maximum" type="number" min={0} max={1048576} value={maximum} disabled={!policy||saving} onChange={e=>{setMaximum(e.target.value); setNotice("");}}/>
+      <small>For half of a dedicated drive, enter 50%. On Unraid a share may span disks. Use a free space reserve and configure per-disk minimums on the host.</small>
+      {capacity(report?.same_filesystem?"Shared drive":"Library",report?.total_bytes,report?.free_bytes)}
+      {!report?.same_filesystem && capacity("Downloads",report?.download_total_bytes,report?.download_free_bytes)}
       <label htmlFor="reserve-gib">Free space reserve (GiB)</label>
       <div>
         <Input
@@ -233,7 +257,7 @@ function ReserveEditor() {
         />
         <Button
           variant="secondary"
-          disabled={saving || !policy || !valid || Number(value) === policy.gib}
+          disabled={saving || !policy || !valid || !changed}
         >
           {saving ? "Saving…" : "Save reserve"}
         </Button>

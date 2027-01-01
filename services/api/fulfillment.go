@@ -24,6 +24,10 @@ type ConversionInput struct {
 	IfMatch       string `header:"If-Match" required:"false"`
 	Body          contract.ConversionControl
 }
+type CleanupInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.RetentionWrite
+}
 type ReserveInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	IfMatch       string `header:"If-Match" required:"false"`
@@ -174,6 +178,19 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.ConversionQueue](ctx, cfg, verifier, client, conversions, "PUT", i.Authorization, contract.ConversionSettings{ConversionControl: i.Body, Revision: rev}, true)
 	})
+	cleanup := discoveryBase.JoinPath("v1", "storage", "retention")
+	huma.Register(hapi, op("get-library-retention", "GET", "/api/v1/storage/retention", "Review disk usage, scheduled removals and protected imports"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.RetentionReport], error) {
+		return discoveryCall[contract.RetentionReport](ctx, cfg, verifier, client, cleanup, "GET", i.Authorization, nil, true)
+	})
+	for _, method := range []string{"POST", "PUT"} {
+		action := "preview"
+		if method == "PUT" {
+			action = "save"
+		}
+		huma.Register(hapi, op(action+"-library-retention", method, "/api/v1/storage/retention", action+" library cleanup rules"), func(ctx context.Context, i *CleanupInput) (*connectionOutput[contract.RetentionReport], error) {
+			return discoveryCall[contract.RetentionReport](ctx, cfg, verifier, client, cleanup, method, i.Authorization, i.Body, true)
+		})
+	}
 	reserve := discoveryBase.JoinPath("v1", "storage", "reserve")
 	huma.Register(hapi, op("storage-reserve", "GET", "/api/v1/storage/reserve", "Get the configured free space reserve"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ReserveSettings], error) {
 		return discoveryCall[contract.ReserveSettings](ctx, cfg, verifier, client, reserve, "GET", i.Authorization, nil, true)

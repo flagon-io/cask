@@ -93,7 +93,7 @@ func movieSetKey(j fulfillmentJob, file acquisition.TransferFile, parts []proces
 }
 
 func (s *Service) setMovie(ctx context.Context, r contract.Request, j fulfillmentJob) (processing.Movie, bool) {
-	m := processing.Movie{MovieEdition: r.Media.MovieEdition, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: uint64(s.reserve().GiB) << 30, FilenameTemplate: j.Display.FilenameTemplate}
+	m := processing.Movie{MovieEdition: r.Media.MovieEdition, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Shared: s.roots.shared, VerifiedQuality: j.Selection.Quality, ReserveBytes: libraryFloor(s.reserve(), s.roots.library), FilenameTemplate: j.Display.FilenameTemplate}
 	if j.Independent {
 		m.FilenameTemplate = r.Media.FilenameTemplate
 	}

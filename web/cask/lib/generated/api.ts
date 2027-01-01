@@ -2526,6 +2526,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storage/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Review disk usage, scheduled removals and protected imports */
+        get: operations["get-library-retention"];
+        /** save library cleanup rules */
+        put: operations["save-library-retention"];
+        /** preview library cleanup rules */
+        post: operations["preview-library-retention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subtitle-profiles": {
         parameters: {
             query?: never;
@@ -7306,6 +7325,12 @@ export interface components {
              */
             series: number;
         };
+        RequesterRetention: {
+            account: string;
+            /** Format: int64 */
+            days: number;
+            keep: boolean;
+        };
         Reserve: {
             /**
              * Format: uri
@@ -7318,6 +7343,16 @@ export interface components {
              * @description Keep at least this many GiB free per managed filesystem. Zero disables this policy.
              */
             gib: number;
+            /**
+             * Format: int64
+             * @description Absolute ceiling on total filesystem use in GiB. Zero disables this limit.
+             */
+            max_used_gib?: number;
+            /**
+             * Format: int64
+             * @description Ceiling on total filesystem use, including data outside Cask. Zero disables this limit.
+             */
+            max_used_percent?: number;
         };
         ReserveSettings: {
             /**
@@ -7331,6 +7366,16 @@ export interface components {
              * @description Keep at least this many GiB free per managed filesystem. Zero disables this policy.
              */
             gib: number;
+            /**
+             * Format: int64
+             * @description Absolute ceiling on total filesystem use in GiB. Zero disables this limit.
+             */
+            max_used_gib?: number;
+            /**
+             * Format: int64
+             * @description Ceiling on total filesystem use, including data outside Cask. Zero disables this limit.
+             */
+            max_used_percent?: number;
             /** Format: int64 */
             revision: number;
         };
@@ -7406,6 +7451,70 @@ export interface components {
             /** Format: int64 */
             revision: number;
             title: string;
+        };
+        RetentionItem: {
+            /** Format: int64 */
+            bytes: number;
+            eligible: boolean;
+            id: string;
+            key: string;
+            reason: string;
+            /** Format: date-time */
+            remove_after?: string;
+            requester?: string;
+            title: string;
+        };
+        RetentionPolicy: {
+            /**
+             * Format: int64
+             * @description Minimum days since import or last job change.
+             */
+            days: number;
+            enabled: boolean;
+            /** @description Protected title keys. Applies across editions and seasons. */
+            keep: string[];
+            /** @enum {string} */
+            kind: "movie" | "series" | "both";
+            /**
+             * Format: int64
+             * @description Maximum files in one cleanup batch per 24 hours.
+             */
+            limit: number;
+            requesters: components["schemas"]["RequesterRetention"][];
+            /** Format: int64 */
+            revision: number;
+            /**
+             * Format: int64
+             * @description Minimum percent used on the library filesystem.
+             */
+            threshold: number;
+        };
+        RetentionReport: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RetentionReport.json
+             */
+            readonly $schema?: string;
+            items: components["schemas"]["RetentionItem"][];
+            /** Format: date-time */
+            last_check?: string;
+            message?: string;
+            policy: components["schemas"]["RetentionPolicy"];
+            storage_known: boolean;
+            /** Format: int64 */
+            used_percent: number;
+        };
+        RetentionWrite: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RetentionWrite.json
+             */
+            readonly $schema?: string;
+            /** @description Acknowledge delayed permanent removal when enabling automatic cleanup. */
+            confirm: boolean;
+            policy: components["schemas"]["RetentionPolicy"];
         };
         RetryInput: {
             /**
@@ -7956,6 +8065,11 @@ export interface components {
             configured: boolean;
             /** Format: int64 */
             download_free_bytes?: number;
+            /**
+             * Format: int64
+             * @description Download filesystem capacity in bytes.
+             */
+            download_total_bytes?: number;
             downloads: boolean;
             exchange: boolean;
             /** Format: int64 */
@@ -7964,6 +8078,11 @@ export interface components {
             library: boolean;
             same_filesystem?: boolean;
             shared: boolean;
+            /**
+             * Format: int64
+             * @description Library filesystem capacity in bytes.
+             */
+            total_bytes?: number;
             writable: boolean;
         };
         SubtitleAutomation: {
@@ -28196,6 +28315,347 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReserveSettings"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-library-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "save-library-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-library-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetentionWrite"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionReport"];
                 };
             };
             /** @description Bad Request */

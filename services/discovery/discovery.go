@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Cleanup          cleanupState                          `json:"library_retention,omitzero"`
 	LocalImports     []localImport                         `json:"local_imports,omitempty"`
 	DelugeFollows    map[string]contract.DelugeFollow      `json:"deluge_follows,omitempty"`
 	Accounts         map[string]watchAccount               `json:"watch_accounts,omitempty"`
@@ -112,7 +113,7 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !s.validWatchAccounts() || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || s.state.Reserve.GiB < 0 || s.state.Reserve.GiB > 1048576 || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validLocalImports(s.state.LocalImports) || !validFulfillmentState(s.state) {
+	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !s.state.Cleanup.valid() || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !s.validWatchAccounts() || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || !validStorageBudget(s.state.Reserve) || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validLocalImports(s.state.LocalImports) || !validFulfillmentState(s.state) {
 		return nil, errors.New("invalid discovery state")
 	}
 	s.turns = s.state.Rotation
@@ -636,6 +637,7 @@ func (s *Service) Handler(token string) http.Handler {
 	s.registerWatchAccounts(register)
 	s.registerMonitors(token, register)
 	s.registerReserve(register)
+	s.registerCleanup(register)
 	register("PUT /v1/library/matches", true, func(w http.ResponseWriter, r *http.Request, a actor) {
 		var in catalog.LocalMatchBatch
 		if err := decodeLimit(w, r, &in, 16384); err != nil {

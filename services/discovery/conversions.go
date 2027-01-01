@@ -47,7 +47,7 @@ func (s *Service) conversions() contract.ConversionQueue {
 }
 
 func (s *Service) conversionsLocked() contract.ConversionQueue {
-	out := contract.ConversionQueue{ConversionSettings: s.state.Conversions, Serialized: s.state.Reserve.GiB > 0, Items: []contract.ConversionItem{}}
+	out := contract.ConversionQueue{ConversionSettings: s.state.Conversions, Serialized: hasBudget(s.state.Reserve), Items: []contract.ConversionItem{}}
 	out.Encoder = s.state.Encoder
 	if out.Encoder == "" {
 		out.Encoder = "cpu"

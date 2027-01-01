@@ -68,7 +68,7 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	}
 	q := rotation{after: *cursor}
 	blocked := false
-	if s.state.Reserve.GiB > 0 {
+	if hasBudget(s.state.Reserve) {
 		for _, job := range s.state.Jobs {
 			if job.Display.Status == "importing" && job.conversion() != conversion || !conversion && s.staging != "" {
 				blocked = true

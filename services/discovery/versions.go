@@ -638,7 +638,7 @@ func (s *Service) stageVersion(ctx context.Context, r contract.Request, j fulfil
 		s.mu.Unlock()
 		return false, nil
 	}
-	reserve := uint64(s.state.Reserve.GiB) << 30
+	reserve := libraryFloor(s.state.Reserve, s.roots.library)
 	if reserve > 0 {
 		if s.intakeWriting {
 			s.mu.Unlock()
