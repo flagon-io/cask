@@ -65,9 +65,30 @@ async function verify({email,password,apiKey},first) {
     for(const conn of list.connections.filter(c=>c.kind!=="plex"))
       await request(path+"/"+conn.id+"/delegation-options",undefined,{},400);
     const inventory=await request("/api/v1/catalog/inventory");
-    assert.equal(inventory.total,totalSize+2);
-    assert.equal(inventory.sources.filter(s=>s.status==="connected").length,3);
+    assert.equal(inventory.total,totalSize+3);
+    assert.equal(inventory.sources.filter(s=>s.status==="connected").length,4);
     assert.deepEqual([...pages].sort((a,b)=>a-b),[0,500,1000]);
+    const {tracks}=await request("/api/v1/playback/titles/movie-9845");
+    assert.equal(tracks.length,1);
+    const video="/api/v1/playback/files/"+tracks[0].id;
+    const headers={Authorization:"Bearer "+token};
+    const stream=await fetch("http://127.0.0.1:8080"+video+"/stream",{
+      headers:{...headers,Range:"bytes=0-15"},signal:AbortSignal.timeout(10000),redirect:"error",
+    });
+    assert.equal(stream.status,206);
+    assert.equal((await stream.arrayBuffer()).byteLength,16);
+    if(first){
+      const save=await fetch("http://127.0.0.1:8080"+video+"/progress",{
+        method:"PUT",headers:{...headers,"Content-Type":"application/json"},
+        body:JSON.stringify({seconds:5,duration:16,completed:false,revision:0}),
+        signal:AbortSignal.timeout(10000),redirect:"error",
+      });
+      assert.equal(save.status,200);
+      assert.equal((await save.json()).revision,1);
+    } else {
+      assert.equal(tracks[0].progress?.seconds,5);
+      assert.equal(tracks[0].progress?.revision,1);
+    }
     assert.deepEqual([...calls],["GET"]);
     console.log("PASS: local owner, 1,201 Plex movies, Radarr, Sonarr, manager guard and GET-only inventory");
   } finally {fixture.close()}

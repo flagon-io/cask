@@ -31,6 +31,17 @@ Use a [read-only companion](companion.md) and a local account. Leave Plex discon
 
 The [offline Chromium test](../tools/browser/compatibility.mjs) covers direct WebM, MPEG-4/AC-3 and 10-bit HEVC/E-AC-3 in MKV, interrupted conversion, seeking, private viewing, per-viewer access and resume. It uses short generated clips on a mobile viewport. It does not establish device compatibility or sustained server capacity.
 
+### Measure conversion on your Docker host
+
+Run this optional check from the source checkout. It builds an image and runs a CPU-intensive test for several minutes. No live media, credentials or host ports are needed.
+
+```sh
+docker build -t cask:local .
+docker build --progress=plain --no-cache-filter playback-benchmark --target playback-benchmark --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+```
+
+Look for six `RESULT` lines from [the benchmark](../tools/browser/local-benchmark.mjs). It generates 48-second clips by repeating eight seconds of 10-bit HEVC test patterns with silent E-AC-3 audio. Chromium plays 1080p and 2160p sources at 720p, first alone and then with a second signed-in viewer. Each result reports milliseconds from play to the first playing event, waiting events after startup, dropped frames and segment HTTP status and time in milliseconds. A finished test confirms the clips reached the end. Review stalls and startup times separately. Both viewers run on the server host. Real network latency, audio quality, HDR and long-session stability need separate checks.
+
 ## Play a movie split across files
 
 Keep the files together in one movie folder. Give each file the same name up to the part number, for example `Film (2024) - Disc 1 of 2.webm` and `Film (2024) - Disc 2 of 2.webm`. Use one label throughout the set, such as `CD1`, `Disc 1`, `Disk 1`, `Pt 1` or `Part 1`. For loose files directly under `movies/`, include a year in parentheses or a `{tmdb-42}` tag before the label so Cask can distinguish parts from sequels.
