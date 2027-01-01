@@ -43,6 +43,8 @@ type SubtitleFile struct {
 	VTT string `json:"vtt"`
 }
 type PlaybackFormat struct {
+	DurationSeconds        float64            `json:"duration_seconds,omitempty" doc:"Probed runtime when known, in seconds."`
+	SegmentSeconds         int                `json:"segment_seconds,omitempty" doc:"Length of an on-demand H.264 MP4 segment. Omitted when server conversion is unavailable."`
 	SubtitleScanIncomplete bool               `json:"subtitle_scan_incomplete,omitempty" doc:"Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles."`
 	SubtitleSearch         bool               `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
 	Subtitles              []PlaybackSubtitle `json:"subtitles,omitempty"`

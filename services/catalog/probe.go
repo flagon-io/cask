@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"regexp"
@@ -44,8 +45,9 @@ func (v *localVideo) probe(ctx context.Context, file *os.File) (contract.Playbac
 	default:
 		out.MIME = "video/mp4"
 	}
-	data, err := mediaOutput(ctx, file, 256<<10, "ffprobe", "-show_entries", "stream=index,codec_type,codec_name:stream_tags=language:stream_disposition=attached_pic,forced,hearing_impaired", "-of", "json", "/proc/self/fd/3")
+	data, err := mediaOutput(ctx, file, 256<<10, "ffprobe", "-show_entries", "format=duration:stream=index,codec_type,codec_name:stream_tags=language:stream_disposition=attached_pic,forced,hearing_impaired", "-of", "json", "/proc/self/fd/3")
 	var result struct {
+		Format  struct{ Duration string }
 		Streams []struct {
 			Index       int
 			Tags        struct{ Language string }
@@ -75,6 +77,12 @@ func (v *localVideo) probe(ctx context.Context, file *os.File) (contract.Playbac
 		}
 		if stream.Type == "audio" && out.Audio == "" {
 			out.Audio = stream.Codec
+		}
+	}
+	if seconds, err := strconv.ParseFloat(result.Format.Duration, 64); err == nil && seconds > 0 && seconds <= 604800 && !math.IsNaN(seconds) {
+		out.DurationSeconds = seconds
+		if out.Video != "" && compatibilityEnabled() {
+			out.SegmentSeconds = segmentSeconds
 		}
 	}
 	v.format = &out

@@ -205,6 +205,10 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 				http.Error(w, "Unsupported video", 415)
 				return
 			}
+			if r.URL.Query().Has("segment") {
+				serveSegment(w, r, f, format)
+				return
+			}
 			if strings.Contains(r.Header.Get("Range"), ",") {
 				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", v.info.Size()))
 				w.WriteHeader(416)

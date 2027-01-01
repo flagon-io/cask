@@ -10397,8 +10397,18 @@
           "audio": {
             "type": "string"
           },
+          "duration_seconds": {
+            "description": "Probed runtime when known, in seconds.",
+            "format": "double",
+            "type": "number"
+          },
           "mime": {
             "type": "string"
+          },
+          "segment_seconds": {
+            "description": "Length of an on-demand H.264 MP4 segment. Omitted when server conversion is unavailable.",
+            "format": "int64",
+            "type": "integer"
           },
           "subtitle_scan_incomplete": {
             "description": "Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles.",
@@ -35556,6 +35566,17 @@
             }
           },
           {
+            "description": "Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only.",
+            "explode": false,
+            "in": "query",
+            "name": "segment",
+            "schema": {
+              "description": "Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only.",
+              "pattern": "^(0|[1-9][0-9]{0,4})$",
+              "type": "string"
+            }
+          },
+          {
             "description": "Single byte range for seeking.",
             "in": "header",
             "name": "Range",
@@ -35708,6 +35729,17 @@
             "required": true,
             "schema": {
               "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only.",
+            "explode": false,
+            "in": "query",
+            "name": "segment",
+            "schema": {
+              "description": "Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only.",
+              "pattern": "^(0|[1-9][0-9]{0,4})$",
               "type": "string"
             }
           },
