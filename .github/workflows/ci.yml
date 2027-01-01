@@ -178,6 +178,9 @@ jobs:
           trial restart trial
           trial up -d --no-build --wait --wait-timeout 120
           trial exec -T trial node --input-type=module < tests/trial.mjs
+      - name: Verify offline companion recovery
+        if: matrix.deployment == 'split'
+        run: node tests/companion.mjs
       - name: Verify isolated browser workflows
         if: matrix.deployment == 'browser'
         run: docker build --target browser-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

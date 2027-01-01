@@ -11,7 +11,7 @@ Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Searc
 
 *Discover with fictional titles, sample artwork, and fallback service icons. [See the mobile layout](docs/images/cask-mobile.jpg).*
 
-Cask runs in one container without Radarr, Sonarr, Seerr, or a separate playback server. You can also [compare it with your existing stack](docs/coexistence.md#first-side-by-side-trial) in read-only mode.
+Cask runs in one container without Radarr, Sonarr, Seerr, or a separate playback server. You can also [run it alongside Plex and your existing managers](docs/companion.md) with a separate configuration and read-only media, or [try a disposable comparison](docs/coexistence.md#first-side-by-side-trial).
 
 ## Quick start
 
