@@ -23,6 +23,15 @@ FROM browser AS local-imports
 COPY tools/browser/local-imports.mjs ./
 RUN --network=none timeout 150s node local-imports.mjs && touch /tmp/local-imports.ok
 
+# Optional host-specific throughput measurement. Excluded from normal CI.
+FROM browser AS playback-benchmark
+RUN --network=none mkdir -p /data/media/Movies && for n in HD UHD; do \
+    if [ "$n" = HD ]; then size=1920x1080; else size=3840x2160; fi; \
+    ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=$size:rate=24 -f lavfi -i anullsrc=r=48000:cl=5.1 -t 8 -c:v libx265 -pix_fmt yuv420p10le -x265-params pools=4:frame-threads=2:log-level=error -preset ultrafast -c:a eac3 /tmp/$n.mkv && \
+    ffmpeg -nostdin -loglevel error -stream_loop 5 -i /tmp/$n.mkv -c copy "/data/media/Movies/$n Benchmark (2025).mkv" || exit 1; done
+COPY tools/browser/local-benchmark.mjs ./
+RUN --network=none timeout 500s node local-benchmark.mjs
+
 FROM browser AS compatibility
 COPY tools/browser/compatibility.mjs ./
 RUN --network=none timeout 150s node compatibility.mjs && touch /tmp/compatibility.ok

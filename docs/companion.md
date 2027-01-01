@@ -56,4 +56,4 @@ docker compose -f compose.companion.yml start
 
 The isolated rehearsal checks startup only. It retains the restored volume. The helper refuses running configurations, nonempty destinations and a restore to the source project. On failure leave the original and backup intact and retry in another fresh project. For actual recovery review the connections and network settings before enabling access, keep the original stopped, and recreate the restored project with the intended companion files, origin and read-only media path. Verify the existing owner can sign in, check connections, and resume a known file. Stop if setup asks for a new owner.
 
-The [automated rehearsal](../tests/companion.mjs) uses disposable credentials, local fake services and two isolated projects. It verifies owner sign-in and inventory after both restart and restore.
+The [automated rehearsal](../tests/companion.mjs) uses disposable credentials, local fake services and two isolated projects. It verifies owner sign-in, three inventories, byte-range access and a saved playback position after both restart and restore. It also checks that the generated video on the read-only share stayed unchanged.
