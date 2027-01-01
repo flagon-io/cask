@@ -184,7 +184,7 @@ export async function testDirectPlay(page) {
   await button("Captions").click();
   const picker=player.getByRole("combobox",{name:"Subtitle track"});
   await choose(picker, {label:"French · VTT"});
-  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.text==="Bonjour");
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.text==="Bonjour");
   await button("Show subtitles 0.25 seconds later").click();
   const start=()=>film.evaluate(v=>v.textTracks[1].cues[0].startTime);
   assert.equal(await start(),0.25);
@@ -206,7 +206,7 @@ export async function testDirectPlay(page) {
   await page.reload();
   await resume.click();
   await running(5.8);
-  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.startTime===0.25);
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.startTime===0.25);
   await page.setViewportSize({ width: 844, height: 390 });
   await running(5.8);
   await button("Next S01E02").click();
