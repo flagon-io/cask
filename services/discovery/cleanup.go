@@ -82,9 +82,9 @@ func (c cleanupState) policy() contract.RetentionPolicy {
 
 type cleanupCandidate struct {
 	contract.RetentionItem
-	pendingCleanup
-	media   contract.Media
-	changed time.Time
+	pendingCleanup `json:"-"`
+	media          contract.Media
+	changed        time.Time
 }
 
 func titleKey(m contract.Media) string { return fmt.Sprintf("%s-%d", m.Kind, m.TMDBID) }
