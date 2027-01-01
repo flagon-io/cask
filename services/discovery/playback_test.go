@@ -22,15 +22,15 @@ func TestWatchMovieAccess(t *testing.T) {
 		{ID: "2", Status: "approved", RequestedBy: "viewer", Media: contract.Media{Kind: "series"}},
 	}
 	for _, a := range []actor{{subject: "viewer"}, {subject: "admin", admin: true}} {
-		p, err := s.watchMovie(a, "1")
+		p, err := s.followRequest(a, "1", nil, false)
 		if err != nil || p.State != "pending" || p.Transfer != "" {
 			t.Fatalf("%#v %v", p, err)
 		}
-		if _, err := s.watchMovie(a, "2"); err == nil {
+		if _, err := s.followRequest(a, "2", nil, false); err == nil {
 			t.Fatal("series treated as a single movie")
 		}
 	}
-	if _, err := s.watchMovie(actor{subject: "other"}, "1"); err == nil {
+	if _, err := s.followRequest(actor{subject: "other"}, "1", nil, false); err == nil {
 		t.Fatal("another viewer can see request")
 	}
 }

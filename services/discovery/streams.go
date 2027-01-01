@@ -200,6 +200,12 @@ func (s *Service) startStream(ctx context.Context, a actor, id string) (contract
 	var out contract.MovieWatch
 	s.mu.Lock()
 	t, rule := s.state.approvedStream(a, id)
+	if rule != nil && !s.state.blocks(contract.Media{Kind: t.Kind, TMDBID: t.TMDB}) {
+		if transfer := s.state.retainedTransfer(a, t.StreamTitle); transfer != "" {
+			defer s.mu.Unlock()
+			return s.bindStreamLocked(id, transfer, true)
+		}
+	}
 	s.mu.Unlock()
 	if rule == nil {
 		return out, failure(403, "Stream permission unavailable")
@@ -246,11 +252,16 @@ func (s *Service) startStream(ctx context.Context, a actor, id string) (contract
 	if _, latest := s.state.approvedStream(a, id); latest != rule || s.state.blocks(m) {
 		return out, failure(403, "Stream permission changed")
 	}
+	return s.bindStreamLocked(id, result.PreviewID, false)
+}
+
+func (s *Service) bindStreamLocked(id, transfer string, retained bool) (contract.MovieWatch, error) {
+	var out contract.MovieWatch
 	for i, t := range s.state.Streams {
-		if t.ID == id && t.Transfer != result.PreviewID {
+		if t.ID == id && t.Transfer != transfer {
 			next := s.state
 			next.Streams = slices.Clone(next.Streams)
-			next.Streams[i].Transfer = result.PreviewID
+			next.Streams[i].Transfer = transfer
 			if err := s.commit(next); err != nil {
 				return out, err
 			}
@@ -258,7 +269,8 @@ func (s *Service) startStream(ctx context.Context, a actor, id string) (contract
 		}
 	}
 	out.State = "submitted"
-	out.Transfer = result.PreviewID
+	out.Transfer = transfer
+	out.Retained = retained
 	return out, nil
 }
 

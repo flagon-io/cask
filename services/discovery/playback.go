@@ -12,26 +12,105 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
-func (s *Service) watchMovie(a actor, id string) (contract.MovieWatch, error) {
+// Resolve canonical episode numbers within the approved request's scope.
+// Reject overlapping monitors instead of guessing between two releases.
+func (st state) episodeJob(r contract.Request, episode episodeNumber) (monitorRecord, bool) {
+	var match monitorRecord
+	count := 0
+	for _, m := range st.Monitors {
+		requestNumbers(r, m.Media, func(k episodeNumber) {
+			if k == episode {
+				match = m
+				count++
+			}
+		})
+	}
+	return match, count == 1
+}
+
+func (s *Service) followRequest(a actor, id string, episode *episodeNumber, playing bool) (contract.MovieWatch, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.state.Requests {
-		if r.ID != id || r.Media.Kind != "movie" || (!a.admin && r.RequestedBy != a.subject) {
+		if r.ID != id || a.subject == "" || (!a.admin && r.RequestedBy != a.subject) {
 			continue
 		}
+		m := r.Media
+		if episode != nil {
+			if m.Kind != "series" || episode.episode < 1 || episode.episode > 9999 || episode.season < 0 || episode.season > 999 ||
+				r.Season == nil && episode.season == 0 || r.Season != nil && *r.Season != episode.season {
+				break
+			}
+		} else if m.Kind != "movie" {
+			break
+		}
 		out := contract.MovieWatch{State: r.Status}
-		if r.Status == "approved" {
-			if f := s.withFulfillmentLocked(r).Fulfillment; f != nil {
-				out.State, out.Message, out.Transfer, out.Progress = f.Status, f.Message, f.PreviewID, f.Progress
-				watchDetails(&out, s.state.Jobs[r.ID], r.Media, time.Now().UTC())
-				if f.SpaceHold {
-					out.State = "space_hold"
+		if r.Status != "approved" {
+			return out, nil
+		}
+		if episode != nil {
+			monitor, ok := s.state.episodeJob(r, *episode)
+			if !ok {
+				out.State = "tracking"
+				out.Message = "Waiting for episode tracking. Check the season and download rule if this continues."
+				return out, nil
+			}
+			id, m = monitor.ID, monitor.Media
+		}
+		if f := s.withFulfillmentLocked(contract.Request{ID: id, Media: m}).Fulfillment; f != nil {
+			out.State, out.Message, out.Transfer, out.Progress = f.Status, f.Message, f.PreviewID, f.Progress
+			now := time.Now().UTC()
+			watchDetails(&out, s.state.Jobs[id], m, now)
+			if playing && f.Status == "monitoring" && !f.SpaceHold && !f.ReleaseHold && s.state.streamPolicy(a.subject) == autoApprove && !s.state.blocks(m) {
+				s.noteWatching(id, now)
+			}
+			if f.SpaceHold {
+				out.State = "space_hold"
+			}
+			if out.Transfer != "" && !s.state.mayPlayTransfer(a, out.Transfer) {
+				out.Transfer = ""
+				out.State = "stream_disabled"
+				if s.state.streamPolicy(a.subject) == approvalRequired {
+					out.State = "stream_approval"
 				}
 			}
 		}
 		return out, nil
 	}
-	return contract.MovieWatch{}, failure(404, "Movie request unavailable")
+	return contract.MovieWatch{}, failure(404, "Request unavailable")
+}
+
+// A viewer starting a separate stream can join their confirmed download
+// even when the indexer is down or the listing has disappeared.
+func (st state) retainedTransfer(a actor, t contract.StreamTitle) string {
+	var found string
+	for _, r := range st.Requests {
+		if r.Status != "approved" || r.RequestedBy != a.subject || r.Media.Kind != t.Kind || r.Media.TMDBID != t.TMDB {
+			continue
+		}
+		id := r.ID
+		if t.Kind == "series" {
+			if !seasonRequested(r, t.Season) {
+				continue
+			}
+			m, ok := st.episodeJob(r, episodeNumber{t.Season, t.Episode})
+			if !ok {
+				continue
+			}
+			id = m.ID
+		}
+		j := st.Jobs[id]
+		switch j.Display.Status {
+		case "submitted", "waiting", "importing":
+			if validBinding.MatchString(j.Display.PreviewID) {
+				if found != "" && found != j.Display.PreviewID {
+					return ""
+				}
+				found = j.Display.PreviewID
+			}
+		}
+	}
+	return found
 }
 
 // Queue the exact generation alongside the publication commit. No title or

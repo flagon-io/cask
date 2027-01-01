@@ -106,6 +106,22 @@ func (s *Service) nextImportFor(now time.Time, conversion bool) (contract.Reques
 	return q.request, q.job, q.request.ID != ""
 }
 
+// Active playback is a short-lived scheduling hint. It cannot create a
+// job, change a due date, or move a source ahead of other sources.
+func (s *Service) noteWatching(id string, now time.Time) {
+	if s.watching == nil {
+		s.watching = make(map[string]time.Time)
+	}
+	for k, until := range s.watching {
+		if !until.After(now) {
+			delete(s.watching, k)
+		}
+	}
+	if len(s.watching) < 128 || s.watching[id].After(now) {
+		s.watching[id] = now.Add(15 * time.Second)
+	}
+}
+
 func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -113,7 +129,7 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 	// alternate first searches for newly aired episodes with other due work.
 	// Keep only live source bindings even while all their jobs are cooling down.
 	q := rotation{after: s.turns.Source}
-	var recent, backlog rotation
+	var recent, backlog, watching rotation
 	active := make(map[string]bool)
 	today := now.UTC().Format(time.DateOnly)
 	yesterday := now.UTC().AddDate(0, 0, -1).Format(time.DateOnly)
@@ -135,7 +151,10 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 			continue
 		}
 		if previous != key {
-			recent, backlog = rotation{}, rotation{}
+			recent, backlog, watching = rotation{}, rotation{}, rotation{}
+		}
+		if s.watching[r.ID].After(now) && !s.regularTurn[key] {
+			watching.consider(key, r, j)
 		}
 		m := r.Media
 		day := m.ReleaseDate
@@ -153,6 +172,15 @@ func (s *Service) dueSearch(now time.Time) (contract.Request, fulfillmentJob, bo
 		return contract.Request{}, fulfillmentJob{}, false
 	}
 	s.turns.Source = q.selected
+	if watching.request.ID != "" {
+		if s.regularTurn == nil {
+			s.regularTurn = make(map[string]bool)
+		}
+		s.regularTurn[q.selected] = true
+		delete(s.watching, watching.request.ID)
+		return watching.request, watching.job, true
+	}
+	delete(s.regularTurn, q.selected)
 	if recent.request.ID != "" && (backlog.request.ID == "" || !active[q.selected]) {
 		active[q.selected] = true
 		return recent.request, recent.job, true

@@ -13,7 +13,7 @@ import { DirectPlay, PlaybackAccess, playbackTime } from "./playback";
 type BufferState = components["schemas"]["TransferBuffer"];
 type RequestState = components["schemas"]["MovieWatch"];
 type Position = components["schemas"]["PlaybackProgress"];
-type Target = {title:string;stream:components['schemas']['StreamTitle'];ticket?:string} | {title:string; transfer:string; privateView?:boolean} | {title:string; request:string; tmdb:number};
+type Target = {title:string;stream:components['schemas']['StreamTitle'];ticket?:string} | {title:string; transfer:string; privateView?:boolean} | {title:string; request:string; tmdb:number; season?:number; episode?:number};
 export const StreamMode = createContext<string|undefined>(undefined);
 export const WatchSession = createContext<((target:Target)=>void) | undefined>(undefined);
 
@@ -34,6 +34,7 @@ export function WatchProvider({children}:{children:ReactNode}) {
 }
 
 const states:Record<string,string>={
+  tracking:"Waiting for episode tracking", stream_approval:"Stream approval required", stream_disabled:"Early playback is disabled",
   checking:"Checking stream permissions", searching:"Searching Cask sources", expired:"Stream declined or expired",
   pending:"Waiting for approval", approved:"Approved · Waiting for a download rule",
   monitoring:"Looking for a matching release", queued:"Queued for download",
@@ -50,8 +51,10 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
   const [buffer,setBuffer]=useState<BufferState>();
   const [issue,warn]=useState(false);
   const [error,report]=useState("");
-  const temporary="stream" in target;
-  const ticket=useRef(temporary?target.ticket:undefined);
+  const [approval,requestAccess]=useState<components["schemas"]["StreamTitle"]>();
+  const stream="stream" in target?target.stream:approval;
+  const temporary=!!stream&&!status?.retained;
+  const ticket=useRef("stream" in target?target.ticket:undefined);
   const [attempt,retry]=useState(0);
   const [privateView,setPrivate]=useState('transfer' in target && !!target.privateView);
   const finish=useRef<()=>Promise<void>>(async()=>{});
@@ -62,26 +65,30 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
     const controller=new AbortController();
     const {signal}=controller;
     let timer:ReturnType<typeof setTimeout>;
+    const began=Date.now();
     async function poll(){
-      let delay=4000;
+      const elapsed=Date.now()-began;
+      let delay=elapsed<15000?800:elapsed<60000?1800:4000;
       try {
         const api=await authenticatedApiClient();
         const options={cache:"no-store" as const,signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])};
-        if(!id && "stream" in target){
+        if(!id && stream){
+          let active:components["schemas"]["StreamTicket"]|undefined;
           if(!ticket.current){
             show({state:"checking"});
-            const {data,error}=await api.POST("/api/v1/streams",{...options,body:target.stream});
+            const {data,error}=await api.POST("/api/v1/streams",{...options,body:stream});
             if(signal.aborted)return;
             if(!data)return report(error?.detail??"Cannot open this stream.");
             ticket.current=data.id;
-            show({state:data.state});
+            active=data;
+          }else{
+            const {data}=await api.GET("/api/v1/streams",options);
+            if(signal.aborted)return;
+            if(!data)throw Error();
+            active=data.items.find(t=>t.id===ticket.current);
           }
-          const {data}=await api.GET("/api/v1/streams",options);
-          if(signal.aborted)return;
-          if(!data)throw Error();
-          const active=data.items.find(t=>t.id===ticket.current);
           warn(false);
-          if(!active){show({state:"expired"});return;}
+          if(!active||active.state==="cancelled"||active.state==="declined"){show({state:"expired"});return;}
           if(active.state==="approved"){
             show({state:"searching"});
             const result=await api.POST("/api/v1/streams/{id}/start",{
@@ -93,17 +100,18 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
             setID(result.data.transfer);
             return;
           }
-          show({state:"pending"});
+          show({state:"pending"});delay=4000;
         } else if (!id && "request" in target) {
-          const {data}=await api.GET("/api/v1/requests/{id}/watch",{...options,params:{path:{id:target.request}}});
+          const query=target.episode?{season:String(target.season),episode:String(target.episode)}:undefined;
+          const {data,response}=await api.PUT("/api/v1/requests/{id}/watch",{...options,params:{path:{id:target.request},query}});
           if(signal.aborted)return;
+          if(!data && [403,404].includes(response.status))return report("This request or episode is unavailable.");
           if(!data)throw Error();
           show(data);
           warn(false);
           if(data.transfer){setID(data.transfer);return;}
-          if(["declined","rejected","cancelled","blocked","needs_review","import_failed","imported","available"].includes(data.state))return;
-          if(data.next_check || ["space_hold","approved"].includes(data.state))delay=15000;
-          else if(data.state==="monitoring")delay=1800;
+          if(["stream_disabled","stream_approval","declined","rejected","cancelled","blocked","needs_review","import_failed","imported","available"].includes(data.state))return;
+          if(data.hold || ["space_hold","approved","pending","tracking"].includes(data.state))delay=elapsed<20000?2000:10000;
         } else if(id) {
           const {data}=await api.GET("/api/v1/playback/transfers/{id}",{...options,params:{path:{id}}});
           if(signal.aborted)return;
@@ -112,13 +120,14 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
           warn(false);
           if(data.complete && !temporary)return;
           if(buffered(data))delay=8000;
+          else if(elapsed<12000)delay=400;
         }
       } catch {if(signal.aborted)return;warn(true);delay=12000;}
       timer=setTimeout(poll,delay);
     }
     void poll();
     return ()=>{ controller.abort(); clearTimeout(timer); };
-  },[target,id,attempt]);
+  },[target,id,attempt,stream,temporary]);
 
   async function dismiss(){
     if(closing.current)return;
@@ -129,7 +138,7 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
   }
   const ready=buffered(buffer);
   const phase=status?.state??"checking";
-  const stopped=!!error || ["expired","declined","rejected","cancelled","blocked","needs_review","import_failed"].includes(phase);
+  const stopped=!!error || ["stream_disabled","stream_approval","expired","declined","rejected","cancelled","blocked","needs_review","import_failed"].includes(phase);
   const step=ready || library ? 3 : id || ["waiting","submitted","importing"].includes(phase)?2:
     ["monitoring","searching","queued","dispatching","retrying"].includes(phase)?1:0;
   const headline=error?"Stream unavailable":status?.hold==="storage"?"Waiting for free space":
@@ -152,7 +161,9 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
         </>}
         {status?.message && <p>{status.message}</p>}
         {status?.progress!=null && <Progress value={100*status.progress} aria-label="Download progress"/>}
-        {library && "tmdb" in target && <DirectPlay title={target.title} lookup={"movie-"+target.tmdb}/>}
+        {phase==="stream_approval" && "tmdb" in target &&
+          <Button onClick={()=>requestAccess({kind:target.episode?"series":"movie",tmdb_id:target.tmdb,season:target.season,episode:target.episode})}>Request stream</Button>}
+        {library && "tmdb" in target && <DirectPlay title={target.title} season={target.season} startEpisode={target.episode} lookup={(target.episode?"series-":"movie-")+target.tmdb}/>}
         {!stopped && !library && <small>{temporary?"Playback starts when enough pieces are verified. No library copy will be added.":"Leave this open to watch a supported transfer. Closing keeps your download request."}</small>}
       </div>}
       {id && !buffer && <small role="status">Release found · Checking video buffer…</small>}
@@ -197,7 +208,7 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
   const stopped=useRef(false);
   useEffect(()=>{
     const ctrl=new AbortController();
-    void (async()=>{
+    async function readProgress(){
       try {
         const api=await authenticatedApiClient();
         const {data}=await api.GET("/api/v1/playback/transfers/{id}/progress",{
@@ -212,6 +223,8 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
         stopped.current=true;
         if(!privateView)alert("Saved position unavailable. Progress is off for this stream.");
       }
+    }
+    async function readFormat(){
       if(matroska){
         try {
           const api=await authenticatedApiClient();
@@ -225,8 +238,8 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
           // Fall back to the browser when the probe or converter is unavailable.
         }
       }
-      setLoaded(true);
-    })();
+    }
+    void Promise.all([readProgress(),readFormat()]).then(()=>{if(!ctrl.signal.aborted)setLoaded(true);});
     return ()=>ctrl.abort();
   },[id,matroska,privateView]);
 

@@ -11,6 +11,7 @@ import { episodeCode, PlaybackAccess, RequestPlayback } from "./playback";
 import { containsEpisode } from "./episode-code";
 import { matches, readSubtitleInventory } from "./subtitle-coverage";
 import { ruleName } from "./subtitle-profiles";
+import { WatchSession } from "./watch-session";
 import { SubtitleBatch } from "./subtitle-batch";
 
 type Schema = components["schemas"];
@@ -72,7 +73,7 @@ function EpisodeDialog({item, close}: {item: Schema["Request"]; close: () => voi
       <small>Expand an episode to see recent changes since approval.</small>
       {error ? <p role="alert">{error}</p> : !result ? <p role="status">Loading episodes…</p> :
         !result.items.length ? <p role="status">{query.trim() ? "No matching episodes." : "No tracked episodes yet."}</p> :
-        <EpisodeRows item={item} rows={result.items} />}
+        <EpisodeRows item={item} rows={result.items} close={close} />}
     </div>
     <div className="panel-foot"><div className="actions">
       <Button variant="secondary" disabled={!result || !links.prev} onClick={() => setPage(links.prev)}>Previous</Button>
@@ -85,7 +86,8 @@ function EpisodeDialog({item, close}: {item: Schema["Request"]; close: () => voi
 type Episode = Schema["RequestEpisode"];
 type Inventory = Awaited<ReturnType<typeof readSubtitleInventory>>;
 
-function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
+function EpisodeRows({item, rows, close}: {item: Schema["Request"]; rows: Episode[]; close:()=>void}) {
+  const play = useContext(WatchSession);
   const {allowed, admin} = useContext(PlaybackAccess);
   const [videos, setVideos] = useState<Schema["PlaybackTrack"][]>([]);
   const [attempt, check] = useState(0);
@@ -178,6 +180,11 @@ function EpisodeRows({item, rows}: {item: Schema["Request"]; rows: Episode[]}) {
       const code = episodeCode(row);
       return <details key={code}>
         <summary>{code}{row.name && " · " + row.name}<small>{states[row.status]}</small>{report(row)}</summary>
+        {play && ["active","submitted","searching"].includes(row.status) &&
+          <Button size="sm" onClick={()=>{
+            play({title:item.media.title+" · "+code,request:item.id,tmdb:item.media.tmdbId,season:row.season,episode:row.episode});
+            close();
+          }}>Watch {code} when ready</Button>}
         {row.status === "available" && <RequestPlayback item={item} episode={row} />}
         {!row.history.length ? <p>No recent changes recorded.</p> :
           <ol aria-label={code + " history"}>{row.history.map(change => <li key={change.id}>

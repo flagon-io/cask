@@ -12,8 +12,9 @@ import {episodeCode} from "./playback";
 type Schema=components["schemas"];
 type Ticket=Schema["StreamTicket"];
 
-export function StreamPicker({media,mode,season,close}:{
+export function StreamPicker({media,mode,season,close,keep}:{
   media:Schema["Media"];mode:string;season?:number;close:()=>void;
+  keep?:(episode:{season:number;episode:number;title:string})=>void;
 }){
   const watch=useContext(WatchSession);
   const [open,setOpen]=useState(false);
@@ -48,14 +49,18 @@ export function StreamPicker({media,mode,season,close}:{
   return <div className="stream-launch">
     {media.kind==="movie" ? <Button onClick={()=>start()}><Play size={16}/>{label}</Button> :
       <Button onClick={()=>setOpen(!open)} aria-expanded={open}><Play size={16}/>Stream an episode</Button>}
-    <small>Temporary playback · No library copy{mode==="approval_required"?" · Approval required":""}</small>
+    <small>{keep&&media.kind==="series"?"Stream now for temporary playback or request the season to keep it.":"Temporary playback · No library copy"}{mode==="approval_required"?" · Approval required":""}</small>
     {open && <div className="stream-episodes">
-      <SelectField aria-label="Streaming season" value={selected} onValueChange={v=>choose(Number(v))}>
+      <SelectField aria-label="Streaming season" value={selected} onValueChange={v=>{load(undefined);choose(Number(v));}}>
         {seasons.map(n=><SelectItem key={n} value={n}>{n?"Season "+n:"Specials"}</SelectItem>)}
       </SelectField>
       {failed?<small role="alert">Could not load episodes. Reopen to retry.</small>:!episodes?<small>Loading episodes…</small>:episodes.map(ep=>
         <div key={ep.number} className="watch-buffer">
           <span>{ep.number} · {ep.name}</span>
+          {keep && selected!==undefined && !media.requested_seasons?.includes(selected) && ep.air_date && ep.air_date<=new Date().toISOString().slice(0,10) &&
+            <Button size="sm" variant="secondary" onClick={()=>keep({season:selected,episode:ep.number,title:media.title+" · "+episodeCode({season:selected,episode:ep.number})})}>
+              {selected?"Request season and watch":"Request specials and watch"}
+            </Button>}
           <Button variant="secondary" size="sm" disabled={!ep.air_date||ep.air_date>new Date().toISOString().slice(0,10)}
             onClick={()=>start(ep.number)}>{!ep.air_date?"Unannounced":ep.air_date>new Date().toISOString().slice(0,10)?ep.air_date:label}</Button>
         </div>)}
