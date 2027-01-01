@@ -7,7 +7,8 @@ import {SelectField,SelectItem} from "@/components/ui/select";
 import {authenticatedApiClient} from "@/lib/api-client";
 import type {components} from "@/lib/generated/api";
 import {WatchSession} from "./watch-session";
-import {episodeCode} from "./playback";
+import {DirectPlay, episodeCode} from "./playback";
+import {Players} from "./player-choices";
 
 type Schema=components["schemas"];
 type Ticket=Schema["StreamTicket"];
@@ -19,6 +20,7 @@ export function StreamPicker({media,mode,season,close,keep}:{
   const watch=useContext(WatchSession);
   const [open,setOpen]=useState(false);
   const [choice,choose]=useState<number>();
+  const [local,setLocal]=useState<{number:number;attempt:number}>();
   const [episodes,load]=useState<Schema["Episode"][]>();
   const [failed,warn]=useState(false);
   const seasons=[...(media.season_numbers??[]),...(media.has_specials?[0]:[])];
@@ -51,18 +53,25 @@ export function StreamPicker({media,mode,season,close,keep}:{
       <Button onClick={()=>setOpen(!open)} aria-expanded={open}><Play size={16}/>Stream an episode</Button>}
     <small>{keep&&media.kind==="series"?"Stream now for temporary playback or request the season to keep it.":"Temporary playback · No library copy"}{mode==="approval_required"?" · Approval required":""}</small>
     {open && <div className="stream-episodes">
-      <SelectField aria-label="Streaming season" value={selected} onValueChange={v=>{load(undefined);choose(Number(v));}}>
+      <SelectField aria-label="Streaming season" value={selected} onValueChange={v=>{setLocal(undefined);load(undefined);choose(Number(v));}}>
         {seasons.map(n=><SelectItem key={n} value={n}>{n?"Season "+n:"Specials"}</SelectItem>)}
       </SelectField>
       {failed?<small role="alert">Could not load episodes. Reopen to retry.</small>:!episodes?<small>Loading episodes…</small>:episodes.map(ep=>
         <div key={ep.number} className="watch-buffer">
           <span>{ep.number} · {ep.name}</span>
+          {ep.availability==="on_server"?<>
+            {ep.local_playback&&<Button size="sm" onClick={()=>setLocal(prev=>({number:ep.number,attempt:(prev?.attempt??0)+1}))}>Play in Cask</Button>}
+            <Players links={ep.players}/>
+            {!ep.local_playback&&!ep.players?.length&&<small>Already in your library</small>}
+            {ep.local_playback&&local?.number===ep.number&&<DirectPlay key={local.attempt} title={media.title} lookup={"series-"+media.tmdbId} season={selected} startEpisode={ep.number} autoStart/>}
+          </>:<>
           {keep && selected!==undefined && !media.requested_seasons?.includes(selected) && ep.air_date && ep.air_date<=new Date().toISOString().slice(0,10) &&
             <Button size="sm" variant="secondary" onClick={()=>keep({season:selected,episode:ep.number,title:media.title+" · "+episodeCode({season:selected,episode:ep.number})})}>
               {selected?"Request season and watch":"Request specials and watch"}
             </Button>}
           <Button variant="secondary" size="sm" disabled={!ep.air_date||ep.air_date>new Date().toISOString().slice(0,10)}
             onClick={()=>start(ep.number)}>{!ep.air_date?"Unannounced":ep.air_date>new Date().toISOString().slice(0,10)?ep.air_date:label}</Button>
+          </>}
         </div>)}
     </div>}
   </div>;

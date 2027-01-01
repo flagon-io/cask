@@ -3,6 +3,7 @@ import {
   SelectField,
   SelectItem,
 } from "@/components/ui/select";
+import { PlayerChoices, Players } from "./player-choices";
 import { PlaybackOptions } from "./playback-options";
 import { conversionFor, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
 import { Button } from "@/components/ui/button";
@@ -115,12 +116,16 @@ function compatible(t: Track, f: Format) {
 }
 
 export function DirectPlay({
+  autoStart,
+  links,
   title,
   lookup,
   resumeTrack,
   season,
   startEpisode,
 }: {
+  autoStart?: boolean;
+  links?: components["schemas"]["Item"]["players"];
   season?: number;
   startEpisode?: number;
   resumeTrack?: string;
@@ -130,6 +135,8 @@ export function DirectPlay({
   const {allowed} = useContext(PlaybackAccess);
   return allowed && lookup ? (
     <LocalTitle
+      autoStart={autoStart}
+      links={links}
       resumeTrack={resumeTrack}
       season={season}
       startEpisode={startEpisode}
@@ -137,7 +144,7 @@ export function DirectPlay({
       title={title}
       lookup={lookup}
     />
-  ) : null;
+  ) : <Players links={links}/>;
 }
 
 // Resolve local files only for the request the viewer opens. A full page
@@ -200,6 +207,8 @@ async function playbackRead<T extends { response: Response }>(
 }
 
 function LocalTitle({
+  autoStart,
+  links,
   title,
   lookup,
   resumeTrack,
@@ -214,12 +223,14 @@ function LocalTitle({
   season?: number;
   startEpisode?: number;
   requirements?: Rule[];
+  autoStart?: boolean;
+  links?: components["schemas"]["Item"]["players"];
   emptyMessage?: string;
 }) {
   const {admin} = useContext(PlaybackAccess);
   const [tracks, setTracks] = useState<Track[]>();
   const [index, select] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(!!autoStart);
   const [format, setFormat] = useState<{
     id: string;
     available: boolean;
@@ -320,7 +331,7 @@ function LocalTitle({
     setTracks(undefined);
     retryPlaylist(n => n + 1);
   }}>Check playback again</Button>;
-  if (error) return <><small role="status">{error}</small>{checkAgain}</>;
+  if (error) return <><small role="status">{error}</small>{checkAgain}<Players links={links}/></>;
   if (!tracks)
     return (
       <div
@@ -329,7 +340,7 @@ function LocalTitle({
         role="status"
       />
     );
-  if (!t) return emptyMessage ? <><p role="status">{emptyMessage}</p>{checkAgain}</> : null;
+  if (!t) return emptyMessage ? <><p role="status">{emptyMessage}</p>{checkAgain}</> : <Players links={links}/>;
   function saved(id: string, progress: Progress) {
     setTracks((prev) =>
       prev?.map((v) => (v.id === id ? { ...v, progress } : v)),
@@ -405,6 +416,7 @@ function LocalTitle({
             })}
         </section>
       )}
+      <PlayerChoices key={t.id} file={t.id} local={!!ready}>
       {format?.id !== t.id ? (
         <div
           className="watch-skeleton"
@@ -449,6 +461,7 @@ function LocalTitle({
           }}>Retry video check</Button>}
           {manage}</>
       )}
+      </PlayerChoices>
       {playing && (
         <Player
           title={title}

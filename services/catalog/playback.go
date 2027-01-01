@@ -21,12 +21,12 @@ import (
 )
 
 type localVideo struct {
-	path, titleID, providerID string
-	info                      fs.FileInfo
-	track                     contract.PlaybackTrack
-	mu                        sync.Mutex
-	format                    *contract.PlaybackFormat
-	embedded                  map[string]int // immutable after successful probe
+	path, titleID, providerID, playerAlias string
+	info                                   fs.FileInfo
+	track                                  contract.PlaybackTrack
+	mu                                     sync.Mutex
+	format                                 *contract.PlaybackFormat
+	embedded                               map[string]int // immutable after successful probe
 }
 
 func indexVideo(files map[string]*localVideo, item contract.Item, path string, info fs.FileInfo, season, episode, end int, edition string) {
@@ -81,7 +81,7 @@ func compareTracks(a, b contract.PlaybackTrack) int {
 func (s *Service) playlist(files map[string]*localVideo, subject, key string) (contract.PlaybackList, error) {
 	out := contract.PlaybackList{Tracks: []contract.PlaybackTrack{}}
 	for _, v := range files {
-		if key == v.titleID || key == v.providerID {
+		if key == v.titleID || key == v.providerID || key != "" && key == v.playerAlias {
 			if len(out.Tracks) >= 5000 {
 				return out, errors.New("Too many videos in this title")
 			}
@@ -112,6 +112,16 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 			fn(w, r, data, subject)
 		})))
 	}
+	s.registerPlayerPreferences(mux, token)
+	register("GET /v1/playback/files/{id}/players", func(w http.ResponseWriter, r *http.Request, d snapshot, _ string) {
+		v := d.files[r.PathValue("id")]
+		if v == nil {
+			http.NotFound(w, r)
+			return
+		}
+		out, err := s.filePlayers(r.Context(), d, v)
+		connectionResponse(w, out, err)
+	})
 	register("GET /v1/playback/titles/{key}", func(w http.ResponseWriter, r *http.Request, d snapshot, subject string) {
 		out, err := s.playlist(d.files, subject, r.PathValue("key"))
 		connectionResponse(w, out, err)

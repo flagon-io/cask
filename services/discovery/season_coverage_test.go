@@ -29,7 +29,7 @@ func TestSeasonCoverageAccess(t *testing.T) {
 				second = 2
 			}
 			json.NewEncoder(w).Encode(catalog.AvailabilityResult{Items: []catalog.AvailabilityMatch{
-				{MediaIdentity: catalog.MediaIdentity{Kind: "series", TMDBID: 3, TVDBID: 9, Episode: 1}, State: "on_server"},
+				{MediaIdentity: catalog.MediaIdentity{Kind: "series", TMDBID: 3, TVDBID: 9, Episode: 1}, State: "on_server", LocalPlayback: true, Players: []catalog.PlayerLink{{Kind: "plex", URL: "https://app.plex.tv/episode"}}},
 				{MediaIdentity: catalog.MediaIdentity{Kind: "series", TMDBID: 3, TVDBID: 9, Episode: second}, State: "no_match"},
 			}})
 		default:
@@ -58,6 +58,10 @@ func TestSeasonCoverageAccess(t *testing.T) {
 		var season contract.Season
 		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &season) != nil || len(season.Episodes) != 2 || season.Episodes[0].Tracked || season.Episodes[1].Tracked != tracked || season.Episodes[0].Availability != one || season.Episodes[1].Availability != three {
 			t.Fatal(res.Code, res.Body.String())
+		}
+		ep := season.Episodes[0]
+		if ep.LocalPlayback != (one == "on_server") || len(ep.Players) > 0 != (one == "on_server") || len(season.Episodes[1].Players) != 0 {
+			t.Fatal("player links must follow authorized, validated coverage", season)
 		}
 	}
 	check("false", "?coverage=true", "", "", true, false)

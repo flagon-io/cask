@@ -54,6 +54,7 @@ services:
     <<: *cask
     environment:
       CASK_MODE: catalog
+      CASK_PLEX_LIBRARY_ROOT: "${CASK_PLEX_LIBRARY_ROOT:-}"
       CASK_MOVIE_FOLDERS: "${CASK_MOVIE_FOLDERS:-}"
       CASK_TV_FOLDERS: "${CASK_TV_FOLDERS:-}"
       CASK_PLAYBACK_TRANSCODE: "${CASK_PLAYBACK_TRANSCODE:-true}"

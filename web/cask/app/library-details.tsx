@@ -10,8 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import { LibraryArt, RelatedLibrary } from "./library-art";
 import {
   X,
-  Play,
-  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   ArrowLeft,
@@ -23,53 +21,7 @@ type Item = components["schemas"]["Item"];
 type Media = components["schemas"]["Media"];
 type Source = components["schemas"]["Source"];
 
-export function Players({
-  links,
-  choose,
-}: {
-  links: Item["players"];
-  choose?: () => void;
-}) {
-  if (!links?.length) return null;
-  if (choose && links.length > 1)
-    return (
-      <Button className="player-choice" onClick={choose}>
-        <Play size={13} fill="currentColor" />
-        Choose player
-      </Button>
-    );
-  const names = { plex: "Plex", emby: "Emby", jellyfin: "Jellyfin" };
-  return (
-    <div className={choose ? "player-list compact" : "player-list"}>
-      {links.map((link) => {
-        const label = names[link.kind];
-        const cuts = editionLabels(link.movie_editions);
-        const multiple = links.some(
-          (other) =>
-            other.kind === link.kind && other.source_id !== link.source_id,
-        );
-        if (!/^https?:\/\//i.test(link.url)) return null;
-        return (
-          <a
-            key={link.source_id + ":" + link.url}
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={link.name}
-          >
-            <Play size={13} fill="currentColor" aria-hidden />
-            <span>
-              Watch on {label}
-              {multiple && ` · ${link.name}`}
-              {cuts && ` · ${cuts}`}
-            </span>
-            <ArrowUpRight size={15} aria-hidden />
-          </a>
-        );
-      })}
-    </div>
-  );
-}
+export { Players } from "./player-choices";
 
 export function LibraryDetails({
   match,
@@ -256,6 +208,7 @@ export function LibraryDetails({
               <small className="player-heading">Choose a player</small>
             )}
             <DirectPlay
+              links={item.players}
               resumeTrack={resumeTrack}
               title={item.title}
               lookup={
@@ -266,7 +219,6 @@ export function LibraryDetails({
                     : undefined
               }
             />
-            <Players links={item.players} />
             {refresh && <Button variant="secondary" onClick={refresh}>Refresh metadata</Button>}
             {match && <Button variant="secondary" onClick={match}>{item.local_title?"Change match":"Match title"}</Button>}
             {loading ? (

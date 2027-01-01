@@ -45,6 +45,10 @@ func (s *Service) coverSeason(ctx context.Context, id int, season *contract.Seas
 	}
 	for i, v := range out.Items {
 		season.Episodes[i].Availability = v.State
+		if v.State == "on_server" {
+			season.Episodes[i].LocalPlayback = v.LocalPlayback
+			season.Episodes[i].Players = v.Players
+		}
 	}
 }
 

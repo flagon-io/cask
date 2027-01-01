@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -27,6 +28,9 @@ func (s *Service) seasonView(ctx context.Context, in contract.SeasonLookup) (con
 	// Only probe this series, once per matching server record. Never mutate the shared inventory.
 	var rows []contract.Item
 	for _, item := range data.items {
+		if item.SourceID == localID && item.TMDBID == 0 && positiveID(item.PlaybackAlias) > 0 {
+			item.TMDBID = positiveID(item.PlaybackAlias)
+		}
 		if item.Kind == "series" && (item.TMDBID == in.TMDBID || in.TVDBID > 0 && item.TVDBID == in.TVDBID) {
 			rows = append(rows, item)
 		}
@@ -39,6 +43,43 @@ func (s *Service) seasonView(ctx context.Context, in contract.SeasonLookup) (con
 	// A successful scan of an empty local library leaves it out of the
 	// visible sources. Keep that evidence distinct from an unconfigured catalog.
 	result := matchAvailability(data, q, data.files != nil)
+	// Coverage includes formats that the local player does not index.
+	// Only advertise episodes reachable through the same playlist lookup.
+	playable := map[int]bool{}
+	lookup := "series-" + strconv.Itoa(in.TMDBID)
+	for _, video := range data.files {
+		t := video.track
+		if t.Season != in.Season || t.Episode < 1 || (video.providerID != lookup && video.playerAlias != lookup) {
+			continue
+		}
+		for n := t.Episode; n <= max(t.Episode, t.EpisodeEnd); n++ {
+			playable[n] = true
+		}
+	}
+	for i := range result.Items {
+		m := &result.Items[i]
+		if m.State != "on_server" {
+			continue
+		}
+		key := [2]int{m.Season, m.Episode}
+		for _, row := range rows {
+			if !row.IndexedEpisodes[key] || row.TMDBID != 0 && row.TMDBID != m.TMDBID || row.TVDBID != 0 && m.TVDBID != 0 && row.TVDBID != m.TVDBID {
+				continue
+			}
+			if row.SourceID == localID {
+				m.LocalPlayback = playable[m.Episode]
+				continue
+			}
+			for _, link := range row.Players {
+				if link.SourceID != row.SourceID {
+					continue
+				}
+				if exact, ok := episodePlayer(cfg, link, row.EpisodeLinks[key]); ok {
+					m.Players = append(m.Players, exact)
+				}
+			}
+		}
+	}
 	if ctx.Err() != nil || !s.sameSeasonGeneration(generation) {
 		return empty, errors.New("inventory changed or timed out")
 	}

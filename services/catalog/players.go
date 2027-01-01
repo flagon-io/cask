@@ -37,7 +37,21 @@ func player(src SourceConfig, server, id string) []contract.PlayerLink {
 	default:
 		return nil
 	}
-	return []contract.PlayerLink{{SourceID: src.ID, Name: src.Name, Kind: src.Kind, URL: target}}
+	return []contract.PlayerLink{{ServerID: server, RecordID: id, SourceID: src.ID, Name: src.Name, Kind: src.Kind, URL: target}}
+}
+
+func episodePlayer(cfg Config, link contract.PlayerLink, id string) (contract.PlayerLink, bool) {
+	for _, src := range cfg.Sources {
+		if src.ID == link.SourceID && src.Kind == link.Kind {
+			if src.Kind == "plex" && !plexKey.MatchString(id) {
+				break
+			}
+			if links := player(src, link.ServerID, id); len(links) == 1 {
+				return links[0], true
+			}
+		}
+	}
+	return contract.PlayerLink{}, false
 }
 
 func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contract.Item) {
@@ -45,7 +59,7 @@ func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contrac
 	defer cancel()
 	type identity struct {
 		kind string
-		tmdb int
+		tmdb string
 	}
 	type match struct {
 		link contract.PlayerLink
@@ -86,10 +100,10 @@ func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contrac
 			if len(item.Players) > 0 {
 				item.Players[0].MovieEditions = item.MovieEditions
 			}
-			if len(item.Players) == 0 || item.TMDBID <= 0 {
+			if len(item.Players) == 0 || playerIdentity(*item) == "" {
 				continue
 			}
-			k := identity{item.Kind, item.TMDBID}
+			k := identity{item.Kind, playerIdentity(*item)}
 			list := links[k]
 			// Keep one destination per distinct cut on a server, plus at
 			// most one unlabelled record. Preserve the first link for series.
@@ -107,7 +121,7 @@ func (s *Service) attachPlayers(ctx context.Context, cfg Config, items []contrac
 	}
 	for i := range items {
 		item := &items[i]
-		for _, v := range links[identity{item.Kind, item.TMDBID}] {
+		for _, v := range links[identity{item.Kind, playerIdentity(*item)}] {
 			if v.link.SourceID == item.SourceID && slices.Equal(v.link.MovieEditions, item.MovieEditions) || (v.tvdb != 0 && item.TVDBID != 0 && item.TVDBID != v.tvdb) {
 				continue
 			}

@@ -59,6 +59,7 @@ type AvailabilityQuery struct {
 	Items         []MediaIdentity `json:"items"`
 }
 type AvailabilityMatch struct {
+	LocalPlayback      bool         `json:"local_playback,omitempty"`
 	MovieRecoveryProof string       `json:"movie_recovery_proof,omitempty"`
 	LocalSeriesID      string       `json:"local_series_id,omitempty"`
 	LocalMovieID       string       `json:"local_movie_id,omitempty"`

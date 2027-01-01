@@ -19,7 +19,6 @@ import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 
 import { TransferPreview } from "./torrent-preview";
 import { DirectPlay, RequestPlayback } from "./playback";
-import { Players } from "./library-details";
 import { StreamRequests, StreamPicker } from "./streams";
 import { WatchSession, StreamMode } from "./watch-session";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -246,8 +245,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         <h2 id="detail-title">{selected.title}</h2>
         <p className="muted">{[detail?.release_date??selected.release_date??selected.year,detail?.runtimeMinutes?`${detail.runtimeMinutes} min`:undefined,detail?.seasonCount?`${detail.seasonCount} seasons`:undefined,detail?.rating?`TMDB ${detail.rating.toFixed(1)}/10`:undefined].filter(Boolean).join(" · ")}</p>
         <Availability media={detail??selected}/>
-        <DirectPlay title={selected.title} lookup={`${selected.kind}-${selected.tmdbId}`}/>
-        <Players links={detail?.players}/>
+        <DirectPlay links={detail?.players} title={selected.title} lookup={`${selected.kind}-${selected.tmdbId}`}/>
         {detail?.collection_id&&<Button className="open-collection" disabled={pending!==undefined} onClick={()=>{setCollection(detail);setSelected(undefined)}}><Layers size={18}/><span>{detail.collection_name||"Movie collection"}</span><ChevronRight size={17}/></Button>}
         {detail?.genres?.length?<p className="muted">{detail.genres.join(" · ")}</p>:null}
         {detailLoading&&<Lines label="Loading title details"/>}

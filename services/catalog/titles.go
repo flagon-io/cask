@@ -31,7 +31,7 @@ func (g *titleGroup) matches(query string) bool {
 func groupTitles(items []contract.Item, sources []contract.Source) map[int]*titleGroup {
 	type key struct {
 		kind string
-		tmdb int
+		tmdb string
 	}
 	type candidate struct {
 		first int
@@ -39,10 +39,10 @@ func groupTitles(items []contract.Item, sources []contract.Source) map[int]*titl
 	}
 	byID := make(map[key]candidate)
 	for i, item := range items {
-		if item.TMDBID <= 0 {
+		if playerIdentity(item) == "" {
 			continue
 		}
-		k := key{item.Kind, item.TMDBID}
+		k := key{item.Kind, playerIdentity(item)}
 		c, ok := byID[k]
 		if !ok {
 			c.first = i

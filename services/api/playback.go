@@ -34,6 +34,13 @@ type PlaybackFileInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[0-9a-f]{64}$"`
 }
+type playerPreferenceInput struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+}
+type playerPreferenceWrite struct {
+	Authorization string `header:"Authorization" required:"false" hidden:"true"`
+	Body          contract.PlayerPreferences
+}
 type playbackProgressInput struct {
 	PlaybackFileInput
 	Body contract.PlaybackWrite
@@ -157,6 +164,28 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase, discovery
 			return nil, err
 		}
 		return requestService[contract.PlaybackList](ctx, client, cfg, target.JoinPath("titles", i.Key), "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("file-players", "GET", "files/{id}/players", "Check external player choices for a local video"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.FilePlayers], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.FilePlayers](ctx, client, cfg, target.JoinPath("files", i.ID, "players"), "GET", nil, h, "Catalog")
+	})
+	prefs := target.JoinPath("player-preferences")
+	huma.Register(api, op("player-preferences", "GET", "player-preferences", "Get your preferred and fallback players"), func(ctx context.Context, i *playerPreferenceInput) (*connectionOutput[contract.PlayerPreferences], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlayerPreferences](ctx, client, cfg, prefs, "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("save-player-preferences", "PUT", "player-preferences", "Choose your preferred and fallback players"), func(ctx context.Context, i *playerPreferenceWrite) (*connectionOutput[contract.PlayerPreferences], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlayerPreferences](ctx, client, cfg, prefs, "PUT", i.Body, h, "Catalog")
 	})
 	huma.Register(api, op("playback-format", "GET", "files/{id}/format", "Inspect local media codecs for browser playback"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.PlaybackFormat], error) {
 		h, err := authorize(ctx, i.Authorization)

@@ -303,6 +303,7 @@ func (s *Service) registerAvailability(mux *http.ServeMux, token string) {
 // Unresolved server inventories and ambiguous compound files block a grab.
 func episodeState(data snapshot, q contract.MediaIdentity, sources map[string]contract.Source) string {
 	state := ""
+	managed := false
 	for _, record := range data.items {
 		if record.Kind != "series" || !(record.TMDBID == q.TMDBID || q.TVDBID > 0 && record.TVDBID == q.TVDBID) {
 			continue
@@ -320,10 +321,14 @@ func episodeState(data snapshot, q contract.MediaIdentity, sources map[string]co
 				state = "unknown"
 			}
 		case "sonarr":
-			return "managed"
+			// A manager can sort before a verified local or Plex episode.
+			managed = true
 		default:
 			state = "unknown"
 		}
+	}
+	if managed {
+		return "managed"
 	}
 	return state
 }

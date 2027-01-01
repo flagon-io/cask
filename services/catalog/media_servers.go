@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/flagon-io/cask/pkg/medianame"
 	"github.com/flagon-io/cask/services/catalog/contract"
@@ -83,6 +84,14 @@ type plexDirectory struct {
 	Type string `json:"type"`
 }
 type plexRecord struct {
+	Media []struct {
+		Parts []struct {
+			File string `json:"file"`
+		} `json:"Part"`
+	} `json:"Media"`
+	Locations []struct {
+		Path string `json:"path"`
+	} `json:"Location"`
 	Edition string `json:"editionTitle"`
 	AddedAt int64  `json:"addedAt"`
 	Genres  []struct {
@@ -160,7 +169,9 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 	if err != nil {
 		return nil, errors.New("invalid configured endpoint")
 	}
-	dirs, err := plexSections(ctx, client, source, base)
+	probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+	dirs, err := plexSections(probe, client, source, base)
+	cancel()
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +223,17 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 				seen[r.Key] = true
 				tmdb, tvdb := plexIDs(r)
 				item := serverItem(source, r.Key, kind, r.Title, r.Year, tmdb, tvdb)
+				if kind == "movie" {
+					for _, m := range r.Media {
+						for _, p := range m.Parts {
+							item.SharedPaths = append(item.SharedPaths, p.File)
+						}
+					}
+				} else {
+					for _, loc := range r.Locations {
+						item.SharedPaths = append(item.SharedPaths, loc.Path)
+					}
+				}
 				if cut := medianame.EditionID(r.Edition); kind == "movie" && cut != "" {
 					item.MovieEditions = []string{cut}
 				}

@@ -242,6 +242,16 @@ func (s *Service) startStream(ctx context.Context, a actor, id string) (contract
 	if !current() {
 		return out, failure(409, "Title or policy changed")
 	}
+	// A library import may have completed during approval or search.
+	check, cancel := context.WithTimeout(ctx, 3*time.Second)
+	availability := s.monitorAvailability(check, m, fulfillmentJob{})
+	cancel()
+	if availability == "on_server" {
+		return out, failure(409, "Already available. Open this title in Library to choose a player.")
+	}
+	if !current() {
+		return out, failure(409, "Title or policy changed")
+	}
 	var result acquisition.MovieResult
 	err = s.catalog.callAs(ctx, s.catalog.delegationClient, s.acquisition.JoinPath("stream"), "POST", acquisition.MovieDispatch{Search: q, Selection: selection}, &result, a.subject)
 	if err != nil || result.Status != "submitted" || !validBinding.MatchString(result.PreviewID) {

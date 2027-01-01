@@ -101,6 +101,7 @@ func (s *Service) refresh(cfg Config, generation, publications uint64) {
 		slog.Warn("Could not reconcile renamed subtitle tracks. Will retry on the next library scan.")
 	}
 	fresh.subtitleIndex = sync.OnceValue(func() []contract.SubtitleVideo { return indexSubtitles(fresh.items, fresh.files) })
+	linkSharedPlayers(s.library, fresh)
 	s.attachPlayers(ctx, cfg, fresh.items)
 	fresh.indexes = &browseIndexes{}
 	fresh.posters = indexPosters(fresh.items)
