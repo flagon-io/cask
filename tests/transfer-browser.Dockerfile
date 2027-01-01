@@ -23,6 +23,10 @@ FROM browser AS local-imports
 COPY tools/browser/local-imports.mjs ./
 RUN --network=none timeout 150s node local-imports.mjs && touch /tmp/local-imports.ok
 
+FROM browser AS compatibility
+COPY tools/browser/compatibility.mjs ./
+RUN --network=none timeout 150s node compatibility.mjs && touch /tmp/compatibility.ok
+
 FROM browser AS movie-parts
 COPY tools/browser/movie-parts.mjs ./
 RUN --network=none timeout 150s node movie-parts.mjs && touch /tmp/movie-parts.ok
@@ -598,6 +602,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Keep concurrent browser sessions bounded on CI runners.
 FROM scratch AS browser-checks
+COPY --from=compatibility /tmp/compatibility.ok /
 COPY --from=restricted /tmp/restricted.ok /
 COPY --from=collections-local /tmp/collections-local.ok /
 COPY --from=local-imports /tmp/local-imports.ok /

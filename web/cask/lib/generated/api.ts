@@ -6507,7 +6507,17 @@ export interface components {
              */
             readonly $schema?: string;
             audio?: string;
+            /**
+             * Format: double
+             * @description Probed runtime when known, in seconds.
+             */
+            duration_seconds?: number;
             mime: string;
+            /**
+             * Format: int64
+             * @description Length of an on-demand H.264 MP4 segment. Omitted when server conversion is unavailable.
+             */
+            segment_seconds?: number;
             /** @description Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles. */
             subtitle_scan_incomplete?: boolean;
             /** @description An administrator may search for subtitles for this linked file. Download access is checked separately. */
@@ -22973,7 +22983,10 @@ export interface operations {
     };
     "playback-stream-get": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only. */
+                segment?: string;
+            };
             header?: {
                 /** @description Single byte range for seeking. */
                 Range?: string;
@@ -23094,7 +23107,10 @@ export interface operations {
     };
     "playback-stream-head": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only. */
+                segment?: string;
+            };
             header?: {
                 /** @description Single byte range for seeking. */
                 Range?: string;

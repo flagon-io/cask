@@ -3,6 +3,7 @@ import {
   SelectField,
   SelectItem,
 } from "@/components/ui/select";
+import { conversionFor, streamConverted, type Conversion } from "./compatibility";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 
@@ -215,6 +216,8 @@ function LocalTitle({
   const [format, setFormat] = useState<{
     id: string;
     available: boolean;
+    conversion?: Conversion;
+    direct?: boolean;
     subtitles?: Format["subtitles"];
     incomplete?: boolean;
     search?: boolean;
@@ -278,10 +281,14 @@ function LocalTitle({
           }));
         if (ctrl.signal.aborted) return;
         if (!data) throw Error();
-        const available = compatible({ id, container, bytes: 0 }, data);
+        const direct = compatible({ id, container, bytes: 0 }, data);
+        const conversion = conversionFor(data);
+        const available = direct || !!conversion;
         setFormat({
           id,
           available,
+          direct,
+          conversion,
           subtitles: data.subtitles ?? [],
           incomplete: data.subtitle_scan_incomplete,
           search: data.subtitle_search,
@@ -399,6 +406,7 @@ function LocalTitle({
         />
       ) : ready ? (
         <>
+        {!format.direct && format.conversion && <small>Server conversion · up to 720p</small>}
         <label className="monitor-check">
           <input type="checkbox" checked={privateSession} disabled={playing}
             onChange={event => setPrivateSession(event.target.checked)} />
@@ -442,6 +450,8 @@ function LocalTitle({
           start={restart ? 0 : resume}
           privateSession={privateSession}
           ready={!!ready}
+          conversion={ready ? format?.conversion : undefined}
+          direct={!!format?.direct}
           subtitles={ready ? format?.subtitles : undefined}
           problem={format?.id === t.id ? format?.message : undefined}
           next={tracks[next]}
@@ -463,6 +473,8 @@ type Props = {
   start: number;
   privateSession: boolean;
   ready: boolean;
+  direct: boolean;
+  conversion?: Conversion;
   subtitles?: Format["subtitles"];
   problem?: string;
   next?: Track;
@@ -477,6 +489,8 @@ function Player({
   start,
   privateSession,
   ready,
+  direct,
+  conversion,
   subtitles,
   problem,
   next,
@@ -489,6 +503,12 @@ function Player({
   const [captions, showCaptions] = useState(false);
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState(false);
+  const [forceConversion, setForceConversion] = useState(false);
+  const convert = (!direct || forceConversion) && conversion;
+  useEffect(() => {
+    if (!ready || !convert || failure || !video.current) return;
+    return streamConverted(video.current, track.id, convert, position.current, () => setFailure(true));
+  }, [ready, convert, failure, track.id]);
   const [ended, finish] = useState(false);
   const [count, setCount] = useState<number>();
   const position = useRef(start);
@@ -573,7 +593,7 @@ function Player({
       node.pause();
       persist();
     };
-  }, [ready]);
+  }, [ready, failure, convert]);
   useEffect(() => {
     if (count === undefined) return;
     if (count <= 0) {
@@ -614,6 +634,7 @@ function Player({
         <div>
           <small>{code(track)}</small>
           {privateSession && <small>Progress off</small>}
+          {convert && <small>Server conversion</small>}
           <h2>{title}</h2>
         </div>
         {!!subtitles?.length && !failure && (
@@ -637,9 +658,15 @@ function Player({
         {problem || failure ? (
           <div role="alert">
             <p>
-              {problem ||
-                "This browser couldn’t play the file. Try another available player."}
+              {problem || (convert
+                ? "Server conversion stopped. Check the file and server load, then try again."
+                : "This browser couldn’t play the file.")}
             </p>
+            {failure && conversion && <Button type="button" onClick={() => {
+              started.current = false;
+              setForceConversion(true);
+              setFailure(false);
+            }}>{convert ? "Retry conversion" : "Try server conversion"}</Button>}
             <Button type="button" onClick={() => void leave(close)}>
               Back to title
             </Button>
@@ -650,7 +677,7 @@ function Player({
           <video
             ref={video}
             aria-label={title}
-            src={`/api/v1/playback/files/${track.id}/stream`}
+            src={convert ? undefined : `/api/v1/playback/files/${track.id}/stream`}
             playsInline
             controls
             autoPlay
@@ -673,6 +700,7 @@ function Player({
               setCount(undefined);
             }}
             onTimeUpdate={(e) => {
+              if (started.current && e.currentTarget.currentTime > 0) position.current = e.currentTarget.currentTime;
               if (!e.currentTarget.paused && Date.now() - last.current >= 10000)
                 void save(e.currentTarget);
             }}

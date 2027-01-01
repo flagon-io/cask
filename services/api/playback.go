@@ -73,6 +73,7 @@ type playbackSubtitleInput struct {
 }
 type playbackStreamInput struct {
 	PlaybackFileInput
+	Segment string `query:"segment" required:"false" pattern:"^(0|[1-9][0-9]{0,4})$" doc:"Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only."`
 	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
 	Site    string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
 	Range   string `header:"Range" maxLength:"128" doc:"Single byte range for seeking."`
@@ -311,6 +312,9 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 			req, err := http.NewRequestWithContext(ctx, method, target.JoinPath("files", i.ID, "stream").String(), nil)
 			if err != nil {
 				return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+			}
+			if i.Segment != "" {
+				req.URL.RawQuery = url.Values{"segment": {i.Segment}}.Encode()
 			}
 			req.Header = h
 			req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)

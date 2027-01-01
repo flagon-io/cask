@@ -4,7 +4,7 @@
 
 ## Watch from the library
 
-Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. The player offers direct play of compatible local files only. Codec support depends on the browser and device. Cask does not transcode during playback or proxy video from a media server. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
+Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. Cask reads local video itself. No Plex account or playback server is required. The player tries direct playback for compatible files and offers [server conversion](#server-conversion) when needed. It cannot stream a file that only exists in another server’s inventory. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
 Open **My viewing history** in the unfiltered Library to see the most recently saved track for each of up to 50 local titles, including finished movies. Each entry shows its last update in your local time. Only the current viewer with playback access can read their positions. Replaced or missing videos drop out. This uses existing saved positions and does not record sessions or expose other viewers' activity.
 
@@ -15,6 +15,21 @@ To leave your saved position unchanged, select **Watch without saving progress**
 Owners and configured admins can play local files. For a member, include their account ID in both `CASK_CATALOG_VIEWERS` and `CASK_PLAYBACK_VIEWERS` (comma-separated) and recreate the container. This grants access to all indexed local videos. Keep playback access empty if members should only see metadata.
 
 See [storage and recovery](storage.md) for the SQLite databases, backup steps, Unraid appdata and future PostgreSQL options.
+
+## Server conversion
+
+If the browser reports that a file is incompatible, look for **Server conversion** before starting playback. If direct playback fails after starting, choose **Try server conversion**. Both modes use the same account permissions, resume position and text captions. **Retry conversion** reopens the player after a failed segment. Check server load and read access if it keeps failing.
+
+- Cask reads the indexed file through a pinned file handle. FFmpeg produces eight-second chunks on demand in memory. No converted copy is saved. Skipping ahead starts at the requested chunk.
+- Conversion requires a known duration and browser support for Media Source Extensions with fragmented H.264 MP4 and AAC for audio. The CPU preset targets up to 1280 × 720 at 24 fps and stereo audio from the first audio stream. Direct play preserves the original quality.
+- Catalog runs at most two conversions at a time. Each chunk has an 18-second deadline including queueing. On modest hardware, use direct play or set `CASK_PLAYBACK_TRANSCODE=false` and recreate Cask. In split mode set it on Catalog. On Unraid use **Playback conversion**.
+- This preset has no adaptive bitrate, hardware acceleration, HDR tone mapping, alternate audio selection or bitmap subtitle burn-in. Large remuxes and high-resolution sources may exceed the available CPU. A successful format check cannot predict smooth playback on a specific device.
+
+### Check your library before switching players
+
+Use a [read-only companion](companion.md) and a local account. Leave Plex disconnected for this check. Try your usual movie, a multi-episode show, a high-bitrate title and a subtitled title on each browser. Check the time to first picture, sound and subtitle timing, forward and backward seeks, resume after a restart and playback with two viewers at once. Verify that a metadata-only member cannot play a file. Keep your existing player available until the devices and files you use work reliably.
+
+The [offline Chromium test](../tools/browser/compatibility.mjs) covers direct WebM, MPEG-4/AC-3 and 10-bit HEVC/E-AC-3 in MKV, interrupted conversion, seeking, private viewing, per-viewer access and resume. It uses short generated clips on a mobile viewport. It does not establish device compatibility or sustained server capacity.
 
 ## Play a movie split across files
 
