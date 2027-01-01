@@ -47,7 +47,7 @@ func TestVideoIndex(t *testing.T) {
 		return page
 	}
 	page := request("POST", "view=changes", "", 200)
-	if page.Total != 0 || page.Present != 4 || page.Issues != 2 || page.Settings.Interval != "manual" {
+	if page.Total != 0 || page.Present != 4 || page.Issues != 2 || page.Settings.Interval != "watch" {
 		t.Fatal("baseline", page)
 	}
 	move := func(a, b string) {

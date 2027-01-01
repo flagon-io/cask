@@ -24,6 +24,8 @@ docker exec cask sh -c "cat /config/setup-token"
 
 Open [localhost:8080](http://localhost:8080) and use the one-time code to create the owner account. Keep the code and the `config` directory private. If the code file is still being created, retry the second command after startup.
 
+Already have movies or TV shows? [Connect your folders](docs/library.md#connect-existing-media-folders) and open **Library**. New libraries start watching automatically. Separate read-only mounts let you keep your existing files in place.
+
 ## Try your first request
 
 1. In guided setup, add a [TMDB API Read Access Token](https://www.themoviedb.org/settings/api) for movie and TV listings. You can skip the other connections and resume later from **Settings → Guided setup**.

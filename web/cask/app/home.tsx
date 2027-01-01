@@ -54,6 +54,7 @@ import { LibraryScroll, refreshWindow, type LibraryWindow } from "./library-scro
 import { LibraryMatches } from "./library-matches";
 import { LibraryUpgrades } from "./library-upgrades";
 import { RestrictedLibrary } from "./restricted-library";
+import { MediaFolders } from "./media-folders";
 import { VideoIndex } from "./video-index";
 import { LocalImports } from "./local-imports";
 import { LocalCollections } from "./local-collections";
@@ -557,6 +558,8 @@ function Library({
                 </Button>
               </div>
             </div>
+            {!forbidden && localLibrary && <MediaFolders key={subject+"-media"} admin={admin}
+              lastScan={inventory?.video_scan} onScan={loading || stale || selectedItem ? undefined : reload} />}
             {admin && !forbidden && localLibrary && <LocalCollections key={subject} />}
             {forbidden ? (
               <section className="surface access">

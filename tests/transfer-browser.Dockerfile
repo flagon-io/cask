@@ -67,9 +67,14 @@ FROM browser AS movie-parts
 COPY tools/browser/movie-parts.mjs ./
 RUN --network=none timeout 150s node movie-parts.mjs && touch /tmp/movie-parts.ok
 
+FROM browser AS media-folders
+COPY tools/browser/media-folders.mjs ./
+RUN --network=none timeout 120s node media-folders.mjs && touch /tmp/media-folders.ok
+
 FROM browser AS collections-local
 COPY tools/browser/collections.mjs ./
 RUN --network=none timeout 120s node collections.mjs && touch /tmp/collections-local.ok
+COPY --from=media-folders /tmp/media-folders.ok /tmp/media-folders.ok
 
 FROM browser AS scroll
 COPY tools/browser/library-scroll.mjs ./

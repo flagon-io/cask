@@ -49,6 +49,10 @@ func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo)
 }
 
 func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVideo, index *videoIndexScan) ([]contract.Item, error) {
+	extra, err := mediaFolders()
+	if err != nil {
+		return nil, err
+	}
 	items := []contract.Item{}
 	indices := map[string]int{}
 	posters := map[string]string{}
@@ -96,14 +100,13 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if !entry.IsDir() {
 						continue
 					}
-					media := ""
-					switch strings.ToLower(name) {
-					case "movies":
-						media = "movie"
-					case "tv", "tv shows", "series":
-						media = "series"
-					default:
-						continue
+					media := standardFolder(name)
+					if media == "" {
+						media = extra[name]
+						if media == "" {
+							continue
+						}
+						delete(extra, name)
 					}
 					if index != nil {
 						index.folders = append(index.folders, name)
@@ -310,7 +313,10 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			}
 		}
 	}
-	err := scan(".", "", "", 0)
+	err = scan(".", "", "", 0)
+	if len(extra) > 0 && err == nil {
+		return nil, errors.New("configured media folder unavailable")
+	}
 	if index != nil && err == nil {
 		for _, parts := range sequences {
 			ok := parts.ordered()

@@ -5898,6 +5898,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "video_scan": {
+            "format": "date-time",
+            "type": "string"
+          },
           "viewing_history": {
             "description": "Latest saved track per local title, including completed playback. Up to 50 titles for this viewer.",
             "items": {
@@ -16446,6 +16450,70 @@
         ],
         "type": "object"
       },
+      "VideoScan": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/VideoScan.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "episodes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "interval": {
+            "enum": [
+              "manual",
+              "hourly",
+              "daily",
+              "watch"
+            ],
+            "type": "string"
+          },
+          "issues": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_scan": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "movies": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "scanning",
+              "ready",
+              "unavailable",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "watch_status": {
+            "enum": [
+              "active",
+              "fallback",
+              "starting"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "movies",
+          "episodes",
+          "issues"
+        ],
+        "type": "object"
+      },
       "VideoStreams": {
         "additionalProperties": false,
         "properties": {
@@ -23676,6 +23744,99 @@
           }
         ],
         "summary": "Inspect the next batch of indexed movies and episodes without modifying files",
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/api/v1/catalog/video-scan": {
+      "get": {
+        "operationId": "get-video-scan",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoScan"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Check local movie and episode scanning without accessing file history",
         "tags": [
           "Catalog"
         ]

@@ -23,7 +23,7 @@ const videoIndexSchema = `
   id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER, cadence TEXT,
   scanned TEXT, failed INTEGER, folders TEXT
  );
- INSERT OR IGNORE INTO settings VALUES(1,0,'manual','',0,'[]');
+ INSERT OR IGNORE INTO settings VALUES(1,0,'watch','',0,'[]');
  CREATE TABLE IF NOT EXISTS files(
   path TEXT PRIMARY KEY, kind TEXT, bytes INTEGER, issue TEXT, signature TEXT, change TEXT, at TEXT
  ) WITHOUT ROWID;
@@ -126,6 +126,14 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time, wat
 	if err != nil {
 		return err
 	}
+	// An empty first installation still needs a watch on the root.
+	if len(scan.folders) == 0 && previous == "" && len(expected) == 0 && watch != nil {
+		_, err = tx.ExecContext(ctx, "DROP TABLE observed; UPDATE settings SET failed=0 WHERE id=1")
+		if err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
 	if len(scan.folders) == 0 || slices.ContainsFunc(expected, func(f string) bool { return !slices.Contains(scan.folders, f) }) {
 		return errors.New("missing media directory")
 	}
@@ -181,6 +189,8 @@ func (s *Service) scanVideos(ctx context.Context, db *sql.DB, now time.Time, wat
 }
 
 func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time, watch *videoWatch) error {
+	s.videoScanning.Store(true)
+	defer s.videoScanning.Store(false)
 	if err := s.scanVideos(ctx, db, now, watch); err != nil {
 		save, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
@@ -189,6 +199,7 @@ func (s *Service) runVideoCheck(ctx context.Context, db *sql.DB, now time.Time, 
 		}
 		return err
 	}
+	s.invalidateInventory()
 	return nil
 }
 
@@ -202,6 +213,7 @@ func (s *Service) checkVideoSchedule(ctx context.Context, watch *videoWatch, ope
 		return err
 	}
 	defer db.Close()
+	defer s.publishVideoScan(ctx, db)
 	var interval, at string
 	if err := db.QueryRowContext(ctx, "SELECT cadence,scanned FROM settings WHERE id=1").Scan(&interval, &at); err != nil {
 		return err
@@ -216,9 +228,6 @@ func (s *Service) checkVideoSchedule(ctx context.Context, watch *videoWatch, ope
 		if watch.dirs != nil {
 			s.videoWatchStatus = "active"
 		}
-		// Refresh browsing after an external change. Acquisition still uses
-		// its own fresh, authenticated lookup before every submission.
-		s.invalidateInventory()
 		return nil
 	}
 	duration := map[string]time.Duration{"hourly": time.Hour, "daily": 24 * time.Hour}[interval]
