@@ -91,7 +91,7 @@ func titleKey(m contract.Media) string { return fmt.Sprintf("%s-%d", m.Kind, m.T
 
 // Resolve ownership only through the original request or linked monitor.
 // A second requester for the same title can protect overlapping editions.
-func (st state) candidates(p contract.RetentionPolicy, now time.Time, device uint64, library string) []cleanupCandidate {
+func (st state) candidates(p contract.RetentionPolicy, now time.Time, device uint64, only string) []cleanupCandidate {
 	requests := map[string]contract.Request{}
 	monitors := map[string]monitorRecord{}
 	rules := map[string]contract.RequesterRetention{}
@@ -113,7 +113,7 @@ func (st state) candidates(p contract.RetentionPolicy, now time.Time, device uin
 	}
 	var out []cleanupCandidate
 	for id, j := range st.Jobs {
-		if j.Published == nil || j.Display.Status != "imported" {
+		if only != "" && id != only || j.Published == nil || j.Display.Status != "imported" {
 			continue
 		}
 		r := requests[id]
@@ -149,7 +149,7 @@ func (st state) candidates(p contract.RetentionPolicy, now time.Time, device uin
 			row.Reason = "Protected ownership or version history"
 		case err != nil || changed.IsZero() || now.Before(changed.Add(time.Duration(days)*24*time.Hour)):
 			row.Reason = fmt.Sprintf("Keep for %d days", days)
-		case f.Device != device || !f.Removable(library):
+		case f.Device != device:
 			row.Reason = "Changed, linked or unverifiable file"
 		default:
 			row.Eligible = true
@@ -163,20 +163,20 @@ func (st state) candidates(p contract.RetentionPolicy, now time.Time, device uin
 	return out
 }
 
-func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contract.RetentionReport, error) {
+func (s *Service) cleanupSnapshot(in *contract.RetentionWrite, save bool, dev uint64) (cleanupState, []cleanupCandidate, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.state.Cleanup
 	p := c.policy()
 	if in != nil {
 		if !validCleanup(in.Policy) {
-			return contract.RetentionReport{}, failure(400, "Review the cleanup limits, requester rules and protected titles.")
+			return cleanupState{}, nil, failure(400, "Review the cleanup limits, requester rules and protected titles.")
 		}
 		if in.Policy.Revision != p.Revision {
-			return contract.RetentionReport{}, failure(412, "Cleanup settings changed. Reload before saving.")
+			return cleanupState{}, nil, failure(412, "Cleanup settings changed. Reload before saving.")
 		}
 		if save && in.Policy.Enabled && (!in.Confirm || s.roots.remote == "" || s.path == "" || c.Interrupted != "") {
-			return contract.RetentionReport{}, failure(409, "Verify storage, review pending work and confirm automatic cleanup.")
+			return cleanupState{}, nil, failure(409, "Verify storage, review pending work and confirm automatic cleanup.")
 		}
 		if !reflect.DeepEqual(p, in.Policy) {
 			p = in.Policy
@@ -187,18 +187,29 @@ func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contrac
 				next := s.state
 				next.Cleanup = c
 				if err := s.commit(next); err != nil {
-					return contract.RetentionReport{}, err
+					return cleanupState{}, nil, err
 				}
 			}
 		}
 	}
+	c.Policy = p
+	return c, s.state.candidates(p, time.Now(), dev, ""), nil
+}
+
+func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contract.RetentionReport, error) {
 	dev, used, known := processing.LibraryUsage(s.roots.library)
+	// Snapshot job generations before reading samples on potentially sleeping disks.
+	c, candidates, err := s.cleanupSnapshot(in, save, dev)
+	if err != nil {
+		return contract.RetentionReport{}, err
+	}
+	p := c.Policy
 	report := contract.RetentionReport{Policy: p, Items: []contract.RetentionItem{}, StorageKnown: known, UsedPercent: used, Message: c.Message}
 	if !c.Last.IsZero() {
 		report.LastCheck = c.Last.UTC().Format(time.RFC3339Nano)
 	}
 	count := 0
-	for _, candidate := range s.state.candidates(p, time.Now(), dev, s.roots.library) {
+	for _, candidate := range candidates {
 		item := candidate.RetentionItem
 		if item.Eligible {
 			switch {
@@ -207,6 +218,9 @@ func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contrac
 				item.Eligible = false
 			case count >= p.Limit:
 				item.Reason = "Outside batch limit"
+				item.Eligible = false
+			case !candidate.pendingCleanup.File.Removable(s.roots.library):
+				item.Reason = "Changed, linked or unverifiable file"
 				item.Eligible = false
 			default:
 				count++
@@ -278,13 +292,22 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 		return
 	}
 	if len(c.Pending) == 0 {
-		for _, row := range s.state.candidates(c.Policy, now, dev, s.roots.library) {
-			if row.Eligible {
+		rows := s.state.candidates(c.Policy, now, dev, "")
+		s.mu.Unlock()
+		for _, row := range rows {
+			if ctx.Err() != nil {
+				break
+			}
+			if row.Eligible && row.pendingCleanup.File.Removable(s.roots.library) {
 				c.Pending = append(c.Pending, row.pendingCleanup)
 			}
 			if len(c.Pending) == c.Policy.Limit {
 				break
 			}
+		}
+		s.mu.Lock()
+		if ctx.Err() != nil || s.state.Cleanup.Policy.Revision != c.Policy.Revision {
+			return
 		}
 		if len(c.Pending) > 0 {
 			c.Due = now.Add(24 * time.Hour)
@@ -301,7 +324,7 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 	for len(c.Pending) > 0 && ctx.Err() == nil {
 		current := c.Pending[0]
 		c.Pending = c.Pending[1:]
-		candidates := s.state.candidates(c.Policy, now, dev, s.roots.library)
+		candidates := s.state.candidates(c.Policy, now, dev, current.ID)
 		idx := slices.IndexFunc(candidates, func(v cleanupCandidate) bool { return v.Eligible && v.pendingCleanup == current })
 		if idx < 0 {
 			continue
@@ -311,7 +334,7 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 		check.Upgrade = true
 		rev := c.Policy.Revision
 		s.mu.Unlock()
-		clear := s.monitorAvailability(ctx, candidates[idx].media, check) == "no_match"
+		clear := current.File.Removable(s.roots.library) && s.monitorAvailability(ctx, candidates[idx].media, check) == "no_match"
 		s.mu.Lock()
 		if s.state.Cleanup.Policy.Revision != rev {
 			return
@@ -323,7 +346,10 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 		if !ok || d != dev || percent < c.Policy.Threshold {
 			break
 		}
-		if !slices.ContainsFunc(s.state.candidates(c.Policy, now, d, s.roots.library), func(v cleanupCandidate) bool { return v.Eligible && v.pendingCleanup == current }) {
+		if !slices.ContainsFunc(s.state.candidates(c.Policy, now, d, current.ID), func(v cleanupCandidate) bool { return v.Eligible && v.pendingCleanup == current }) {
+			continue
+		}
+		if !current.File.Removable(s.roots.library) || ctx.Err() != nil {
 			continue
 		}
 		op, err := ident.NewV7()

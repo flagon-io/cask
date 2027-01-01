@@ -218,7 +218,20 @@ function ReserveEditor({report}:{report?: Report}) {
     if(!valid || !total || free==null)return null;
     const gib=2**30;
     const floor=Math.max(Number(value)*gib,total*(1-(Number(percent)||100)/100), Number(maximum)?total-Number(maximum)*gib:0);
-    return <small>{name} · {(total/gib).toFixed(1)} GiB total · {Math.max(0,(free-floor)/gib).toFixed(1)} GiB available within these limits</small>;
+    const used = Math.min(total, Math.max(0, total - free));
+    const room = Math.max(0, free - floor);
+    const limit = Math.max(0, total - floor);
+    const size = (bytes: number) => (bytes/gib).toLocaleString(undefined,{maximumFractionDigits:1})+" GiB";
+    return <section className="drive-budget" aria-label={name+" storage budget"}>
+      <strong>{name} · {size(room)} available within these limits</strong>
+      <div className="drive-gauge" aria-hidden="true">
+        <span style={{width:100*used/total+"%"}}/>
+        <span style={{width:100*room/total+"%"}}/>
+        {limit>0 && limit<total && <i style={{left:100*limit/total+"%"}}/>}
+      </div>
+      <small>{size(used)} used of {size(total)} · {size(limit)} ceiling</small>
+      {room===0 && <small role="status">No room for new work. Free space or adjust these limits.</small>}
+    </section>;
   }
   return (
     <form
@@ -231,7 +244,10 @@ function ReserveEditor({report}:{report?: Report}) {
       <strong>Storage budget</strong>
       <small>Set a ceiling per mounted filesystem. All files on it count. Zero turns off that limit. Cask waits before writing more and never deletes files to meet a budget.</small>
       <label htmlFor="storage-percent">Maximum drive usage (%)</label>
-      <Input id="storage-percent" type="number" min={0} max={100} value={percent} disabled={!policy||saving} onChange={e=>{setPercent(e.target.value); setNotice("");}}/>
+      <div>
+        <Input id="storage-percent" type="number" min={0} max={100} value={percent} disabled={!policy||saving} onChange={e=>{setPercent(e.target.value); setNotice("");}}/>
+        {[50,80].map(n=><Button key={n} type="button" variant="secondary" size="sm" disabled={!policy||saving} aria-pressed={Number(percent)===n} onClick={()=>{setPercent(String(n));setNotice("");}}>{n}%</Button>)}
+      </div>
       <label htmlFor="storage-maximum">Maximum used space (GiB)</label>
       <Input id="storage-maximum" type="number" min={0} max={1048576} value={maximum} disabled={!policy||saving} onChange={e=>{setMaximum(e.target.value); setNotice("");}}/>
       <small>For half of a dedicated drive, enter 50%. On Unraid a share may span disks. Use a free space reserve and configure per-disk minimums on the host.</small>

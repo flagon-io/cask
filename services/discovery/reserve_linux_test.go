@@ -143,6 +143,29 @@ func TestReserveAcrossDispatchAndImport(t *testing.T) {
 		t.Fatal("spent a submission attempt")
 	}
 	release("queued")
+	// A one GiB total ceiling cannot fit a one GiB download and its
+	// library copy, even on an empty drive. Recheck a fresh configuration.
+	budget := s.reserve()
+	budget.MaxUsedGiB = 1
+	budget.MaxUsedPercent = 50
+	if _, err := s.saveReserve(budget); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	dispatch()
+	held := s.state.Jobs[id]
+	if submits.Load() != 0 || !held.SpaceHold || held.Display.Attempts != 0 || s.reserve().MaxUsedPercent != 50 {
+		t.Fatal("budget did not survive restart")
+	}
+	budget = s.reserve()
+	budget.MaxUsedPercent = 0
+	budget.MaxUsedGiB = 0
+	if _, err := s.saveReserve(budget); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.changeMonitor(id, contract.MonitorWrite{Revision: held.Display.Revision, MonitorAction: contract.MonitorAction{Action: "space"}}); err != nil {
+		t.Fatal(err)
+	}
 	dispatch()
 	if submits.Load() != 1 || s.state.Jobs[id].Hash != hash {
 		t.Fatal("missing client submission")
