@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Rows } from "./skeletons";
 
 import { useEffect, useState } from "react";
+import { ViewingAnalytics } from "./viewing-analytics";
 import { StorageCheck } from "./storage-check";
 import { SeriesRuleEditor } from "./series-rule";
 import { MovieRuleEditor } from "./movie-rule";
@@ -112,6 +113,7 @@ export default function Automation({ onConnections, onRequests, onSources }: { o
     </div>
     {error && <div className="surface access" role="alert"><p>{error}</p><Button onClick={reload}>Try again</Button></div>}
     {!routes && !error && <Rows label="Loading settings"/>}
+    {settings && <ViewingAnalytics/>}
     {settings && <StorageCheck configured={!!settings.can_import} shared={!!settings.hardlink_imports}/>}
     {settings && (series ? <SeriesRuleEditor settings={settings} saved={series} delegated={!!routes?.some(r=>r.kind==="series"&&r.is_enabled)} onChange={setSeries} reload={reload}/> :
       <div className="rule-setup" role="alert">Could not load series automation.<Button variant="secondary" onClick={reload}>Try again</Button></div>)}

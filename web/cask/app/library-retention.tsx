@@ -109,6 +109,13 @@ export function LibraryRetention() {
       </label>
       {([["threshold","Drive usage threshold (%)",100],["limit","Maximum files per batch",50],["days","Minimum days to keep",3650]] as const).map(([key,label,max])=>
         <label key={key}>{label}<Input type="number" min={1} max={max} value={policy[key]} onChange={e=>change({[key]:Number(e.target.value)})}/></label>)}
+      <label className="monitor-check"><input type="checkbox" checked={!!policy.watch_days}
+        onChange={e=>change({watch_days:e.target.checked?30:0})}/>Require requester to finish watching</label>
+      {!!policy.watch_days && <>
+        <label>Days since last saved viewing<Input type="number" min={1} max={3650} value={policy.watch_days}
+          onChange={e=>change({watch_days:Math.max(1,Number(e.target.value))})}/></label>
+        <small>Only a completed view of this file after import counts. Any unfinished household view or unavailable viewing record protects the file. Private sessions leave no record.</small>
+      </>}
       <strong>Requester exceptions</strong>
       <MemberSearch rules={policy.requesters} protect={member=>{
         setNames(prev=>({...prev,[member.id]:member.name}));

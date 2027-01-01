@@ -17,9 +17,17 @@ Open **Settings → Automation → Check storage** as an administrator after con
 
 ## Review active imports
 
-Expand **Library cleanup** and choose movies, episodes or both. For example, set 80% usage, three files per batch and a minimum age of 30 days. **Preview cleanup** shows the oldest qualifying files first, with reasons for exclusions. Age runs from the last import job change. It does not use watch history.
+Expand **Library cleanup** and choose movies, episodes or both. For example, set 80% usage, three files per batch and a minimum age of 30 days. **Preview cleanup** shows the oldest qualifying files first, with reasons for exclusions. Age runs from the last import job change. The optional viewing rule adds a separate condition.
 
 Use **Keep movie** or **Keep series** to protect that provider identity across editions or seasons. Use **Find member** to search by name and check the account ID before selecting **Protect**. You can also enter an exact Cask account ID. **Always keep** protects all their requested titles, including a title requested by someone else. Clear it to give that requester a different minimum age. Rules are stored against the account ID so a name change preserves protection. Save protection rules even when cleanup is disabled.
+
+### Require viewing before removal
+
+Check **Require requester to finish watching** and choose **Days since last saved viewing**. With seven days selected, the original requester must have completed this exact file in Cask since import and every saved household position for it must be complete and at least seven days old. A paused rewatch protects the file. The existing minimum age, requester protections, capacity threshold, batch size and review period still apply.
+
+Catalog checks saved progress during preview, scheduling and again immediately before removal. Missing requester history, an unknown file generation or an unavailable check blocks eligibility. Completion is based on a player progress report. It cannot prove someone watched every minute. Private sessions, transfer previews and external players leave no record and cannot reset the timer. Use **Keep** to protect those titles. Zero or an absent `watch_days` keeps existing policies unchanged.
+
+### Automatic removal
 
 Automatic removal requires enabling the checkbox, previewing the policy, acknowledging permanent deletion and saving. A worker checks disk usage every 15 minutes. At or above the threshold it schedules at most the configured number of files for a **24-hour review period**. The files stay playable during that time. Reopen cleanup to see deadlines. Save a changed policy or disable it to cancel the batch. If pressure clears, the batch is cancelled. Each subsequent batch gets its own 24 hours.
 

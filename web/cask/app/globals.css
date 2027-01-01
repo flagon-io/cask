@@ -747,6 +747,19 @@ body:has(dialog[open]) {overflow:hidden}
 
 .storage-heading,.storage-result { display:flex; gap:10px; align-items:center; }
 .storage-heading h2 { margin:0 auto 0 0; }
+.viewing-report {display:grid;gap:12px}
+.viewing-report h2 {display:flex;align-items:center;gap:8px;margin:0}
+.viewing-report h2 svg {color:var(--accent)}
+.viewing-report .heading-row,.viewing-totals,.viewing-metrics {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.viewing-totals {gap:16px;color:var(--muted);font-size:.83rem}
+.viewing-totals strong {display:block;font-size:1.45rem;color:var(--accent)}
+.viewing-metrics button[aria-pressed=true] {border-color:var(--accent)}
+.viewing-chart {height:102px;display:flex;align-items:stretch;border-bottom:1px solid var(--border)}
+.viewing-chart>div {flex:1;display:flex;align-items:end;padding-inline:1px;cursor:pointer}
+.viewing-chart span {width:100%;background:var(--muted);border-radius:3px 3px 0 0}
+.viewing-chart span[data-selected=true] {background:var(--accent)}
+.viewing-report input[type=range] {margin:0;padding:0;width:100%;height:16px;accent-color:var(--accent)}
+.viewing-report output {font-size:.87rem;font-variant-numeric:tabular-nums}
 .storage-check svg { color:var(--accent); flex-shrink:0; }
 .storage-check .muted { margin:8px 0 0; font-size:13px; }
 .storage-result { font-size:13px; padding-top:10px; }

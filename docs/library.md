@@ -86,7 +86,9 @@ Cask reads artwork from Plex, Jellyfin and Emby through the catalog service. A l
 
 ### Save a collection
 
-Set a title search, media type, genre, player or sort order in the Library. Open **My collections**, give the current selection a name and choose **Save collection**. You can save up to 24 combinations per account. Open one to apply those filters from the first page, including new matching titles and their current posters. **Remove** forgets only the saved rule. These collections are private to Cask and leave connected libraries unchanged.
+Set a title search, media type, genre, player or sort order in the Library. Open **My collections**, give the current selection a name and choose **Save collection**. You can save up to 24 combinations per account. Open one to apply those filters from the first page, including new matching titles and their current posters. **Remove** forgets only the saved rule. These collections stay private to your account.
+
+For a shared filter, an administrator can open **Household collections**, enter a name and choose **Share collection**. All viewers with library access can read the name, search terms and filters. Only administrators can add or remove household collections. Each household has 24 slots separate from personal collections. Reopen a collection to include newly matching titles. Sharing never grants additional library or playback permissions, edits an external server or removes any media.
 
 ## Keep a restricted catalog separate
 

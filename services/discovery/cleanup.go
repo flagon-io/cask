@@ -33,7 +33,7 @@ type cleanupState struct {
 var keepKey = regexp.MustCompile(`^(movie|series)-[1-9][0-9]{0,9}$`)
 
 func validCleanup(p contract.RetentionPolicy) bool {
-	if p.Revision < 0 || p.Threshold < 1 || p.Threshold > 100 || p.Limit < 1 || p.Limit > 50 || p.Days < 1 || p.Days > 3650 || !slices.Contains([]string{"movie", "series", "both"}, p.Kind) || len(p.Requesters) > 500 || len(p.Keep) > 2000 {
+	if p.WatchDays < 0 || p.WatchDays > 3650 || p.Revision < 0 || p.Threshold < 1 || p.Threshold > 100 || p.Limit < 1 || p.Limit > 50 || p.Days < 1 || p.Days > 3650 || !slices.Contains([]string{"movie", "series", "both"}, p.Kind) || len(p.Requesters) > 500 || len(p.Keep) > 2000 {
 		return false
 	}
 	seen := map[string]bool{}
@@ -196,7 +196,7 @@ func (s *Service) cleanupSnapshot(in *contract.RetentionWrite, save bool, dev ui
 	return c, s.state.candidates(p, time.Now(), dev, ""), nil
 }
 
-func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contract.RetentionReport, error) {
+func (s *Service) cleanupReport(ctx context.Context, in *contract.RetentionWrite, save bool) (contract.RetentionReport, error) {
 	dev, used, known := processing.LibraryUsage(s.roots.library)
 	// Snapshot job generations before reading samples on potentially sleeping disks.
 	c, candidates, err := s.cleanupSnapshot(in, save, dev)
@@ -204,6 +204,7 @@ func (s *Service) cleanupReport(in *contract.RetentionWrite, save bool) (contrac
 		return contract.RetentionReport{}, err
 	}
 	p := c.Policy
+	s.checkViewing(ctx, p.WatchDays, candidates)
 	report := contract.RetentionReport{Policy: p, Items: []contract.RetentionItem{}, StorageKnown: known, UsedPercent: used, Message: c.Message}
 	if !c.Last.IsZero() {
 		report.LastCheck = c.Last.UTC().Format(time.RFC3339Nano)
@@ -245,7 +246,7 @@ func (s *Service) registerCleanup(register func(string, bool, func(http.Response
 					return
 				}
 			}
-			out, err := s.cleanupReport(in, method == "PUT")
+			out, err := s.cleanupReport(r.Context(), in, method == "PUT")
 			response(w, out, err)
 		})
 	}
@@ -294,6 +295,7 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 	if len(c.Pending) == 0 {
 		rows := s.state.candidates(c.Policy, now, dev, "")
 		s.mu.Unlock()
+		s.checkViewing(ctx, c.Policy.WatchDays, rows)
 		for _, row := range rows {
 			if ctx.Err() != nil {
 				break
@@ -335,6 +337,10 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 		rev := c.Policy.Revision
 		s.mu.Unlock()
 		clear := current.File.Removable(s.roots.library) && s.monitorAvailability(ctx, candidates[idx].media, check) == "no_match"
+		if clear {
+			s.checkViewing(ctx, c.Policy.WatchDays, candidates)
+			clear = candidates[idx].Eligible
+		}
 		s.mu.Lock()
 		if s.state.Cleanup.Policy.Revision != rev {
 			return
@@ -346,7 +352,9 @@ func (s *Service) checkCleanup(ctx context.Context, now time.Time, usage usageCh
 		if !ok || d != dev || percent < c.Policy.Threshold {
 			break
 		}
-		if !slices.ContainsFunc(s.state.candidates(c.Policy, now, d, current.ID), func(v cleanupCandidate) bool { return v.Eligible && v.pendingCleanup == current }) {
+		if !slices.ContainsFunc(s.state.candidates(c.Policy, now, d, current.ID), func(v cleanupCandidate) bool {
+			return v.Eligible && v.pendingCleanup == current && v.Requester == candidates[idx].Requester && v.changed.Equal(candidates[idx].changed) && v.Key == candidates[idx].Key
+		}) {
 			continue
 		}
 		if !current.File.Removable(s.roots.library) || ctx.Err() != nil {
