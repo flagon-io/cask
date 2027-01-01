@@ -23,6 +23,7 @@ func (s *Service) watchMovie(a actor, id string) (contract.MovieWatch, error) {
 		if r.Status == "approved" {
 			if f := s.withFulfillmentLocked(r).Fulfillment; f != nil {
 				out.State, out.Message, out.Transfer, out.Progress = f.Status, f.Message, f.PreviewID, f.Progress
+				watchDetails(&out, s.state.Jobs[r.ID], r.Media, time.Now().UTC())
 				if f.SpaceHold {
 					out.State = "space_hold"
 				}

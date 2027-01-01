@@ -14,6 +14,7 @@ const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(CO
 Object.assign(env,{
   COMPOSE_DISABLE_ENV_FILE:"1",CASK_TEST_IMAGE:process.env.CASK_TEST_IMAGE??"cask:local",
   CASK_TEST_BROWSER_IMAGE:"cask:test-split-browser",CASK_ALLOW_SIGNUP:"true",
+  CASK_INITIAL_APPROVAL:"approval_required",
   CASK_MANAGERS_READ_ONLY:"true",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
   CASK_TMDB_URL:"http://fixture:7878/tmdb",CASK_BASE_URL:"http://api:8080",
   CASK_TEST_ACQUISITION_URL:loseReply?"http://fixture:8121":"http://acquisition:8084",

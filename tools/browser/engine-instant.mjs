@@ -1,0 +1,110 @@
+// Entirely offline. The fixture provides only the start and index pieces.
+import assert from "node:assert/strict";
+import {readdir} from "node:fs/promises";
+import {chromium} from "playwright";
+import {indexer,torrent,seed} from "./torrent-peer.mjs";
+import {video,run,startCask,button,row,session,configure,shutdown} from "./transfer-setup.mjs";
+import {choose} from "./select.mjs";
+
+const base="http://127.0.0.1:8080";
+const release=(query,title,tmdb)=>({query,title,tmdb,...torrent(title+".webm",[{bytes:video}])});
+const movie=release("Fixture Automatic Movie 2024","Fixture.Automatic.Movie.2024.1080p.WEB",1003);
+const episode=release("Fixture Discovery Series S02E01","Fixture.Discovery.Series.S02E01.1080p.WEB",2000);
+const server=await indexer([movie,episode]);
+let browser,peer,member;
+async function auth(page){
+  const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+  return {Authorization:"Bearer "+token};
+}
+async function play(item){
+  await member.getByText("Buffering start and index",{exact:true}).waitFor({timeout:35000});
+  await member.getByText("Looking for peers",{exact:true}).waitFor();
+  assert.equal(item.fetches,1);
+  assert.equal(await member.locator("video").count(),0);
+  peer=await seed(item,true);
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0.4,null,{timeout:25000});
+  assert.ok(item.bytesSent>0 && item.bytesSent<video.length);
+  assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal((await readdir("/state")).filter(f=>f.endsWith(".torrent")).length,0);
+  const src=await member.locator("video").evaluate(v=>v.currentSrc);
+  await member.keyboard.press("Escape");
+  await member.locator("video").waitFor({state:"detached"});
+  peer.close();
+  return src;
+}
+try{
+  run("node",["arr-fixture.mjs"]);
+  run("/torrent",[],{CASK_TORRENT_OFFLINE:"true"});
+  await startCask(3);
+  browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
+  const owner=await session(browser,true);
+  await configure(owner,"cask_torrent");
+  const panel=owner.locator(".series-rule");
+  await button(panel,"Configure series downloads").click();
+  await panel.getByLabel("Min MiB",{exact:true}).fill("1");
+  await panel.getByLabel("Import completed episodes to the library").check();
+  await button(panel,"Enable series downloads").click();
+  await button(panel,"Confirm series rule").click();
+  await panel.getByText("Automatic series downloads enabled for new approvals.").waitFor();
+  member=await session(browser,false);
+  const headers=await auth(owner);
+  const policy=await (await owner.request.get(base+"/api/v1/requests/policy",{headers})).json();
+  assert.equal(policy.stream_policy,"auto_approve");
+  assert.equal(policy.memberDefault,"auto_approve");
+  assert.equal(policy.adminAutoApprove,true);
+  const search=member.waitForRequest(r=>r.url().endsWith("/start"));
+  await button(row(member),"Stream Fixture Automatic Movie now").click();
+  await search;
+  const url=await play(movie);
+  assert.equal((await owner.request.get(url.replace(/\/stream$/,""),{headers,maxRedirects:0})).status()!==200,true);
+  const account=await auth(member);
+  const requests=await (await member.request.get(base+"/api/v1/requests",{headers:account})).json();
+  assert.equal(requests.total,0);
+  console.log("PASS: instant stream, peer status, isolated cache, no persistent torrent or request");
+  await owner.goto(base+"/#members");
+  await owner.reload();
+  await button(owner,"Manage Fixture member").click();
+  await choose(owner.getByRole("combobox",{name:"Stream approval"}),"approval_required");
+  await button(owner,"Save changes").click();
+  await owner.getByText("Request settings saved for Fixture member.").waitFor();
+  assert.equal((await member.request.get(url,{headers:{...account,Range:"bytes=0-511"}})).status(),403);
+  await member.reload();
+  await button(member,"Series").click();
+  await button(member,"Details for Fixture Discovery Series").click();
+  await button(member,"Stream an episode").click();
+  await choose(member.getByRole("combobox",{name:"Streaming season"}),"2");
+  await button(member,"Request stream").first().click();
+  await member.getByText("Waiting for approval",{exact:true}).waitFor();
+  const pending=(await (await member.request.get(base+"/api/v1/streams",{headers:account})).json()).items.find(t=>t.state==="pending");
+  assert.equal(pending.episode,1);
+  assert.equal(pending.season,2);
+  const target=base+"/api/v1/streams/"+pending.id;
+  assert.equal((await member.request.post(target+"/start",{headers:account})).status(),403);
+  assert.equal((await member.request.put(target,{headers:account,data:{status:"approved"}})).status(),403);
+  assert.equal(episode.fetches,0);
+  await owner.goto(base+"/#requests");
+  await owner.reload();
+  await button(owner,"Approve stream").click();
+  await member.bringToFront();
+  await play(episode);
+  assert.equal((await (await member.request.get(base+"/api/v1/requests",{headers:account})).json()).total,0);
+  console.log("PASS: per-member stream approval, exact episode, no season download");
+  const permanent=await member.request.post(base+"/api/v1/requests",{headers:account,data:{tmdbId:1003,kind:"movie"}});
+  assert.ok(permanent.ok());
+  assert.equal((await permanent.json()).status,"approved");
+  for(let i=0;i<40;i++){
+    if((await readdir("/state")).includes(movie.hash+".torrent"))break;
+    await member.waitForTimeout(500);
+  }
+  assert.ok((await readdir("/state")).includes(movie.hash+".torrent"));
+  assert.ok(!(await readdir("/state")).includes(episode.hash+".torrent"));
+  console.log("PASS: stream-only override retains automatic downloads for explicit library requests");
+} catch(error) {
+  if(member)console.log("Player",await member.locator(".watch-session").allInnerTexts());
+  throw error;
+} finally{
+  peer?.close();
+  server.close();
+  await browser?.close();
+  shutdown();
+}

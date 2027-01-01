@@ -1,6 +1,6 @@
 # Cask
 
-Cask is a self-hosted media manager. Your household can browse and request movies and TV shows. You can approve requests, follow new episodes, and import completed downloads.
+Cask is a self-hosted media manager. It can [play local media](docs/playback.md) and [stream movies or episodes](docs/torrent.md) with optional [VPN routing](docs/vpn.md). Your household can browse and request movies and TV shows. You can approve requests, follow new episodes, and import completed downloads.
 
 Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Search and downloads from external sources are currently limited to movies and TV.
 

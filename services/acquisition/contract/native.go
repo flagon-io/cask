@@ -8,6 +8,7 @@ type PackExclusion struct {
 
 // MovieSearch is constructed by Discovery for a preview or approved job.
 type MovieSearch struct {
+	StreamOnly       bool            `json:"stream_only,omitempty"`
 	OriginalLanguage string          `json:"original_language,omitempty"`
 	WaitedMinutes    int             `json:"waited_minutes,omitempty"`
 	MovieEdition     string          `json:"movie_edition,omitempty"`

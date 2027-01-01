@@ -83,6 +83,32 @@ func TestVerifiedStreaming(t *testing.T) {
 	if request("POST", "", "", "").Code != 401 || len(e.jobs) != 0 {
 		t.Fatal("unauthorized creation")
 	}
+	t.Setenv("CASK_STREAM_CACHE_GIB", "0")
+	if _, status := e.open(hash, b.Bytes(), false, true); status != 429 {
+		t.Fatal("temporary cache budget not applied")
+	}
+	t.Setenv("CASK_STREAM_CACHE_GIB", "1")
+	cached, status := e.open(hash, b.Bytes(), false, true)
+	if status != 201 || cached.cache == "" || request("GET", "", "", "fixture").Code != 404 {
+		t.Fatal("temporary stream exposed as a download")
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, hash+".torrent")); !os.IsNotExist(err) {
+		t.Fatal("persistent torrent created")
+	}
+	if again, status := e.open(hash, b.Bytes(), false, true); again != cached || status != 200 {
+		t.Fatal("duplicate temporary torrent")
+	}
+	cached.active++
+	e.expire(time.Now().Add(time.Hour))
+	if e.jobs[hash] != cached {
+		t.Fatal("active stream was discarded")
+	}
+	cached.active--
+	e.expire(time.Now().Add(time.Hour))
+	if _, err := os.Stat(cached.cache); !os.IsNotExist(err) {
+		files, _ := os.ReadDir(cached.cache)
+		t.Fatalf("stream cache still exists: %v", files)
+	}
 	if request("POST", "", "", "fixture").Code != 201 || request("POST", "", "", "fixture").Code != 409 {
 		t.Fatal("create-only")
 	}

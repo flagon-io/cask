@@ -105,7 +105,7 @@ function date(value: string | number) {
 function approval(policy: Policy, p: Person, a?: Access) {
   const mode =
     role(p, a) === "Member"
-      ? (policy.grants?.find((g) => g.subject === p.id)?.policy ??
+      ? (policy.grants?.find((g) => g.subject === p.id && !g.inherit_download)?.policy ??
         policy.memberDefault)
       : policy.adminAutoApprove
         ? "auto_approve"
@@ -202,8 +202,9 @@ function Manage({
   const [confirm,setConfirm] = useState(false);
   const expected = policy.grants?.find((g) => g.subject === person.id);
   const [mode, setMode] = useState<RequestMode | "default">(
-    expected?.policy ?? "default",
+    expected?.inherit_download ? "default" : expected?.policy ?? "default",
   );
+  const [stream,setStream]=useState<RequestMode|"default">(expected?.stream_policy??"default");
   const [fourK,setFourK] = useState<RequestMode | "default">(expected?.four_k_policy ?? "default");
   const [quota, setQuota] = useState(expected?.quota);
   const [busy, setBusy] = useState(false);
@@ -221,11 +222,13 @@ function Manage({
           subject: person.id,
           expected,
           grant:
-            mode === "default"
+            mode === "default" && stream==="default"
               ? undefined
               : {
                   subject: person.id,
-                  policy: mode,
+                  policy: mode==="default" ? policy.memberDefault : mode,
+                  inherit_download: mode==="default" || undefined,
+                  stream_policy: stream==="default"?undefined:stream,
                   four_k_policy: fourK === "default" ? undefined : fourK,
                   quota: active ? quota : undefined,
                 },
@@ -277,6 +280,11 @@ function Manage({
         </fieldset>}
         {member ? (
           <fieldset disabled={busy}>
+            <strong>Temporary streams</strong>
+            <SelectField aria-label="Stream approval" value={stream} onValueChange={v=>setStream(v as typeof stream)}>
+              <SelectItem value="default">Household / {choices.find(c=>c.value===(policy.stream_policy??"disabled"))?.label}</SelectItem>
+              {choices.map(c=><SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
+            </SelectField>
             <strong>{policy.four_k_policy ? "Standard requests" : "Requests"}</strong>
             <SelectField
               aria-label="Request approval"

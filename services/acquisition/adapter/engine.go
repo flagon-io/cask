@@ -28,6 +28,7 @@ func (*engineAdapter) Validate(c Connection) error {
 func (*engineAdapter) RequiresSubmissionOptIn() bool { return true }
 
 type engineRow struct {
+	Peers      *int   `json:"peers,omitempty"`
 	Hash       string `json:"hash"`
 	Name       string `json:"name"`
 	Bytes      int64  `json:"bytes"`
@@ -38,10 +39,10 @@ type engineRow struct {
 }
 
 func (r engineRow) valid() bool {
-	return r.Hash != "" && MagnetHash("magnet:?xt=urn:btih:"+r.Hash) == r.Hash && torrentPart(r.Name) && torrentVideoPath(r.Name) && r.Bytes > 0 && r.Downloaded >= 0 && r.Downloaded <= r.Bytes && r.Required > 0 && r.Required <= 128 && r.Ready >= 0 && r.Ready <= r.Required && (!r.Complete || r.Downloaded == r.Bytes && r.Ready == r.Required)
+	return (r.Peers == nil || *r.Peers >= 0) && r.Hash != "" && MagnetHash("magnet:?xt=urn:btih:"+r.Hash) == r.Hash && torrentPart(r.Name) && torrentVideoPath(r.Name) && r.Bytes > 0 && r.Downloaded >= 0 && r.Downloaded <= r.Bytes && r.Required > 0 && r.Required <= 128 && r.Ready >= 0 && r.Ready <= r.Required && (!r.Complete || r.Downloaded == r.Bytes && r.Ready == r.Required)
 }
 func (r engineRow) buffer() contract.TransferBuffer {
-	return contract.TransferBuffer{Verified: r.Ready, Required: r.Required, Complete: r.Complete, Progress: float64(r.Downloaded) / float64(r.Bytes), Container: strings.ToLower(strings.TrimPrefix(filepath.Ext(r.Name), "."))}
+	return contract.TransferBuffer{Peers: r.Peers, Downloaded: r.Downloaded, Bytes: r.Bytes, Verified: r.Ready, Required: r.Required, Complete: r.Complete, Progress: float64(r.Downloaded) / float64(r.Bytes), Container: strings.ToLower(strings.TrimPrefix(filepath.Ext(r.Name), "."))}
 }
 func engineRequest(ctx context.Context, c Connection, method, tail string, body []byte) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint(c, "v1/torrents/"+tail).String(), bytes.NewReader(body))
@@ -49,6 +50,9 @@ func engineRequest(ctx context.Context, c Connection, method, tail string, body 
 		return nil, errUpstream
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Secret)
+	if c.Temporary {
+		req.Header.Set("X-Cask-Temporary", "true")
+	}
 	return req, nil
 }
 

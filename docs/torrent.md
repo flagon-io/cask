@@ -4,7 +4,19 @@ Cask Torrent is an experimental, optional download client. The [standalone Go mo
 
 Use only media you have permission to download and share. Public BitTorrent exposes peer addresses and torrent identifiers to the swarm. This client uses public DHT discovery and **continues seeding after completion**. It disables trackers, peer exchange, web seeds and automatic port mapping. Your network may prevent peer discovery or limit throughput. Stopping Cask or revoking submission permission does not stop the separate torrent process.
 
+## Stream or keep a copy
+
+With playback access, choose **Stream now** from a movie card or **Stream an episode** from series details. Select the season and episode. The player shows access, source search, peer discovery, verified startup pieces and playback separately. Stream requests use the saved movie or series automation rule. The rule must use Cask Torrent with a supported source. The episode action selects one aired episode without subscribing to its season. Access is limited to the requesting viewer.
+
+New installations use automatic approval. [Household defaults and individual overrides](household.md) are independent for streaming and downloading. With manual review choose **Request stream**. An administrator can approve it under **Requests → Temporary streams**. Leave the player open or return there to start playback. A stream request expires after 24 hours. Reopen the title to renew access. New range and segment requests recheck permissions. Previously delivered data and open responses cannot be recalled.
+
+**Request movie** and the season request controls use the separate download policy. **Request and watch** follows a permanent request when early playback is enabled. Download automation can retain, seed and import the complete file. Streaming alone never creates a library import or a permanent torrent record.
+
+Temporary playback still transfers and shares real data with peers. The client requests the start, index and player read-ahead. Browsers can read the entire file. The cache holds up to four transfers and reserves their declared sizes against a combined `CASK_STREAM_CACHE_GIB` limit of 16 GiB by default. Set zero to disallow new temporary torrents. Allow separate disk headroom for downloads and imports. Idle caches are released after ten minutes plus up to one sweep interval. An abrupt container stop may leave private `.stream-*` directories behind. Review them with the plugin stopped before reclaiming disk space.
+
 ## Optional setup for standard Compose
+
+Choose [direct or VPN routing](vpn.md) before starting the client. For VPN use the layered commands in that guide for **all** Docker operations, including reading the token.
 
 1. Use a separate test installation. Leave the [read-only companion](companion.md) disconnected from this client. The plugin needs two new, private, writable subdirectories. Under the configured Cask configuration directory create `torrent`. Under the configured downloads directory create `cask-torrent`. Grant only the container UID and GID access as needed. Keep both out of library scans. Never put unrelated files or symlinks there.
 2. For a fresh installation set `CASK_DOWNLOAD_ROOT=/downloads` in the private .env file. Choose the host [storage paths and budget](retention.md) before enabling automation. On an existing setup with a different remote root, configure the client folder mapping for this connection separately. Changing the global root can break imports from other clients.
@@ -16,7 +28,7 @@ docker compose -f compose.yml -f compose.torrent.yml exec torrent /torrent show-
 ```
 
 4. In **Settings → Sources & clients**, add **Cask Torrent (optional)** with endpoint `http://torrent:8091` and paste the token in **API key**. Keep the service on the internal Docker network. There is no published API port or built-in TLS. Save and test queue access. Enable **Allow new downloads** only when ready.
-5. Add an authorized [Torznab source](sources.md), such as a compatible Prowlarr endpoint. Select the source and client under [Movie downloads](automation.md), enable import, review quality and size limits and confirm. Automatic approval for trusted household members is a separate permission. Otherwise an administrator approves each request.
+5. Add an authorized [Torznab source](sources.md), such as a compatible Prowlarr endpoint. Select the source and client under [Movie downloads](automation.md), enable import, review quality and size limits and confirm. For episodes also configure **Series downloads** for individual releases. Check **Permissions** before inviting other users.
 
 ## Playback and limits
 
@@ -31,7 +43,7 @@ docker compose -f compose.yml -f compose.torrent.yml exec torrent /torrent show-
 
 ## Local verification
 
-The plugin build uses a loopback seeder and random data. Browser tests use generated WebM and 10-bit HEVC/E-AC-3 MKV files, an isolated Torznab source and a peer that withholds the middle until Chromium plays the beginning. They check approval, private viewing, converted seeking, viewer isolation, reopening a partial download, keeping the player open through import and resuming in the library. No test uses public discovery.
+The plugin build uses a loopback seeder and random data. Browser tests use generated WebM and 10-bit HEVC/E-AC-3 MKV files, an isolated Torznab source and a peer that withholds the middle until Chromium plays the beginning. They check approval, private viewing, converted seeking, viewer isolation, reopening a partial download, keeping the player open through import and resuming in the library. The instant playback fixture also checks automatic approval, a separate member override, episode-only playback and no persistent submissions. No test uses public discovery.
 
 ```sh
 docker build -t cask:local .

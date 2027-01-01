@@ -40,6 +40,7 @@
 .cover small span {gap:4px;color:#d7d8df}
 .cover small svg {color:#efbe73;fill:currentColor}
 .cover-action {position:absolute;top:8px;right:8px;width:30px;height:30px;padding:0;background:#101114bf;backdrop-filter:blur(8px);color:#fff;border:1px solid #ffffff40;border-radius:50%}
+.cover-action.stream-action {left:8px;right:auto;background:var(--accent);color:#101114}
 .cover-action.marked {background:var(--accent);color:#101114}
 .cover-action:hover {background:white;color:#101114}
 .cover:focus-within .open-title,.cover:hover .open-title {box-shadow:0 0 0 2px var(--accent)}

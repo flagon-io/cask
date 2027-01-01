@@ -134,6 +134,7 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary, Tags: []string{"Fulfillment"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{400, 401, 403, 404, 409, 412, 422, 428, 503}, MaxBodyBytes: limit}
 	}
+	registerStreams(hapi, cfg, verifier, client, discoveryBase, op)
 	conversions := discoveryBase.JoinPath("v1", "conversions")
 	huma.Register(hapi, op("stop-conversion", "PUT", "/api/v1/conversions/{id}/stop", "Stop one pending or running movie conversion and preserve the transfer"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.ConversionQueue], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {

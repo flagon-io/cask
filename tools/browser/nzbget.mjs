@@ -820,9 +820,13 @@ async function checkContinuing(app){
 
 async function checkMovie(app,member){
   await household?.prepare(owner,member);
-  const created=household && member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/requests" && r.request().method()==="POST" && r.ok());
-  await request(owner,member);
-  if(household)await household.replay(member,await created);
+  if(household){
+    const [created]=await Promise.all([
+      member.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/requests" && r.request().method()==="POST" && r.ok()),
+      request(owner,member),
+    ]);
+    await household.replay(member,created);
+  }else await request(owner,member);
   assert.equal(fixture.stats.fetches,0);
   assert.equal(await clientRPC("pausedownload"),true);
   postpone=regional;

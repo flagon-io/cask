@@ -48,7 +48,9 @@ Losing access to a media server blocks that sign-in method on the next attempt. 
 
 ## Request permissions
 
-Open **Permissions** as an administrator. New members require approval by default. Set the member default to **Approval required**, **Automatic approval**, or **Requests disabled**. Administrators may enable automatic approval for their own requests independently.
+Open **Permissions** as an administrator. New installations automatically approve both temporary streams and download requests, including administrator requests. This does not enable public signup, grant playback access, connect a source or enable a download client. Choose **Approval required**, **Automatic approval**, or **Requests disabled** independently for streams and downloads. Under **Members**, select a person and set **Stream approval** or **Request approval**. Stream-only overrides can inherit later changes to the household download default.
+
+Set `CASK_INITIAL_APPROVAL=approval_required` before first launch to start with manual review. Existing saved policies remain unchanged. Older installations keep previously authorized download previews and must select a temporary stream policy to enable the new flow. Review [traffic routing](vpn.md) and [temporary storage](torrent.md) before enabling a client.
 
 In **Settings → Permissions**, enable **Set limits per member** to cap movies and series over a rolling window of 1–365 days. Zero is unlimited. An account override inherits both limits unless you enable **Customize request limits**. Administrators are exempt. Pending and approved titles count from the time of the original request. Cancellation or decline frees a slot. Collections skip existing titles and require enough room for all remaining movies. Members can check usage and the next available slot in **Requests**.
 

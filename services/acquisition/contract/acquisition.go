@@ -165,11 +165,14 @@ type AcquisitionSearchResult struct {
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
 type TransferBuffer struct {
-	Verified  int     `json:"verified" minimum:"0"`
-	Required  int     `json:"required" minimum:"1"`
-	Complete  bool    `json:"complete"`
-	Progress  float64 `json:"progress" minimum:"0" maximum:"1"`
-	Container string  `json:"container"`
+	Peers      *int    `json:"peers,omitempty" minimum:"0" doc:"Connected peers, when reported by the torrent client."`
+	Downloaded int64   `json:"downloaded,omitempty" minimum:"0"`
+	Bytes      int64   `json:"bytes,omitempty" minimum:"1"`
+	Verified   int     `json:"verified" minimum:"0"`
+	Required   int     `json:"required" minimum:"1"`
+	Complete   bool    `json:"complete"`
+	Progress   float64 `json:"progress" minimum:"0" maximum:"1"`
+	Container  string  `json:"container"`
 }
 type AcquisitionTransfer struct {
 	Buffer                 *TransferBuffer  `json:"buffer,omitempty" doc:"Initial and trailing pieces verified for an early playback preview."`
@@ -237,5 +240,6 @@ type AcquisitionAdapter struct {
 	Authentication  []string `json:"authentication" nullable:"false" doc:"Supported credential shapes: none, api_key, password, username_password, cookie"`
 }
 type AcquisitionAdapters struct {
-	Items []AcquisitionAdapter `json:"items" nullable:"false"`
+	SourceProxy bool                 `json:"source_proxy,omitempty" doc:"A proxy is configured for indexer and feed requests. This does not verify VPN connectivity."`
+	Items       []AcquisitionAdapter `json:"items" nullable:"false"`
 }
