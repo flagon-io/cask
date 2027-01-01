@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {chmod, mkdir, readFile, writeFile} from "node:fs/promises";
 import {setTimeout as sleep} from "node:timers/promises";
+import {choose} from "./select.mjs";
 import {chromium} from "playwright";
 import {button,run,session,shutdown,video} from "./transfer-setup.mjs";
 
@@ -13,7 +14,9 @@ let browser, owner;
 try {
   await mkdir(dir,{recursive:true});
   execFileSync("ffmpeg",["-nostdin","-loglevel","error","-f","lavfi","-i","testsrc2=size=480x270:rate=24",
-    "-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-t","60","-c:v","mpeg4","-threads","2","-c:a","ac3",path]);
+    "-f","lavfi","-i","anullsrc=r=48000:cl=stereo","-f","lavfi","-i","sine=frequency=800:sample_rate=48000",
+    "-map","0:v","-map","1:a","-map","2:a","-metadata:s:a:0","language=eng","-metadata:s:a:1","language=fra",
+    "-metadata:s:a:1","title=Director commentary","-t","60","-c:v","mpeg4","-threads","2","-c:a","ac3",path]);
   const hevc=dir+"/../Second Feature (2024).mkv";
   execFileSync("ffmpeg",["-nostdin","-loglevel","error","-f","lavfi","-i","testsrc2=size=640x360:rate=24000/1001",
     "-f","lavfi","-i","anullsrc=r=48000:cl=5.1","-t","16","-c:v","libx265","-preset","ultrafast",
@@ -59,6 +62,25 @@ try {
   assert.equal((await member.request.get(stream+"?segment=0")).status(),403);
   assert.equal((await owner.request.get(stream+"?segment=99")).status(),416);
   assert.equal((await owner.request.get(stream+"?segment=invalid")).status(),422);
+  assert.equal((await owner.request.get(stream+"?segment=0&audio_track=3")).status(),416);
+  assert.equal((await owner.request.get(stream+"?segment=0&audio_track=0")).status(),422);
+  assert.equal((await owner.request.get(stream+"?segment=0&quality=4k")).status(),422);
+  assert.equal((await owner.request.get(stream+"?audio_track=2")).status(),400);
+  assert.equal((await member.request.get(stream+"?segment=0&audio_track=2")).status(),403);
+  const beforeSwitch=await film.evaluate(v=>{v.pause();return v.currentTime;});
+  const selected=owner.waitForResponse(r=>r.url().includes("segment=0&audio_track=2")&&r.status()===200);
+  await choose(player.getByRole("combobox",{name:"Audio track"}),"2");
+  const bytes=await (await selected).body();
+  const pcm=execFileSync("ffmpeg",["-v","error","-i","pipe:0","-map","0:a","-ac","1","-ar","8000","-f","s16le","pipe:1"],{input:bytes});
+  assert.ok(pcm.length>8000 && new Int16Array(pcm.buffer,pcm.byteOffset,pcm.length/2).some(n=>Math.abs(n)>500),"alternate audio decoded as silence");
+  await owner.waitForFunction(start=>{
+    const v=document.querySelector("video");
+    return v?.paused&&v.readyState>=2&&Math.abs(v.currentTime-start)<0.4;
+  },beforeSwitch);
+  assert.match(await player.getByRole("combobox",{name:"Audio track"}).innerText(),/Commentary/);
+  assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await film.evaluate(v=>v.play());
+  console.log("PASS: decoded alternate audio, track permissions, paused position and mobile layout");
   await film.evaluate(v=>{v.currentTime=7.6});
   await running(8.4);
   console.log("PASS: independent local sign-in, incompatible MKV playback across segments and member denial");

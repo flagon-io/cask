@@ -3,7 +3,8 @@ import {
   SelectField,
   SelectItem,
 } from "@/components/ui/select";
-import { conversionFor, streamConverted, type Conversion } from "./compatibility";
+import { PlaybackOptions } from "./playback-options";
+import { conversionFor, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 
@@ -510,11 +511,26 @@ function Player({
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState(false);
   const [forceConversion, setForceConversion] = useState(false);
-  const convert = (!direct || forceConversion) && conversion;
+  const [options,setOptions] = useState<OutputOptions>({});
+  const outputKey = (options.quality??"auto")+"-"+(options.audio??0);
+  const resumePlayback=useRef(true);
+  const convert = (!direct || forceConversion || !!options.audio || !!options.quality) && conversion;
+  function switchOutput(next:OutputOptions) {
+    const node=video.current;
+    if(node && !failure){
+      resumePlayback.current=!node.paused;
+      if(node.readyState && Number.isFinite(node.currentTime))position.current=node.currentTime;
+      node.pause();
+      void save(node);
+    }
+    started.current=false;
+    setFailure(false);
+    setOptions(next);
+  }
   useEffect(() => {
     if (!ready || !convert || failure || !video.current) return;
-    return streamConverted(video.current, track.id, convert, position.current, () => setFailure(true));
-  }, [ready, convert, failure, track.id]);
+    return streamConverted(video.current, track.id, convert, position.current, () => setFailure(true),"files",options);
+  }, [ready, convert, failure, track.id, options]);
   const [ended, finish] = useState(false);
   const [count, setCount] = useState<number>();
   const position = useRef(start);
@@ -599,7 +615,7 @@ function Player({
       node.pause();
       persist();
     };
-  }, [ready, failure, convert]);
+  }, [ready, failure, convert, options]);
   useEffect(() => {
     if (count === undefined) return;
     if (count <= 0) {
@@ -658,7 +674,9 @@ function Player({
           <X />
         </Button>
       </header>
-      {!!subtitles?.length && !failure && <CaptionControls video={video} tracks={subtitles} open={captions} />}
+      {ready && conversion && !ended &&
+        <PlaybackOptions conversion={conversion} value={options} original={direct&&!forceConversion} change={switchOutput}/>}
+      {!!subtitles?.length && !failure && <CaptionControls key={outputKey} video={video} tracks={subtitles} open={captions} />}
       </section>
       <div className="screen">
         {problem || failure ? (
@@ -681,12 +699,13 @@ function Player({
           <div role="status">Opening video…</div>
         ) : (
           <video
+            key={outputKey}
             ref={video}
             aria-label={title}
             src={convert ? undefined : `/api/v1/playback/files/${track.id}/stream`}
             playsInline
             controls
-            autoPlay
+            autoPlay={resumePlayback.current}
             preload="metadata"
             onLoadedMetadata={(e) => {
               const v = e.currentTarget;

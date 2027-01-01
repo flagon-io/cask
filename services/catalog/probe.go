@@ -45,21 +45,8 @@ func (v *localVideo) probe(ctx context.Context, file *os.File) (contract.Playbac
 	default:
 		out.MIME = "video/mp4"
 	}
-	data, err := mediaOutput(ctx, file, 256<<10, "ffprobe", "-show_entries", "format=duration:stream=index,codec_type,codec_name:stream_tags=language:stream_disposition=attached_pic,forced,hearing_impaired", "-of", "json", "/proc/self/fd/3")
-	var result struct {
-		Format  struct{ Duration string }
-		Streams []struct {
-			Index       int
-			Tags        struct{ Language string }
-			Type        string `json:"codec_type"`
-			Codec       string `json:"codec_name"`
-			Disposition struct {
-				Forced int
-				SDH    int `json:"hearing_impaired"`
-				Cover  int `json:"attached_pic"`
-			} `json:"disposition"`
-		}
-	}
+	data, err := mediaOutput(ctx, file, 256<<10, "ffprobe", "-show_entries", playbackProbeFields, "-of", "json", "/proc/self/fd/3")
+	var result playbackProbe
 	if err != nil || json.Unmarshal(data, &result) != nil {
 		return out, errors.New("cannot inspect video")
 	}
@@ -72,13 +59,8 @@ func (v *localVideo) probe(ctx context.Context, file *os.File) (contract.Playbac
 				v.embedded[sub.ID] = stream.Index
 			}
 		}
-		if stream.Type == "video" && stream.Disposition.Cover == 0 && out.Video == "" {
-			out.Video = stream.Codec
-		}
-		if stream.Type == "audio" && out.Audio == "" {
-			out.Audio = stream.Codec
-		}
 	}
+	result.tracks(&out)
 	if seconds, err := strconv.ParseFloat(result.Format.Duration, 64); err == nil && seconds > 0 && seconds <= 604800 && !math.IsNaN(seconds) {
 		out.DurationSeconds = seconds
 		if out.Video != "" && compatibilityEnabled() {

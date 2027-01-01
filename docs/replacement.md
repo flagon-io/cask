@@ -1,5 +1,7 @@
 # Replacing a media stack with Cask
 
+Use the [readiness checklist](readiness.md) to evaluate a real household, from first picture and sound through failed downloads and recovery. The 24 workflow ratings below cover isolated acceptance scenarios.
+
 A replacement test starts on a clean Cask volume with no other media manager running. Existing libraries, external playback servers and migrations are optional. Operators choose a metadata provider, sources, storage and a transfer client. Cask owns requests, decisions, scheduling, selection, import and history. A working connector earns no credit for implementing the connected application's job.
 
 **Keep your existing managers for now.** Cask can automatically acquire approved movies and [follow approved series or seasons](automation.md#automatically-download-approved-series). Administrators can also choose specific episodes at approval. Do not retire a manager on the strength of an inventory match.

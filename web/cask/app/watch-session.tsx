@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
-import { conversionFor, streamConverted, type Conversion } from "./compatibility";
+import { PlaybackOptions } from "./playback-options";
+import { conversionFor, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
 import { DirectPlay, PlaybackAccess, playbackTime } from "./playback";
 
 type BufferState = components["schemas"]["TransferBuffer"];
@@ -194,6 +195,8 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
   const [converted,convert]=useState<Conversion>();
   const [direct,useOriginal]=useState(false);
   const transcode=direct?undefined:converted;
+  const [options,setOptions]=useState<OutputOptions>({});
+  const resumePlayback=useRef(true);
   const [loaded,setLoaded]=useState(false);
   const [failure,fail]=useState(false);
   const [attempt,retry]=useState(0);
@@ -249,8 +252,8 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
     return streamConverted(node,id,transcode,position.current,()=>{
       fail(true);
       note("Conversion stopped. Retry when more pieces are available or try the original file.");
-    },"transfers");
-  },[loaded,transcode,id,attempt]);
+    },"transfers",options);
+  },[loaded,transcode,id,attempt,options]);
 
   function save(node:HTMLVideoElement|null) {
     if(!node || !started.current || !Number.isFinite(node.duration) || node.duration<=0)return writes.current;
@@ -283,8 +286,16 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
     window.addEventListener("pagehide",leave);
     return ()=>{window.removeEventListener("pagehide",leave);};
   },[id,finish,privateView]);
-  function restart(original:boolean){
+  function restart(original:boolean, next:OutputOptions=options){
+    const node=video.current;
+    resumePlayback.current=failure || !node?.paused;
+    if(node && !failure){
+      node.pause();
+      void save(node);
+      if(node.readyState && Number.isFinite(node.currentTime))position.current=node.currentTime;
+    }
     started.current=false;
+    setOptions(next);
     note("");
     fail(false);
     useOriginal(original);
@@ -298,7 +309,7 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
       onLoadedMetadata={e=>{
         const node=e.currentTarget;
         if(position.current>0 && position.current<node.duration)node.currentTime=position.current;
-        void node.play().catch(()=>note("Press play to start."));
+        if(resumePlayback.current)void node.play().catch(()=>note("Press play to start."));
       }}
       onPlaying={()=>{started.current=true;last.current=Date.now();note("");}}
       onWaiting={()=>note("Waiting for verified pieces…")}
@@ -310,7 +321,8 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
       onPause={e=>{void save(e.currentTarget);}}
       onEnded={e=>{void save(e.currentTarget);note("Finished");}}
       onError={()=>{fail(true);note("The stream stopped or this browser cannot decode the video. Retry or use server conversion after import.");}}/>
-    {converted && <div className="watch-buffer"><small>{direct?"Original file":"Server conversion · H.264 up to 720p"}</small>
+    {transcode && <PlaybackOptions conversion={transcode} value={options} change={next=>restart(false,next)} original={false}/>}
+    {converted && <div className="watch-buffer"><small>{direct?"Original file":"Server conversion · H.264 up to "+(options.quality??"720p")}</small>
       <Button size="sm" variant="secondary" onClick={()=>restart(!direct)}>{direct?"Use server conversion":"Try original"}</Button>
     </div>}
     {failure && <Button onClick={()=>restart(direct)}>

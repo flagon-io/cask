@@ -73,6 +73,8 @@ type playbackSubtitleInput struct {
 	Site   string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
 }
 type playbackStreamInput struct {
+	AudioTrack string `query:"audio_track" required:"false" pattern:"^([1-9]|[12][0-9]|3[0-2])$" doc:"One-based audio track from the format response. Requires segment."`
+	Quality    string `query:"quality" required:"false" enum:"720p,480p,360p" doc:"Server conversion ceiling. Requires segment. Defaults to 720p."`
 	PlaybackFileInput
 	Segment string `query:"segment" required:"false" pattern:"^(0|[1-9][0-9]{0,5})$" doc:"Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only."`
 	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
@@ -333,7 +335,16 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase, discovery
 			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
 		}
 		if i.Segment != "" {
-			req.URL.RawQuery = url.Values{"segment": {i.Segment}}.Encode()
+			q := url.Values{"segment": {i.Segment}}
+			if i.AudioTrack != "" {
+				q.Set("audio_track", i.AudioTrack)
+			}
+			if i.Quality != "" {
+				q.Set("quality", i.Quality)
+			}
+			req.URL.RawQuery = q.Encode()
+		} else if i.AudioTrack != "" || i.Quality != "" {
+			return nil, huma.Error400BadRequest("Audio and quality selection require server conversion")
 		}
 		req.Header = h
 		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)

@@ -6790,6 +6790,21 @@ export interface components {
             portrait?: string;
             role?: string;
         };
+        PlaybackAudioTrack: {
+            /** Format: int64 */
+            channels?: number;
+            codec: string;
+            commentary?: boolean;
+            default?: boolean;
+            descriptive?: boolean;
+            /** @description Lowercase language tag or und for unknown. */
+            language: string;
+            /**
+             * Format: int64
+             * @description One-based audio track number in this specific video.
+             */
+            number: number;
+        };
         PlaybackFormat: {
             /**
              * Format: uri
@@ -6798,6 +6813,8 @@ export interface components {
              */
             readonly $schema?: string;
             audio?: string;
+            /** @description Audio tracks available for server conversion, in file order. */
+            audio_tracks?: components["schemas"]["PlaybackAudioTrack"][] | null;
             /**
              * Format: double
              * @description Probed runtime when known, in seconds.
@@ -23932,6 +23949,10 @@ export interface operations {
     "playback-stream-get": {
         parameters: {
             query?: {
+                /** @description One-based audio track from the format response. Requires segment. */
+                audio_track?: string;
+                /** @description Server conversion ceiling. Requires segment. Defaults to 720p. */
+                quality?: "720p" | "480p" | "360p";
                 /** @description Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only. */
                 segment?: string;
             };
@@ -24056,6 +24077,10 @@ export interface operations {
     "playback-stream-head": {
         parameters: {
             query?: {
+                /** @description One-based audio track from the format response. Requires segment. */
+                audio_track?: string;
+                /** @description Server conversion ceiling. Requires segment. Defaults to 720p. */
+                quality?: "720p" | "480p" | "360p";
                 /** @description Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only. */
                 segment?: string;
             };
@@ -25721,6 +25746,10 @@ export interface operations {
     "playback-transfer-stream": {
         parameters: {
             query?: {
+                /** @description One-based audio track from the format response. Requires segment. */
+                audio_track?: string;
+                /** @description Server conversion ceiling. Requires segment. Defaults to 720p. */
+                quality?: "720p" | "480p" | "360p";
                 /** @description Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only. */
                 segment?: string;
             };

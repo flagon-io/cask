@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/collapsible";
 import type { components } from "@/lib/generated/api";
 
-function languageName(code?: string) {
+export function languageName(code?: string) {
   if (!code) return "Untagged";
   try {
     return (

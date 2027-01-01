@@ -63,5 +63,43 @@ try {
       await button(page,"Close details").click();
     }));
   }
-  for(const title of ["HD Benchmark","UHD Benchmark"])for(const n of [1,2])await exercise(title,n);
+  async function seek(title,count) {
+    const group=pages.slice(0,count);
+    await Promise.all(group.map(async page=>{
+      await button(page,title).click();
+      await page.getByText(/Server conversion · up to/).waitFor();
+      await page.getByLabel("Watch without saving progress").check();
+      await button(page,"Watch in Cask").click();
+      await page.waitForFunction(()=>document.querySelector("video")?.currentTime>0.25,null,{timeout:30000});
+      await page.locator("video").evaluate(v=>v.pause());
+    }));
+    await Promise.all(group.map(async (page,i)=>{
+      const target=41;
+      const segment=page.waitForResponse(r=>new URL(r.url()).searchParams.get("segment")==="5",{timeout:30000});
+      const ms=await page.locator("video").evaluate((v,at)=>new Promise((resolve,reject)=>{
+        for(let n=0;n<v.buffered.length;n++){
+          if(v.buffered.start(n)<=at && at<v.buffered.end(n))return reject(Error("Seek destination already buffered"));
+        }
+        const timer=setTimeout(()=>reject(Error("Timed out awaiting seek frame")),30000);
+        const start=performance.now();
+        function frame(_,meta){
+          if(meta.mediaTime>=at-0.1&&!v.seeking){
+            clearTimeout(timer);
+            resolve(Math.round(performance.now()-start));
+          }else v.requestVideoFrameCallback(frame);
+        }
+        v.currentTime=at;
+        v.requestVideoFrameCallback(frame);
+        v.play().catch(reject);
+      }),target);
+      assert.equal((await segment).status(),200);
+      console.log("SEEK",JSON.stringify({title,viewers:count,viewer:i+1,target,seek_ms:ms}));
+      await button(page,"Close player").click();
+      await button(page,"Close details").click();
+    }));
+  }
+  for(const title of ["HD Benchmark","UHD Benchmark"])for(const n of [1,2]){
+    await exercise(title,n);
+    await seek(title,n);
+  }
 } finally {shutdown();await browser?.close();}

@@ -29,13 +29,19 @@ See [storage and recovery](storage.md) for the SQLite databases, backup steps, U
 
 ## Server conversion
 
+Use **Audio track** in the player for files with more than one track. Cask shows up to 32 tracks with language, codec, channel count and available labels for default audio, commentary and audio description. Tags can be absent or incorrect. Choosing a track starts server conversion, even for a file the browser can play directly.
+
+Use **Playback quality** to request a smaller video on a constrained connection. The presets target 720p at up to 3 Mbps, 480p at 1.5 Mbps or 360p at 800 kbps for video, plus stereo AAC and transport overhead. These are encoder settings. Short bursts can exceed the indicated rates. Small sources stay at their original resolution or lower.
+
+The controls work for library videos and verified incoming MKVs when server conversion is available. Switching restarts the stream at your position and may briefly buffer. Choices apply to the current video. For a direct-play file, return audio and quality to automatic to use the original stream. A browser that cannot start automatically may need another press of Play.
+
 If the browser reports that a file is incompatible, look for **Server conversion** before starting playback. If direct playback fails after starting, choose **Try server conversion**. Both modes use the same account permissions, resume position and text captions. **Retry conversion** reopens the player after a failed segment. Check server load and read access if it keeps failing.
 
 - For library playback Cask reads the indexed file through a pinned file handle. FFmpeg produces eight-second chunks on demand in memory. No converted copy is saved. Skipping ahead starts at the requested chunk.
 - For [downloading MKV movies](torrent.md), Cask uses two-second chunks and reads verified ranges through Acquisition. A temporary loopback listener lets FFmpeg seek within that one transfer. Catalog shares its conversion slots between both players. In custom split deployments set Catalog’s `CASK_ACQUISITION_URL` to the internal Acquisition endpoint.
-- Conversion requires a known duration and browser support for Media Source Extensions with fragmented H.264 MP4 and AAC for audio. The CPU preset targets up to 1280 × 720 at 24 fps and stereo audio from the first audio stream. Direct play preserves the original quality.
+- Conversion requires a known duration and browser support for Media Source Extensions with fragmented H.264 MP4 and AAC for audio. The CPU preset targets up to 1280 × 720 at 24 fps and stereo audio from the selected stream. Direct play preserves the original quality.
 - Catalog runs at most two conversions at a time. Each chunk has an 18-second deadline including queueing. On modest hardware, use direct play or set `CASK_PLAYBACK_TRANSCODE=false` and recreate Cask. In split mode set it on Catalog. On Unraid use **Playback conversion**.
-- This preset has no adaptive bitrate, hardware acceleration, HDR tone mapping, alternate audio selection or bitmap subtitle burn-in. Large remuxes and high-resolution sources may exceed the available CPU. A successful format check cannot predict smooth playback on a specific device.
+- This preset has no adaptive bitrate, hardware acceleration, HDR tone mapping or bitmap subtitle burn-in. Large remuxes and high-resolution sources may exceed the available CPU. A successful format check cannot predict smooth playback on a specific device.
 
 ### Check your library before switching players
 
@@ -52,7 +58,7 @@ docker build -t cask:local .
 docker build --progress=plain --no-cache-filter playback-benchmark --target playback-benchmark --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 ```
 
-Look for six `RESULT` lines from [the benchmark](../tools/browser/local-benchmark.mjs). It generates 48-second clips by repeating eight seconds of 10-bit HEVC test patterns with silent E-AC-3 audio. Chromium plays 1080p and 2160p sources at 720p, first alone and then with a second signed-in viewer. Each result reports milliseconds from play to the first playing event, waiting events after startup, dropped frames and segment HTTP status and time in milliseconds. A finished test confirms the clips reached the end. Review stalls and startup times separately. Both viewers run on the server host. Real network latency, audio quality, HDR and long-session stability need separate checks.
+Look for six `RESULT` lines and six `SEEK` lines from [the benchmark](../tools/browser/local-benchmark.mjs). It generates 48-second clips by repeating eight seconds of 10-bit HEVC test patterns with silent E-AC-3 audio. Chromium plays 1080p and 2160p sources at 720p, first alone and then with a second signed-in viewer. Each result reports milliseconds from play to the first playing event, waiting events after startup, dropped frames and segment HTTP status and time in milliseconds. Each separate seek run pauses near the beginning, confirms second 41 is unbuffered and measures time from requesting that position to receiving a video frame there. A finished test confirms the clips reached the end. Review stalls and startup times separately. Both viewers run on the server host. Real network latency, audio quality, HDR and long-session stability need separate checks.
 
 ## Play a movie split across files
 

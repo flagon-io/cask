@@ -1,6 +1,7 @@
 // A real ten-bit HEVC / E-AC-3 file, a private player and an offline peer.
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import {choose} from "./select.mjs";
 import {chromium} from "playwright";
 import {indexer,torrent,seed} from "./torrent-peer.mjs";
 import {run,startCask,button,row,session,configure,shutdown} from "./transfer-setup.mjs";
@@ -47,13 +48,24 @@ try{
   const source=new URL(segments.get(0));
   assert.equal((await fetch(source)).status,401);
   console.log("PASS: converted HEVC and E-AC-3 before the middle arrived",movie.bytesSent,bytes.length);
+  await choose(member.getByRole("combobox",{name:"Audio track"}),"2");
+  await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0.7,null,{timeout:20000});
+  await choose(member.getByRole("combobox",{name:"Playback quality"}),"360p");
+  await member.waitForFunction(()=>{
+    const v=document.querySelector("video");
+    return v?.videoHeight===360 && v.currentTime>0.8 && !v.paused;
+  },null,{timeout:20000});
+  assert.ok(movie.bytesSent<bytes.length);
+  console.log("PASS: alternate audio and lower bitrate before completion");
   peer.finish();
   await member.locator("video").evaluate(v=>{v.currentTime=16.2});
   await member.waitForFunction(()=>{
     const v=document.querySelector("video");
-    return v?.videoHeight===720 && !v.seeking && v.currentTime>16.5;
+    return v?.videoHeight===360 && !v.seeking && v.currentTime>16.5;
   },null,{timeout:30000});
   assert.ok(segments.has(8));
+  assert.equal(new URL(segments.get(8)).searchParams.get("audio_track"),"2");
+  assert.equal(new URL(segments.get(8)).searchParams.get("quality"),"360p");
   await member.keyboard.press("Escape");
   await member.locator("video").waitFor({state:"detached"});
   const {token}=await (await member.request.get(source.origin+"/api/auth/token")).json();

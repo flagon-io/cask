@@ -11,7 +11,7 @@ import (
 )
 
 func TestCompatibilityBoundaries(t *testing.T) {
-	format := contract.PlaybackFormat{SegmentSeconds: segmentSeconds, DurationSeconds: 16}
+	format := contract.PlaybackFormat{SegmentSeconds: segmentSeconds, DurationSeconds: 2 * segmentSeconds}
 	for _, test := range []struct {
 		setting, segment, byteRange string
 		status                      int
@@ -43,7 +43,7 @@ func TestCancelQueuedConversion(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := encodeSegment(ctx, nil, 0); !errors.Is(err, context.Canceled) {
+	if _, err := encodeSegment(ctx, nil, 0, conversionOptions{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
