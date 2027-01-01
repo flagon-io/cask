@@ -13,12 +13,15 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -42,12 +45,17 @@ type engine struct {
 	streams    chan struct{}
 }
 type transfer struct {
-	torrent    *torrent.Torrent
-	name, hash string
-	size       int64
-	edges      []int
+	cache        string
+	last         time.Time
+	active       int
+	closeStorage func() error
+	torrent      *torrent.Torrent
+	name, hash   string
+	size         int64
+	edges        []int
 }
 type snapshot struct {
+	Peers      int    `json:"peers"`
 	Hash       string `json:"hash"`
 	Name       string `json:"name"`
 	Bytes      int64  `json:"bytes"`
@@ -58,7 +66,7 @@ type snapshot struct {
 }
 
 func (t *transfer) status() snapshot {
-	s := snapshot{Hash: t.hash, Name: t.name, Bytes: t.size, Downloaded: t.torrent.BytesCompleted(), Required: len(t.edges), Complete: t.torrent.Complete().Bool()}
+	s := snapshot{Peers: t.torrent.Stats().ActivePeers, Hash: t.hash, Name: t.name, Bytes: t.size, Downloaded: t.torrent.BytesCompleted(), Required: len(t.edges), Complete: t.torrent.Complete().Bool()}
 	for _, i := range t.edges {
 		state := t.torrent.PieceState(i)
 		if state.Complete && !state.Checking && !state.Hashing && !state.Marking {
@@ -104,6 +112,9 @@ func persist(dir, name string, data []byte) error {
 // Require known v1 metadata up front. Never accept arbitrary magnets,
 // tracker credentials, paths, web seeds or links in a media directory.
 func (e *engine) add(hash string, data []byte, restoring bool) (*transfer, int) {
+	return e.open(hash, data, restoring, false)
+}
+func (e *engine) open(hash string, data []byte, restoring, temporary bool) (*transfer, int) {
 	if !hashPattern.MatchString(hash) || len(data) > maxMeta {
 		return nil, 400
 	}
@@ -122,13 +133,21 @@ func (e *engine) add(hash string, data []byte, restoring bool) (*transfer, int) 
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.jobs[hash] != nil {
-		return nil, 409
+	if j := e.jobs[hash]; j != nil {
+		if temporary && j.cache != "" {
+			j.last = time.Now()
+			return j, 200
+		}
+		if !temporary && j.cache != "" && j.active == 0 {
+			e.discard(j)
+		} else {
+			return nil, 409
+		}
 	}
 	if len(e.jobs) >= 100 {
 		return nil, 429
 	}
-	if !restoring {
+	if !restoring && !temporary {
 		if _, err := os.Lstat(filepath.Join(e.dataDir, hash)); !errors.Is(err, os.ErrNotExist) {
 			return nil, 409
 		}
@@ -142,11 +161,35 @@ func (e *engine) add(hash string, data []byte, restoring bool) (*transfer, int) 
 	spec := &torrent.TorrentSpec{}
 	spec.InfoHash = mi.HashInfoBytes()
 	spec.InfoBytes = mi.InfoBytes
+	j := &transfer{hash: hash, name: name, size: info.Length}
+	if temporary {
+		total := info.Length
+		count := 1
+		for _, other := range e.jobs {
+			if other.cache != "" {
+				total += other.size
+				count++
+			}
+		}
+		if count > 4 || total > e.cacheLimit() {
+			return nil, 429
+		}
+		dir, err := os.MkdirTemp(e.dataDir, ".stream-")
+		if err != nil {
+			return nil, 503
+		}
+		store := storage.NewFileOpts(storage.NewFileClientOpts{ClientBaseDir: dir, DisableMmap: true})
+		j.cache, j.last, j.closeStorage = dir, time.Now(), store.Close
+		spec.Storage = store
+	}
 	t, fresh, err := e.client.AddTorrentSpec(spec)
 	if err != nil || !fresh {
+		if temporary {
+			e.discard(j)
+		}
 		return nil, 503
 	}
-	j := &transfer{torrent: t, hash: hash, name: name, size: info.Length}
+	j.torrent = t
 	n := t.NumPieces()
 	// Front-load headers and the tail index. A seeking reader takes higher
 	// priority than these pieces. Remaining data downloads in the background.
@@ -155,7 +198,9 @@ func (e *engine) add(hash string, data []byte, restoring bool) (*transfer, int) 
 			j.edges = append(j.edges, i)
 		}
 	}
-	t.DownloadAll()
+	if !temporary {
+		t.DownloadAll()
+	}
 	for _, i := range j.edges {
 		t.Piece(i).SetPriority(torrent.PiecePriorityHigh)
 	}
@@ -168,6 +213,21 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		return
 	}
+	if r.Method == "POST" && strings.HasPrefix(r.URL.Path, "/v1/streams/") {
+		hash := strings.TrimPrefix(r.URL.Path, "/v1/streams/")
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMeta))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		j, status := e.open(hash, data, false, true)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		if j != nil {
+			json.NewEncoder(w).Encode(j.status())
+		}
+		return
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/v1/torrents/")
 	if path == r.URL.Path {
 		w.WriteHeader(404)
@@ -177,7 +237,9 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rows := []snapshot{}
 		e.mu.Lock()
 		for _, j := range e.jobs {
-			rows = append(rows, j.status())
+			if j.cache == "" {
+				rows = append(rows, j.status())
+			}
 		}
 		e.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
@@ -209,6 +271,15 @@ func (e *engine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	e.mu.Lock()
 	j := e.jobs[hash]
+	if j != nil && j.cache != "" {
+		if r.Header.Get("X-Cask-Temporary") != "true" {
+			j = nil
+		} else {
+			j.last = time.Now()
+			j.active++
+			defer func() { e.mu.Lock(); j.active--; j.last = time.Now(); e.mu.Unlock() }()
+		}
+	}
 	e.mu.Unlock()
 	if j == nil {
 		w.WriteHeader(404)
@@ -296,8 +367,28 @@ func main() {
 			log.Fatal("Cannot restore transfer")
 		}
 	}
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for now := range ticker.C {
+			e.expire(now)
+		}
+	}()
 	server := http.Server{Addr: ":8091", Handler: e, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 6 * time.Hour, IdleTimeout: 45 * time.Second}
-	if server.ListenAndServe() != nil {
+	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	server.BaseContext = func(net.Listener) context.Context { return stop }
+	done := make(chan error, 1)
+	go func() { done <- server.ListenAndServe() }()
+	select {
+	case <-stop.Done():
+		// The cancelled base context releases blocked readers before cache cleanup.
+		ctx, finish := context.WithTimeout(context.Background(), 5*time.Second)
+		defer finish()
+		if server.Shutdown(ctx) == nil {
+			e.clearCache()
+		}
+	case <-done:
 		log.Fatal("Torrent engine stopped")
 	}
 }

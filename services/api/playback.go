@@ -126,7 +126,7 @@ func browserAuthorization(ctx context.Context, client *http.Client, webURL, rawC
 	return "Bearer " + out.Token
 }
 
-func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, verifier *auth.Verifier, client *http.Client) {
+func registerPlayback(api huma.API, cfg Config, base, acquisitionBase, discoveryBase *url.URL, verifier *auth.Verifier, client *http.Client) {
 	target := base.JoinPath("v1", "playback")
 	authorize := func(ctx context.Context, bearer string) (http.Header, error) {
 		p, err := verifier.Verify(ctx, bearer)
@@ -307,10 +307,26 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 			_, _ = c.BodyWriter().Write([]byte(out.Body.VTT))
 		}}, nil
 	})
-	proxy := func(ctx context.Context, method string, urlTarget *url.URL, i *playbackStreamInput) (*huma.StreamResponse, error) {
+	checkTransfer := func(ctx context.Context, h http.Header, id string) error {
+		h.Set("X-Cask-Catalog-Access", "true")
+		result, err := requestService[bool](ctx, client, cfg, discoveryBase.JoinPath("v1", "streams", "authorize", id), "GET", nil, h, "Discovery")
+		if err != nil {
+			return err
+		}
+		if !result.Body {
+			return huma.Error403Forbidden("Stream approval required")
+		}
+		return nil
+	}
+	proxy := func(ctx context.Context, method string, urlTarget *url.URL, i *playbackStreamInput, transfer bool) (*huma.StreamResponse, error) {
 		h, err := mediaAccess(ctx, i.Authorization, i.Site, i.Cookie)
 		if err != nil {
 			return nil, err
+		}
+		if transfer {
+			if err := checkTransfer(ctx, h, i.ID); err != nil {
+				return nil, err
+			}
 		}
 		req, err := http.NewRequestWithContext(ctx, method, urlTarget.String(), nil)
 		if err != nil {
@@ -366,6 +382,9 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 		if err != nil {
 			return nil, err
 		}
+		if err := checkTransfer(ctx, h, i.ID); err != nil {
+			return nil, err
+		}
 		status, err := requestService[acquisition.TransferBuffer](ctx, client, cfg, previews.JoinPath(i.ID), "GET", nil, h, "Acquisition")
 		if err != nil {
 			return nil, err
@@ -402,6 +421,9 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 		if err != nil {
 			return nil, err
 		}
+		if err := checkTransfer(ctx, h, i.ID); err != nil {
+			return nil, err
+		}
 		return requestService[acquisition.TransferBuffer](ctx, client, cfg, previews.JoinPath(i.ID), "GET", nil, h, "Acquisition")
 	})
 	for _, method := range []string{"GET", "HEAD"} {
@@ -413,7 +435,7 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 			"415": {Description: "No video stream"}, "416": {Description: "Unsatisfiable or multiple ranges"},
 		}
 		huma.Register(api, o, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
-			return proxy(ctx, method, target.JoinPath("files", i.ID, "stream"), i)
+			return proxy(ctx, method, target.JoinPath("files", i.ID, "stream"), i, false)
 		})
 		if method == "GET" {
 			preview := op("playback-transfer-stream", "GET", "transfers/{id}/stream", "Preview verified bytes while downloading a confirmed transfer")
@@ -421,9 +443,9 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 			preview.Security = o.Security
 			huma.Register(api, preview, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
 				if i.Segment != "" {
-					return proxy(ctx, method, target.JoinPath("transfers", i.ID, "stream"), i)
+					return proxy(ctx, method, target.JoinPath("transfers", i.ID, "stream"), i, true)
 				}
-				return proxy(ctx, method, previews.JoinPath(i.ID, "stream"), i)
+				return proxy(ctx, method, previews.JoinPath(i.ID, "stream"), i, true)
 			})
 		}
 	}

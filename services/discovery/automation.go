@@ -164,11 +164,16 @@ func retryDeadline(raw string) (time.Time, bool) {
 // A preview uses the same selection algorithm as the scheduler. Neither path
 // sends an add request. Only the durable fulfillment worker can submit.
 func (s *Service) matchRule(ctx context.Context, r contract.Request, rule *acquisition.MovieRule, pack bool, episodes []contract.Episode, waited int, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
-	var preview contract.MoviePreview
-	var selection acquisition.MovieSelection
 	q := searchWithRule(r, rule.Quality, rule)
 	q.SeasonPack = pack
 	q.WaitedMinutes = waited
+	return s.matchSearch(ctx, r, q, episodes, excluded...)
+}
+
+func (s *Service) matchSearch(ctx context.Context, r contract.Request, q acquisition.MovieSearch, episodes []contract.Episode, excluded ...string) (contract.MoviePreview, acquisition.MovieSelection, error) {
+	var preview contract.MoviePreview
+	var selection acquisition.MovieSelection
+	rule, waited := q.Rule, q.WaitedMinutes
 	s.applySkips(&q, r.Media)
 	if err := s.attachBoxTitles(ctx, &q, r.Media, episodes); err != nil {
 		return preview, selection, err

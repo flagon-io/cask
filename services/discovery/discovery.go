@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Streams          []contract.StreamTicket               `json:"stream_tickets,omitempty"`
 	Cleanup          cleanupState                          `json:"library_retention,omitzero"`
 	LocalImports     []localImport                         `json:"local_imports,omitempty"`
 	DelugeFollows    map[string]contract.DelugeFollow      `json:"deluge_follows,omitempty"`
@@ -96,7 +97,17 @@ type Service struct {
 	relay              *notificationRelay
 }
 
+// OpenDeployment applies installation defaults only when creating new state.
+func OpenDeployment(path, providerURL, initial string) (*Service, error) {
+	if initial != autoApprove && initial != approvalRequired && initial != requestsDisabled {
+		return nil, errors.New("invalid CASK_INITIAL_APPROVAL")
+	}
+	return openDiscovery(path, providerURL, initial)
+}
 func Open(path, providerURL string) (*Service, error) {
+	return openDiscovery(path, providerURL, approvalRequired)
+}
+func openDiscovery(path, providerURL, initial string) (*Service, error) {
 	p, err := newTMDB(providerURL)
 	if err != nil {
 		return nil, err
@@ -107,6 +118,9 @@ func Open(path, providerURL string) (*Service, error) {
 	}
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
+		s.state.Policy.MemberDefault = initial
+		s.state.Policy.AdminAutoApprove = initial == autoApprove
+		s.state.Policy.StreamPolicy = initial
 		return s, nil
 	}
 	if err != nil {
@@ -634,6 +648,7 @@ func (s *Service) Handler(token string) http.Handler {
 			h(w, r.WithContext(context.WithValue(r.Context(), catalogScopeKey{}, r.Header.Get("X-Cask-Catalog-Access") == "true")), a)
 		})))
 	}
+	s.registerStreams(register)
 	s.registerHome(register)
 	s.registerWatchAccounts(register)
 	s.registerMonitors(token, register)
@@ -692,6 +707,9 @@ func (s *Service) Handler(token string) http.Handler {
 	register("GET /v1/settings", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		v := s.Settings()
 		v.RequestPolicy, v.FourKPolicy = s.viewerPolicies(a)
+		s.mu.Lock()
+		v.StreamPolicy = s.state.streamSetting(a.subject)
+		s.mu.Unlock()
 		if a.admin {
 			n := s.notificationBacklog()
 			v.NotificationBacklog = &n
@@ -706,6 +724,9 @@ func (s *Service) Handler(token string) http.Handler {
 		}
 		v, err := s.configure(r.Context(), in.Token)
 		v.RequestPolicy, v.FourKPolicy = s.viewerPolicies(a)
+		s.mu.Lock()
+		v.StreamPolicy = s.state.streamSetting(a.subject)
+		s.mu.Unlock()
 		response(w, v, err)
 	})
 	register("GET /v1/watch-providers", false, func(w http.ResponseWriter, r *http.Request, a actor) {

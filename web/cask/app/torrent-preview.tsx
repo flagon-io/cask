@@ -18,6 +18,7 @@ export function TransferPreview({ id, title, initial }: {
   const play = useContext(WatchSession);
   const allowed = !!play;
   const [buffer, setBuffer] = useState(initial);
+  const [restricted,deny]=useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -28,10 +29,11 @@ export function TransferPreview({ id, title, initial }: {
     async function check() {
       try {
         const client = await authenticatedApiClient();
-        const { data } = await client.GET("/api/v1/playback/transfers/{id}", {
+        const { data,response } = await client.GET("/api/v1/playback/transfers/{id}", {
           params: { path: { id } }, cache: "no-store", signal,
         });
         if (signal.aborted) return;
+        if(response.status===403)return deny(true);
         if (!data) return setFailed(true);
         setBuffer(data);
         if (!ready(data)) timer = setTimeout(check, 4000);
@@ -43,6 +45,7 @@ export function TransferPreview({ id, title, initial }: {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [allowed, id, attempt]);
   if (!allowed) return null;
+  if(restricted)return <small>Early playback restricted · Check Discover for stream access.</small>;
   if (failed) return <Button size="sm" variant="secondary" onClick={() => {
     setFailed(false);
     setBuffer(undefined);

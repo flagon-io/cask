@@ -1,0 +1,9 @@
+# Layer after compose.vpn.yml. Source requests fail if this proxy is unavailable.
+services:
+  vpn:
+    environment:
+      HTTPPROXY: "on"
+      FIREWALL_INPUT_PORTS: "8091,8888"
+  cask:
+    environment:
+      CASK_SOURCE_PROXY: http://vpn:8888

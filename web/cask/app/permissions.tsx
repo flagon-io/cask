@@ -89,10 +89,13 @@ export default function Permissions({
       const { data, error } = await c.PUT("/api/v1/requests/policy", {
         body: {
           memberDefault: policy.memberDefault,
+          stream_policy: policy.stream_policy,
           four_k_policy: policy.four_k_policy,
           adminAutoApprove: policy.adminAutoApprove,
           quota: policy.quota,
-          grants: (policy.grants ?? []).map(({ subject, policy, quota, four_k_policy }) => ({
+          grants: (policy.grants ?? []).map(({ subject, policy, quota, four_k_policy, stream_policy, inherit_download }) => ({
+            inherit_download,
+            stream_policy,
             four_k_policy,
             subject,
             policy,
@@ -133,6 +136,10 @@ export default function Permissions({
         <fieldset disabled={busy} className="permission-form">
           <section className="surface editor">
             <h2>Default request permissions</h2>
+            <Label>Temporary streams
+              <Mode label="Default stream approval" value={policy.stream_policy??"disabled"} onChange={stream_policy=>change({...policy,stream_policy})}/>
+            </Label>
+            <small>Streams use a temporary torrent cache. Download requests below can add a permanent library copy. Both require configured clients and sources.</small>
             <Label>
               {policy.four_k_policy ? "Members / Standard" : "Members"}
               <Mode
@@ -188,16 +195,23 @@ export default function Permissions({
                 <code>{grant.subject}</code>
                 <Mode
                   label={`Request permissions for ${grant.subject}`}
-                  value={grant.policy}
+                  value={grant.inherit_download ? policy.memberDefault : grant.policy}
                   onChange={(mode) =>
                     change({
                       ...policy,
                       grants: grants.map((g, j) =>
-                        j === i ? { ...g, policy: mode } : g,
+                        j === i ? { ...g, policy: mode, inherit_download:undefined } : g,
                       ),
                     })
                   }
                 />
+                {grant.inherit_download && <small>Downloads follow the household default.</small>}
+                <SelectField aria-label={"Stream permissions for "+grant.subject}
+                  value={grant.stream_policy??"inherit"} onValueChange={v=>change({...policy,
+                    grants:grants.map((g,j)=>j===i?{...g,stream_policy:v==="inherit"?undefined:v as RequestMode}:g)})}>
+                  <SelectItem value="inherit">Stream household default</SelectItem>
+                  {choices.map(c=><SelectItem key={c.value} value={c.value}>Stream / {c.label}</SelectItem>)}
+                </SelectField>
                 {policy.four_k_policy && <SelectField aria-label={"4K permissions for "+grant.subject}
                   value={grant.four_k_policy ?? "inherit"} onValueChange={next => change({...policy,
                     grants:grants.map((g,j) => j===i ? {...g,four_k_policy:next==="inherit" ? undefined : next as RequestMode} : g)})}>

@@ -19,12 +19,12 @@ func defaultPolicy() contract.RequestPolicy {
 }
 func validRequestPolicy(p contract.RequestPolicy) bool {
 	valid := func(v string) bool { return v == approvalRequired || v == autoApprove || v == requestsDisabled }
-	if p.FourKPolicy != "" && !valid(p.FourKPolicy) || !validQuota(p.Quota) || !valid(p.MemberDefault) || len(p.Grants) > 100 {
+	if p.StreamPolicy != "" && !valid(p.StreamPolicy) || p.FourKPolicy != "" && !valid(p.FourKPolicy) || !validQuota(p.Quota) || !valid(p.MemberDefault) || len(p.Grants) > 100 {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, g := range p.Grants {
-		if g.FourKPolicy != "" && (p.FourKPolicy == "" || !valid(g.FourKPolicy)) || !validQuota(g.Quota) || g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
+		if g.StreamPolicy != "" && !valid(g.StreamPolicy) || g.FourKPolicy != "" && (p.FourKPolicy == "" || !valid(g.FourKPolicy)) || !validQuota(g.Quota) || g.Subject == "" || g.Subject == "*" || len(g.Subject) > 256 || strings.ContainsAny(g.Subject, " \t\r\n\x00") || seen[g.Subject] || !valid(g.Policy) {
 			return false
 		}
 		seen[g.Subject] = true
@@ -33,7 +33,7 @@ func validRequestPolicy(p contract.RequestPolicy) bool {
 }
 func (s *Service) policyLocked(a actor) string {
 	// Administrators retain management permission regardless of member grants.
-	// Their own request policy is explicitly configurable and defaults manual.
+	// Their own download approval is independently configurable.
 	if a.admin {
 		if s.state.Policy.AdminAutoApprove {
 			return autoApprove
@@ -41,7 +41,7 @@ func (s *Service) policyLocked(a actor) string {
 		return approvalRequired
 	}
 	for _, g := range s.state.Policy.Grants {
-		if a.subject == g.Subject {
+		if a.subject == g.Subject && !g.InheritDownload {
 			return g.Policy
 		}
 	}

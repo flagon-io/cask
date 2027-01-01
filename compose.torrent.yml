@@ -4,6 +4,8 @@ services:
   torrent:
     build: ./plugins/torrent
     restart: unless-stopped
+    environment:
+      CASK_STREAM_CACHE_GIB: "${CASK_STREAM_CACHE_GIB:-16}"
     user: "${PUID:-1000}:${PGID:-1000}"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

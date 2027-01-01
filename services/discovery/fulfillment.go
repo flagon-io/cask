@@ -139,6 +139,9 @@ func (s *Service) route(kind string) contract.FulfillmentRoute {
 	return getRoute(s.state, kind)
 }
 func (c *catalogClient) callDelegation(ctx context.Context, client *http.Client, target *url.URL, method string, input, out any) error {
+	return c.callAs(ctx, client, target, method, input, out, "")
+}
+func (c *catalogClient) callAs(ctx context.Context, client *http.Client, target *url.URL, method string, input, out any, viewer string) error {
 	if c == nil {
 		return errors.New("Catalog unavailable")
 	}
@@ -155,6 +158,9 @@ func (c *catalogClient) callDelegation(ctx context.Context, client *http.Client,
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	if viewer != "" {
+		req.Header.Set("X-Cask-Subject", viewer)
+	}
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

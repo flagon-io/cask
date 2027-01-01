@@ -13,7 +13,9 @@ import { Streaming } from "./streaming";
 import { WatchlistError, type WatchlistState } from "./watchlist";
 import { Covers } from "./skeletons";
 
-import { useMemo, useCallback, useEffect, useState, useRef, type CSSProperties } from "react";
+import { WatchSession, StreamMode } from "./watch-session";
+import { Play as StreamIcon } from "lucide-react";
+import { useContext, useMemo, useCallback, useEffect, useState, useRef, type CSSProperties } from "react";
 import {
   Film,
   Tv,
@@ -210,6 +212,8 @@ export function Shelf({
   expand?: () => void;
   mixed?: boolean;
 } & Actions) {
+  const streamMode=useContext(StreamMode);
+  const watch=useContext(WatchSession);
   const rail = useRef<HTMLDivElement>(null);
   function scroll(direction: number) {
     const el = rail.current;
@@ -296,6 +300,11 @@ export function Shelf({
               >
                 <Icon size={16} />
               </Button>
+              {watch && streamMode==="auto_approve" && m.kind==="movie" && !m.request_blocked && m.availability!=="on_server" &&
+                <Button className="cover-action stream-action" title="Stream now · No library copy"
+                  aria-label={"Stream "+m.title+" now"} onClick={()=>watch({title:m.title,stream:{kind:"movie",tmdb_id:m.tmdbId}})}>
+                  <StreamIcon size={15} fill="currentColor"/>
+                </Button>}
               <h3 title={m.title}>{m.title}</h3>
               <small>
                 {mixed && (m.kind === "movie" ? "Movie · " : "Series · ")}

@@ -101,6 +101,15 @@ async function configure(page,client,mapping){
   await button(page,"Settings").click();
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
   const engine=client==="cask_torrent";
+  if(engine && process.env.CASK_INITIAL_APPROVAL==="approval_required"){
+    // This scenario deliberately requires approval for downloads only.
+    const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+    const headers={Authorization:"Bearer "+token};
+    const res=await page.request.put(base+"/api/v1/requests/policy",{headers,data:{
+      memberDefault:"approval_required",adminAutoApprove:false,grants:[],stream_policy:"auto_approve"
+    }});
+    assert.equal(res.status(),200);
+  }
   const torrent=engine||client==="transmission"||client==="deluge";
   const cookie=process.argv.includes("--rss-cookie");
   for(const [kind,name,url] of [

@@ -89,6 +89,11 @@ func TestMixedProtocolDispatch(t *testing.T) {
 	if opts := search(); len(opts.Items) != 2 || opts.Items[0].Protocol != "torrent" || len(opts.Clients) != 2 {
 		t.Fatal(opts)
 	}
+	q.StreamOnly = true
+	if opts := search(); len(opts.Items) != 1 || opts.Items[0].Protocol != "torrent" || opts.Sources != 2 || len(opts.Clients) != 2 {
+		t.Fatal("stream selection should skip Usenet while preserving rule bindings", opts)
+	}
+	q.StreamOnly = false
 	rule.AdditionalSources[0].WaitMinutes = 15
 	if opts := search(); !opts.WaitSupported || opts.PendingWaitMinutes != 15 || len(opts.Items) != 1 || opts.Items[0].Protocol != "usenet" {
 		t.Fatal("preferred source should win", opts)

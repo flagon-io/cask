@@ -13,7 +13,8 @@ import { DirectPlay, PlaybackAccess, playbackTime } from "./playback";
 type BufferState = components["schemas"]["TransferBuffer"];
 type RequestState = components["schemas"]["MovieWatch"];
 type Position = components["schemas"]["PlaybackProgress"];
-type Target = {title:string; transfer:string; privateView?:boolean} | {title:string; request:string; tmdb:number};
+type Target = {title:string;stream:components['schemas']['StreamTitle'];ticket?:string} | {title:string; transfer:string; privateView?:boolean} | {title:string; request:string; tmdb:number};
+export const StreamMode = createContext<string|undefined>(undefined);
 export const WatchSession = createContext<((target:Target)=>void) | undefined>(undefined);
 
 export function buffered(b?:BufferState):boolean {
@@ -33,6 +34,7 @@ export function WatchProvider({children}:{children:ReactNode}) {
 }
 
 const states:Record<string,string>={
+  checking:"Checking stream permissions", searching:"Searching Cask sources", expired:"Stream declined or expired",
   pending:"Waiting for approval", approved:"Approved · Waiting for a download rule",
   monitoring:"Looking for a matching release", queued:"Queued for download",
   dispatching:"Checking release", submitted:"Download submitted", retrying:"Retry scheduled",
@@ -47,6 +49,9 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
   const [id,setID]=useState("transfer" in target?target.transfer:"");
   const [buffer,setBuffer]=useState<BufferState>();
   const [issue,warn]=useState(false);
+  const [error,report]=useState("");
+  const temporary="stream" in target;
+  const ticket=useRef(temporary?target.ticket:undefined);
   const [attempt,retry]=useState(0);
   const [privateView,setPrivate]=useState('transfer' in target && !!target.privateView);
   const finish=useRef<()=>Promise<void>>(async()=>{});
@@ -62,7 +67,34 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
       try {
         const api=await authenticatedApiClient();
         const options={cache:"no-store" as const,signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])};
-        if (!id && "request" in target) {
+        if(!id && "stream" in target){
+          if(!ticket.current){
+            show({state:"checking"});
+            const {data,error}=await api.POST("/api/v1/streams",{...options,body:target.stream});
+            if(signal.aborted)return;
+            if(!data)return report(error?.detail??"Cannot open this stream.");
+            ticket.current=data.id;
+            show({state:data.state});
+          }
+          const {data}=await api.GET("/api/v1/streams",options);
+          if(signal.aborted)return;
+          if(!data)throw Error();
+          const active=data.items.find(t=>t.id===ticket.current);
+          warn(false);
+          if(!active){show({state:"expired"});return;}
+          if(active.state==="approved"){
+            show({state:"searching"});
+            const result=await api.POST("/api/v1/streams/{id}/start",{
+              params:{path:{id:active.id}},signal:AbortSignal.any([signal,AbortSignal.timeout(105000)])
+            });
+            if(signal.aborted)return;
+            if(!result.data?.transfer)return report(result.error?.detail??"Cannot prepare a matching release.");
+            show(result.data);
+            setID(result.data.transfer);
+            return;
+          }
+          show({state:"pending"});
+        } else if (!id && "request" in target) {
           const {data}=await api.GET("/api/v1/requests/{id}/watch",{...options,params:{path:{id:target.request}}});
           if(signal.aborted)return;
           if(!data)throw Error();
@@ -70,14 +102,15 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
           warn(false);
           if(data.transfer){setID(data.transfer);return;}
           if(["declined","rejected","cancelled","blocked","needs_review","import_failed","imported","available"].includes(data.state))return;
-          if(["monitoring","space_hold","approved"].includes(data.state))delay=15000;
+          if(data.next_check || ["space_hold","approved"].includes(data.state))delay=15000;
+          else if(data.state==="monitoring")delay=1800;
         } else if(id) {
           const {data}=await api.GET("/api/v1/playback/transfers/{id}",{...options,params:{path:{id}}});
           if(signal.aborted)return;
           if(!data)throw Error();
           setBuffer(data);
           warn(false);
-          if(data.complete)return;
+          if(data.complete && !temporary)return;
           if(buffered(data))delay=8000;
         }
       } catch {if(signal.aborted)return;warn(true);delay=12000;}
@@ -95,18 +128,34 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
     finally {close();}
   }
   const ready=buffered(buffer);
+  const phase=status?.state??"checking";
+  const stopped=!!error || ["expired","declined","rejected","cancelled","blocked","needs_review","import_failed"].includes(phase);
+  const step=ready || library ? 3 : id || ["waiting","submitted","importing"].includes(phase)?2:
+    ["monitoring","searching","queued","dispatching","retrying"].includes(phase)?1:0;
+  const headline=error?"Stream unavailable":status?.hold==="storage"?"Waiting for free space":
+    status?.hold==="release"?"Waiting for release":status?.hold==="scheduled"?"Waiting for the next search":
+    status?.hold==="backoff"?"Source unavailable · Retry scheduled":states[phase]??"Checking request";
   return <Dialog open onOpenChange={open=>{if(!open)void dismiss();}}>
     <DialogContent className="watch-session" aria-describedby={undefined}
       style={{width:"94vw",maxWidth:ready?"64rem":"34rem",maxHeight:"92dvh",overflowY:"auto"}}>
       <DialogTitle style={{paddingRight:28,overflowWrap:"anywhere"}}>{target.title}</DialogTitle>
+      <ol className="stream-steps" aria-label="Playback progress">
+        {["Access","Search","Buffer","Play"].map((label,i)=><li key={label}
+          aria-current={i===step?"step":undefined} data-phase={i<step?"complete":i===step?(stopped?"error":"active"):"pending"}>{label}</li>)}
+      </ol>
       {!id && <div role="status">
-        <strong>{status ? states[status.state] ?? status.state : "Checking request…"}</strong>
+        <strong>{headline}</strong>
+        {error?<><p role="alert">{error}</p><Button onClick={()=>{report("");retry(n=>n+1);}}>Try again</Button></>:<>
+          {phase==="searching" && <small>Looking for the best matching release using your configured quality and size limits.</small>}
+          {phase==="monitoring" && !!status?.sources && <small>{status.sources} configured {status.sources===1?"source":"sources"} · {status.searches??0} searches completed</small>}
+          {status?.next_check && <small>Next check <time dateTime={status.next_check}>{new Date(status.next_check).toLocaleString()}</time></small>}
+        </>}
         {status?.message && <p>{status.message}</p>}
         {status?.progress!=null && <Progress value={100*status.progress} aria-label="Download progress"/>}
         {library && "tmdb" in target && <DirectPlay title={target.title} lookup={"movie-"+target.tmdb}/>}
-        {!library && <small>Leave this open to start a supported Cask Torrent stream when ready. Closing keeps your request in Requests.</small>}
+        {!stopped && !library && <small>{temporary?"Playback starts when enough pieces are verified. No library copy will be added.":"Leave this open to watch a supported transfer. Closing keeps your download request."}</small>}
       </div>}
-      {id && !buffer && <small>Checking video buffer…</small>}
+      {id && !buffer && <small role="status">Release found · Checking video buffer…</small>}
       {buffer && <>
         <div className="watch-buffer">
           <Radio aria-hidden size={16}/>
@@ -114,18 +163,23 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
           <span>{Math.floor(buffer.progress*100)}% downloaded</span>
         </div>
         <Progress value={100*buffer.progress} aria-label="Download progress"/>
+        <div className="watch-buffer">
+          {buffer.peers!=null && !buffer.complete && <small>{buffer.peers===0?"Looking for peers":buffer.peers+" connected "+(buffer.peers===1?"peer":"peers")}</small>}
+          {!!buffer.bytes && <span>{((buffer.downloaded??0)/1048576).toFixed(1)} / {(buffer.bytes/1048576).toFixed(1)} MiB</span>}
+        </div>
+        {!ready && <Progress value={100*buffer.verified/buffer.required} aria-label="Playback buffer"/>}
         {!ready && <small role="status">{buffer.verified}/{buffer.required} pieces verified · Playback starts when ready</small>}
       </>}
       {issue && <Button variant="secondary" onClick={()=>retry(n=>n+1)}>Connection interrupted · Check again</Button>}
       {!library && !ready && <label className="monitor-check"><input type="checkbox" checked={privateView} onChange={e=>setPrivate(e.target.checked)}/>Watch without saving progress</label>}
-      {ready && <StreamingVideo id={id} matroska={buffer?.container==="mkv"} finish={finish} privateView={privateView} />}
+      {ready && <StreamingVideo id={id} temporary={temporary} matroska={buffer?.container==="mkv"} finish={finish} privateView={privateView} />}
       {saving && <small role="status">Closing player…</small>}
     </DialogContent>
   </Dialog>;
 }
 
 type Finish = {current:()=>Promise<void>};
-function StreamingVideo({id,matroska,privateView,finish}:{id:string;matroska:boolean;privateView:boolean;finish:Finish}){
+function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;temporary:boolean;matroska:boolean;privateView:boolean;finish:Finish}){
   const [converted,convert]=useState<Conversion>();
   const [direct,useOriginal]=useState(false);
   const transcode=direct?undefined:converted;
@@ -249,6 +303,6 @@ function StreamingVideo({id,matroska,privateView,finish}:{id:string;matroska:boo
     {failure && <Button onClick={()=>restart(direct)}>
       <Play size={16}/>Retry from {playbackTime(position.current)}
     </Button>}
-    <small role="status">{warning || message || (privateView?"Progress off":"Your place follows the movie into your library.")}</small>
+    <small role="status">{warning || message || (privateView?"Progress off":temporary?"Temporary stream · No library copy":"Your place follows the movie into your library.")}</small>
   </>;
 }

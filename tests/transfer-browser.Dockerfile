@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 ARG CASK_IMAGE=cask:local
 FROM ${CASK_IMAGE} AS browser
+ENV CASK_INITIAL_APPROVAL=approval_required
 USER root
 WORKDIR /test
 RUN apt-get update && apt-get install -y --no-install-recommends chromium nzbget transmission-daemon
@@ -30,10 +31,16 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tools/browser/engine-mkv.mjs ./
 RUN --network=none timeout 150s node engine-mkv.mjs --engine && touch /tmp/engine-mkv.ok
 
+FROM engine-base AS engine-instant
+ENV CASK_INITIAL_APPROVAL=auto_approve
+COPY tools/browser/engine-instant.mjs ./
+RUN --network=none timeout 170s node engine-instant.mjs --engine && touch /tmp/engine-instant.ok
+
 FROM engine-base AS engine
 COPY tools/browser/engine.mjs ./
 RUN --network=none timeout 180s node engine.mjs --engine
 COPY --from=engine-mkv /tmp/engine-mkv.ok /tmp/engine-mkv.ok
+COPY --from=engine-instant /tmp/engine-instant.ok /tmp/engine-instant.ok
 
 FROM browser AS restricted
 COPY tools/browser/restricted.mjs ./

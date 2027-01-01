@@ -20,6 +20,9 @@ type previewEngine interface {
 // Match an opaque ID only against confirmed creates on this exact client
 // generation. Observation, an upstream hash or an ambiguous add is insufficient.
 func (s *Service) preview(id string) (previewEngine, adapter.Connection, string) {
+	return s.previewFor(id, "")
+}
+func (s *Service) previewFor(id, viewer string) (previewEngine, adapter.Connection, string) {
 	if receiptKey.MatchString(id) && !s.clientsReadOnly {
 		s.writeMu.Lock()
 		defer s.writeMu.Unlock()
@@ -30,6 +33,13 @@ func (s *Service) preview(id string) (previewEngine, adapter.Connection, string)
 				continue
 			}
 			binding := c.binding()
+			if lease, ok := s.streams[id]; ok && lease.viewer == viewer && lease.binding == binding && time.Now().Before(lease.until) {
+				d, _, _ := s.registry.Get(c.Kind)
+				engine, _ := d.(previewEngine)
+				conn := c.driverConnection()
+				conn.Temporary = true
+				return engine, conn, lease.hash
+			}
 			for _, r := range s.receipts {
 				if r.Hash != "" && r.Binding == binding && adapter.OpaqueID(c.ID, r.Hash) == id {
 					d, _, _ := s.registry.Get(c.Kind)
@@ -49,7 +59,7 @@ func (s *Service) registerPreview(mux *http.ServeMux, token string) {
 				w.WriteHeader(403)
 				return
 			}
-			engine, c, hash := s.preview(r.PathValue("id"))
+			engine, c, hash := s.previewFor(r.PathValue("id"), r.Header.Get("X-Cask-Subject"))
 			if engine == nil {
 				respond(w, nil, fail(404, "No confirmed transfer"))
 				return

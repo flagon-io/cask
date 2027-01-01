@@ -19,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  CASK_INITIAL_APPROVAL: approval_required
   NEXT_TELEMETRY_DISABLED: '1'
 
 jobs:
@@ -94,6 +95,17 @@ jobs:
         with:
           persist-credentials: false
       - run: docker compose -f compose.yml -f compose.torrent.yml config --quiet
+      - name: Check optional VPN routing
+        run: |
+          vpn=(docker compose -f compose.yml -f compose.torrent.yml -f compose.vpn.yml)
+          "${vpn[@]}" config --no-env-resolution --format json | jq -e '
+            .services.torrent.network_mode == "service:vpn" and
+            .services.torrent.depends_on.vpn.condition == "service_healthy" and
+            .services.vpn.ports == null and .services.vpn.environment.FIREWALL == "on" and
+            .services.vpn.environment.HTTPPROXY == "off" and .services.cask.environment.CASK_SOURCE_PROXY == ""'
+          "${vpn[@]}" -f compose.vpn-sources.yml config --no-env-resolution --format json | jq -e '
+            .services.vpn.ports == null and .services.vpn.environment.HTTPPROXY == "on" and
+            .services.cask.environment.CASK_SOURCE_PROXY == "http://vpn:8888"'
       - run: docker build -t cask:test-plugin plugins/torrent
       - run: docker build -t cask:local .
       - run: docker build --target engine --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

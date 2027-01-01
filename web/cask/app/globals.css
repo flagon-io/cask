@@ -945,3 +945,12 @@ body:has(dialog[open]) {overflow:hidden}
 .watch-buffer { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
 .watch-session .watch-buffer span { margin-left:auto; font-size:.875rem; color:var(--muted-foreground); }
 .watch-session [role=status] { display:grid; gap:.65rem; }
+.stream-steps { display:grid; grid-template-columns:repeat(4,1fr); gap:.45rem; list-style:none; padding:0; margin:.35rem 0; font-size:.8rem; }
+.stream-steps li { border-top:3px solid currentColor; padding-top:.5rem; opacity:.48; }
+.stream-steps [data-phase=active], .stream-steps [data-phase=complete] { color:var(--primary); opacity:1; }
+.stream-steps [aria-current] { font-weight:700; opacity:1; }
+.stream-steps [data-phase=error] { color:var(--destructive); }
+.stream-launch,.stream-episodes { display:grid; gap:.55rem; margin:.8rem 0; }
+.stream-episodes { max-height:17rem; overflow-y:auto; }
+.stream-episodes .watch-buffer { justify-content:space-between; padding:.3rem; }
+.stream-launch small { color:var(--muted-foreground); text-align:center; }

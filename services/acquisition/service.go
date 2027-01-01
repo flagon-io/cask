@@ -49,6 +49,7 @@ type state struct {
 	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
+	streams         map[string]streamAccess // protected by writeMu
 	clientsReadOnly bool
 	catalogTarget   *url.URL
 	cross           *crossSeeds
@@ -122,7 +123,11 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 	}
 	return s, nil
 }
-func (s *Service) Adapters() contract.AcquisitionAdapters { return s.registry.List() }
+func (s *Service) Adapters() contract.AcquisitionAdapters {
+	out := s.registry.List()
+	out.SourceProxy = os.Getenv("CASK_SOURCE_PROXY") != ""
+	return out
+}
 func (c savedConnection) driverConnection() adapter.Connection {
 	return adapter.Connection{RSSCookie: c.RSSCookie, InspectPrivateEnclosures: c.InspectPrivateEnclosures, ArchiveLimitGiB: c.ArchiveLimitGiB, ProtectSeeding: c.ProtectSeeding, PrivateTrackerOrigin: c.PrivateTrackerOrigin, AllowSubmissions: c.AllowSubmissions, FlareSolverrURL: c.FlareSolverrURL, ID: c.ID, Revision: c.Revision, URL: c.URL, Username: c.Username, Secret: c.Secret}
 }

@@ -20,7 +20,8 @@ import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 import { TransferPreview } from "./torrent-preview";
 import { DirectPlay, RequestPlayback } from "./playback";
 import { Players } from "./library-details";
-import { WatchSession } from "./watch-session";
+import { StreamRequests, StreamPicker } from "./streams";
+import { WatchSession, StreamMode } from "./watch-session";
 import { useContext, useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import { FileInspections } from "./file-inspections";
@@ -107,6 +108,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState<number>();
   const [requested, setRequested] = useState<Record<string,string>>({});
+  const [streamMode,setStreamMode]=useState<RequestMode>();
   const [standard,setPolicy]=useState<RequestMode>();
   const [fourK,setFourK]=useState<RequestMode>();
   const [uhd,chooseUHD]=useState(false);
@@ -143,7 +145,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
   useEffect(() => {
     let active = true;
     authenticatedApiClient().then(c => c.GET("/api/v1/discovery/settings",{cache:"no-store"}))
-      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);setFourK(data.four_k_policy);} else setSettingsError("Could not load metadata settings.");} })
+      .then(({data}) => { if(active) {if(data) {setConfigured(data.configured);setPolicy(data.requestPolicy);setStreamMode(data.stream_policy);setFourK(data.four_k_policy);} else setSettingsError("Could not load metadata settings.");} })
       .catch(()=>{if(active)setSettingsError("Could not reach discovery.");});
     return ()=>{active=false;};
   },[]);
@@ -153,7 +155,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       const c=await authenticatedApiClient();
       const {data,error}=await c.PUT("/api/v1/discovery/settings",{body:{token:value}});
       if(!data){setSettingsError(error?.detail??"Could not save metadata settings.");return;}
-      setConfigured(data.configured);setPolicy(data.requestPolicy);setFourK(data.four_k_policy);setToken("");
+      setConfigured(data.configured);setPolicy(data.requestPolicy);setStreamMode(data.stream_policy);setFourK(data.four_k_policy);setToken("");
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
@@ -216,7 +218,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
       </form> : <p className="muted">Ask your Cask administrator to configure TMDB.</p>}
     </section>}
 
-    {configured && <Explore onMonitorMovies={onMonitorMovies} region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/>}
+    {configured && <StreamMode.Provider value={streamMode}><Explore onMonitorMovies={onMonitorMovies} region={region} setRegion={setRegion} watch={watch} viewer={viewer} onLibrary={onLibrary} policy={policy} requested={requested} onOpen={m=>{setTrail([]);setInitialPage(undefined);setDetail(m);setSelected(m);setNotice("")}} notice={notice} onRequests={onRequests}/></StreamMode.Provider>}
     {monitor&&<MonitorDialog media={monitor} onSaved={onWanted} onSources={onSources} onClose={()=>setMonitor(undefined)}/>}
     {selection && <MonitorDialog selection={selection} media={{...selection.sample,date_region:region}}
       onSaved={onWanted} onSources={onSources} onClose={()=>setSelection(undefined)}/>}
@@ -298,11 +300,13 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         <SaveTitle watch={watch} media={selected}/>
         {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!held&&
           <RequestSubtitles key={mediaKey(selected)} subject={viewer.subject} rules={subtitles} change={setSubtitles} busy={pending!==undefined}/>}
+        {play && detail && !detailLoading && !detail.request_blocked && !movieAvailable && streamMode && streamMode!=="disabled" &&
+          <StreamPicker key={mediaKey(detail)} media={detail} mode={streamMode} season={season} close={()=>setSelected(undefined)}/>}
         <div className="title-actions">
           {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||held||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
-        {play && selected.kind==="movie" && policy && policy!=="disabled" && !detail?.request_blocked && !movieAvailable && !activeRequest && !held &&
+        {play && (!streamMode || streamMode==="auto_approve") && selected.kind==="movie" && policy && policy!=="disabled" && !detail?.request_blocked && !movieAvailable && !activeRequest && !held &&
           <Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>void request(detail??selected,true)}>Request and watch</Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
         {admin&&detail&&<BlockAction media={detail} onChange={list=>setDetail(old=>old&&mediaKey(old)===mediaKey(detail)?{...old,request_blocked:list.items?.some(b=>mediaKey(b.media)===mediaKey(old))}:old)}/>}
@@ -517,6 +521,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
       <FindInDeluge disabled={loading || !!pending} refresh={refreshRequests} />
       <ConversionQueue refresh={refreshRequests} />
     </>}<Button variant="secondary" disabled={loading} onClick={refreshRequests}>Refresh</Button></div></div>
+    {play && <StreamRequests admin={admin} subject={subject}/>}
     {admin && routesFailed && (
       <p role="alert" className="notice error">
         Could not load download actions.{" "}

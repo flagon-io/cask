@@ -487,6 +487,11 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 			}
 		}
 		out.Sources++
+		// Retain the configured binding count for rule validation, but never
+		// query a Usenet-only source or let an NZB displace a stream candidate.
+		if q.StreamOnly && !slices.Contains(def.Protocols, "torrent") {
+			continue
+		}
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, c.readTimeout())
 			defer cancel()
@@ -544,6 +549,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					}
 					seen[identity] = true
 					advanced = true
+					if q.StreamOnly && item.Protocol != "torrent" {
+						continue
+					}
 					hit, reason := matchResolvedMovie(q, c, item, resolve)
 					if reason == "" && engineOnly && item.Protocol == "torrent" && (item.TorrentURL == "" || c.PrivateTrackerOrigin != "" || q.SeasonPack) {
 						reason = "protocol"
@@ -746,6 +754,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 	return out, targets, generation
 }
 func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contract.MovieResult {
+	return s.dispatchFor(ctx, in, "")
+}
+func (s *Service) dispatchFor(ctx context.Context, in contract.MovieDispatch, viewer string) contract.MovieResult {
 	blocked := contract.MovieResult{Status: "blocked", Message: "Release or client changed. Find releases again."}
 	if in.DispatchID != "" {
 		if !ident.ValidV7(in.DispatchID) {
@@ -758,7 +769,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 			return prior
 		}
 	}
-	if in.Search.Quality != in.Selection.Quality {
+	if in.Search.StreamOnly != (viewer != "") || in.Search.Quality != in.Selection.Quality {
 		return blocked
 	}
 	opts, targets, generation := s.searchReleases(ctx, in.Search, in.Selection.ReleaseID)
@@ -796,6 +807,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	c := connections[0]
+	if viewer != "" && (c.Kind != adapter.Engine || release.url != "" || in.Search.Rule == nil || in.DispatchID != "") {
+		return blocked
+	}
 	if c.Kind == adapter.Engine && (release.source.PrivateTrackerOrigin != "" || release.torrentURL == "" || in.Search.SeasonPack) {
 		return blocked
 	}
@@ -861,6 +875,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 				return contract.MovieResult{Status: "blocked", Message: "Could not verify the v1 torrent. Check its hash, size and tracker settings."}
 			}
 		}
+		if viewer != "" {
+			return s.startStream(ctx, c, hash, file, viewer, driver)
+		}
 		return s.submitTorrentOnce(in, c, hash, func() contract.MovieResult {
 			conn := c.driverConnection()
 			if c.Kind == "deluge" && s.protectTracker(release.source.PrivateTrackerOrigin) {
@@ -918,11 +935,20 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 		}
 		respond(w, s.transferFile(r.Context(), in), nil)
 	})))
-	for _, action := range []string{"preview", "submit", "receipt"} {
+	for _, action := range []string{"preview", "submit", "receipt", "stream"} {
 		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in contract.MovieDispatch
 			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !validTarget(in.Search) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
 				respond(w, nil, fail(400, "Invalid movie search"))
+				return
+			}
+			if action == "stream" {
+				viewer := r.Header.Get("X-Cask-Subject")
+				if viewer == "" || len(viewer) > 256 || in.DispatchID != "" || in.Search.Rule == nil {
+					w.WriteHeader(403)
+					return
+				}
+				respond(w, s.dispatchFor(r.Context(), in, viewer), nil)
 				return
 			}
 			if action == "receipt" {

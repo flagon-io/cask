@@ -32,7 +32,7 @@ func main() {
 	if err := library.ConfigureRestricted(config.Env("CASK_RESTRICTED_DIR", ""), config.Env("CASK_RESTRICTED_ADMIN", "")); err != nil {
 		log.Fatal(err)
 	}
-	discoveryService, err := discovery.Open(config.Env("CASK_DISCOVERY_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "discovery", "state.json")), config.Env("CASK_TMDB_URL", discovery.DefaultTMDBURL))
+	discoveryService, err := discovery.OpenDeployment(config.Env("CASK_DISCOVERY_FILE", filepath.Join(config.Env("CASK_CONFIG_DIR", "./config"), "discovery", "state.json")), config.Env("CASK_TMDB_URL", discovery.DefaultTMDBURL), config.Env("CASK_INITIAL_APPROVAL", "auto_approve"))
 	if err != nil {
 		log.Fatal(err)
 	}

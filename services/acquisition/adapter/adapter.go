@@ -16,6 +16,7 @@ import (
 
 // Connection is an internal credential-bearing snapshot, never a public DTO.
 type Connection struct {
+	Temporary                 bool
 	RSSCookie                 string
 	ObserveTrackers           bool
 	InspectPrivateEnclosures  bool
@@ -249,8 +250,13 @@ type nzbgetAdapter struct{ baseAdapter }
 
 func Builtins() []Adapter {
 	driver := httpDriver{client: newClient()}
+	source := httpDriver{client: sourceClient()}
 	base := func(id, name, protocol, example, help string, auth ...string) baseAdapter {
-		return baseAdapter{contract.AcquisitionAdapter{ID: id, Name: name, Protocols: []string{protocol}, EndpointExample: example, EndpointHelp: help, EndpointSchemes: []string{"http", "https"}, Authentication: auth}, driver}
+		d := driver
+		if id == "torznab" || id == "newznab" || id == TorrentRSS {
+			d = source
+		}
+		return baseAdapter{contract.AcquisitionAdapter{ID: id, Name: name, Protocols: []string{protocol}, EndpointExample: example, EndpointHelp: help, EndpointSchemes: []string{"http", "https"}, Authentication: auth}, d}
 	}
 	return []Adapter{
 		&indexerAdapter{base("torznab", "Torznab", "torrent", "https://indexer.example/api", "Full Torznab API endpoint.", "api_key", "none"), "torrent"},

@@ -85,6 +85,7 @@ type SearchResult struct {
 	TotalPages int     `json:"totalPages"`
 }
 type Settings struct {
+	StreamPolicy         string `json:"stream_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Temporary playback permission, separate from download approval."`
 	FourKPolicy          string `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Current viewer's 4K permission when separate request qualities are enabled."`
 	ManagedByEnvironment bool   `json:"managed_by_environment,omitempty"`
 	Configured           bool   `json:"configured"`
@@ -166,12 +167,15 @@ type RequestQuota struct {
 	Series int `json:"series" minimum:"0" maximum:"5000" doc:"Series requests per member. Zero is unlimited."`
 }
 type RequestGrant struct {
-	FourKPolicy string        `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Override the 4K permission for this member. Omit to inherit."`
-	Quota       *RequestQuota `json:"quota,omitempty" doc:"Override both default limits. Omit to inherit."`
-	Subject     string        `json:"subject" minLength:"1" maxLength:"256"`
-	Policy      string        `json:"policy" enum:"approval_required,auto_approve,disabled"`
+	InheritDownload bool          `json:"inherit_download,omitempty" doc:"Keep the household download default when overriding only streaming."`
+	StreamPolicy    string        `json:"stream_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Temporary playback permission, separate from download approval."`
+	FourKPolicy     string        `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Override the 4K permission for this member. Omit to inherit."`
+	Quota           *RequestQuota `json:"quota,omitempty" doc:"Override both default limits. Omit to inherit."`
+	Subject         string        `json:"subject" minLength:"1" maxLength:"256"`
+	Policy          string        `json:"policy" enum:"approval_required,auto_approve,disabled"`
 }
 type RequestPolicy struct {
+	StreamPolicy     string         `json:"stream_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Temporary playback permission, separate from download approval."`
 	FourKPolicy      string         `json:"four_k_policy,omitempty" enum:"approval_required,auto_approve,disabled" doc:"Enable separate standard and 4K requests by setting the member 4K policy. Omit for legacy automation."`
 	Quota            *RequestQuota  `json:"quota,omitempty" doc:"Default limits per member. Administrators are exempt."`
 	MemberDefault    string         `json:"memberDefault" enum:"approval_required,auto_approve,disabled"`
