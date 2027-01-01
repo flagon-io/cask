@@ -391,7 +391,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	})
 
 	registerPosters(hapi, cfg, catalog, verifier, inventoryClient)
-	registerPlayback(hapi, cfg, catalog, verifier, inventoryClient)
+	registerPlayback(hapi, cfg, catalog, acquisition, verifier, inventoryClient)
 	registerConnections(hapi, cfg, catalog, verifier, inventoryClient)
 	registerDiscovery(hapi, cfg, discovery, verifier, inventoryClient)
 	registerFulfillment(hapi, cfg, discovery, catalog, verifier, inventoryClient)

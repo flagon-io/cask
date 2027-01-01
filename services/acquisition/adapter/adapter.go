@@ -40,6 +40,7 @@ type Release struct {
 	Categories                             []int
 }
 type Transfer struct {
+	Buffer                                        *contract.TransferBuffer
 	TrackerOrigins                                []string `json:"-"`
 	SeedingSeconds                                *int64
 	RatioAction                                   string
@@ -185,8 +186,15 @@ func NewRegistry(drivers ...Adapter) (*Registry, error) {
 		if _, ok := a.(NZBClient); ok {
 			d.Capabilities = append(d.Capabilities, "submit_nzb", SubmissionOptIn)
 		}
-		if _, ok := a.(MagnetClient); ok {
+		_, magnets := a.(MagnetClient)
+		_, torrents := a.(TorrentClient)
+		if magnets {
 			d.Capabilities = append(d.Capabilities, "submit_magnet")
+		}
+		if torrents && !magnets {
+			d.Capabilities = append(d.Capabilities, "submit_torrent")
+		}
+		if magnets || torrents {
 			if policy, ok := a.(SubmissionPolicy); ok && policy.RequiresSubmissionOptIn() {
 				d.Capabilities = append(d.Capabilities, SubmissionOptIn)
 			}
@@ -252,6 +260,7 @@ func Builtins() []Adapter {
 		&sabAdapter{base("sabnzbd", "SABnzbd", "usenet", "http://sabnzbd:8080", "Web UI base URL or full API endpoint.", "api_key")},
 		&nzbgetAdapter{base("nzbget", "NZBGet", "usenet", "http://nzbget:6789", "Web UI base URL or full JSON-RPC endpoint.", "username_password", "none")},
 		&indexerAdapter{base(TorrentRSS, "Torrent RSS", "torrent", "https://feeds.example/releases.rss", "Direct RSS feed. Cask filters titles locally. Use a feed with v1 magnets or same-origin torrent enclosures. API keys use the apikey parameter. Cookies require HTTPS.", "api_key", "cookie", "none"), "torrent"},
+		&engineAdapter{base(Engine, "Cask Torrent (optional)", "torrent", "http://torrent:8091", "Separate Cask Torrent service and its access token. Only public, single-video .torrent files are supported. Peer traffic can reveal your IP address.", "api_key")},
 		&delugeAdapter{base("deluge", "Deluge", "torrent", "http://deluge:8112", "Web UI base URL. Connect the Web UI to your existing daemon first.", "password")},
 	}
 }

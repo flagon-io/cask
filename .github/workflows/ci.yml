@@ -85,6 +85,19 @@ jobs:
         run: node tests/plex-auth.mjs
 
   # Start at most seven full browser and Deluge fixtures at once per runner.
+  torrent:
+    name: Optional torrent playback
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose -f compose.yml -f compose.torrent.yml config --quiet
+      - run: docker build -t cask:test-plugin plugins/torrent
+      - run: docker build -t cask:local .
+      - run: docker build --target engine --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+
   deluge:
     name: Deluge movie and season
     runs-on: ubuntu-latest
@@ -285,7 +298,7 @@ jobs:
 
   publish:
     name: Publish tested edge image and archive
-    needs: [go, web, image, deluge, deluge_sources]
+    needs: [go, web, image, deluge, deluge_sources, torrent]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_edge
     runs-on: ubuntu-latest
     timeout-minutes: 20

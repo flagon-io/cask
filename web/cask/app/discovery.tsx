@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 
+import { TransferPreview } from "./torrent-preview";
 import { DirectPlay, RequestPlayback } from "./playback";
 import { Players } from "./library-details";
 import { useEffect, useRef, useState } from "react";
@@ -545,6 +546,7 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
           <RequestPlayback item={item}/>
+          {item.status==="approved" && item.fulfillment?.preview_id && <TransferPreview key={item.fulfillment.preview_id} id={item.fulfillment.preview_id} title={item.media.title}/>}
           <RequestEpisodes item={item}/>
           {admin && item.status==="approved" && !item.fulfillment && (item.deluge_follow?.binding || enabledRoutes && !enabledRoutes.includes(item.media.kind)) && <DelugeRequestWatch item={item} refresh={refreshRequests}/>}
           {item.needs_reply && item.last_message_at && <small className="reply-flag">Needs reply · <time dateTime={item.last_message_at}>{new Date(item.last_message_at).toLocaleString()}</time></small>}

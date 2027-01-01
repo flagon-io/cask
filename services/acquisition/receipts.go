@@ -99,7 +99,11 @@ func (s *Service) receiptLocked(in contract.MovieDispatch) (contract.MovieResult
 			}
 			return review, true
 		}
-		return contract.MovieResult{Status: "submitted", Message: "Recovered the original submission. Follow progress in Activity.", DispatchID: r.ID, Hash: r.Hash, ClientBinding: r.Binding}, true
+		preview := ""
+		if c.Kind == adapter.Engine {
+			preview = adapter.OpaqueID(c.ID, r.Hash)
+		}
+		return contract.MovieResult{PreviewID: preview, Status: "submitted", Message: "Recovered the original submission. Follow progress in Activity.", DispatchID: r.ID, Hash: r.Hash, ClientBinding: r.Binding}, true
 	}
 	return review, false
 }
@@ -145,6 +149,9 @@ func (s *Service) submitReceipt(in contract.MovieDispatch, c savedConnection, re
 			// the client's confirmation to a caller that can persist it directly.
 			if s.saveReceipts(next) == nil {
 				result.DispatchID = in.DispatchID
+				if c.Kind == adapter.Engine {
+					result.PreviewID = adapter.OpaqueID(c.ID, result.Hash)
+				}
 			}
 		}
 	}

@@ -455,6 +455,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 		slices.Sort(destinations)
 	}
 	scope := strings.Join(destinations, ",")
+	engineOnly := q.Rule != nil && slices.ContainsFunc(connections, func(c savedConnection) bool {
+		return c.Kind == adapter.Engine && c.binding() == q.Rule.ClientFor(false)
+	})
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, c := range connections {
@@ -542,6 +545,9 @@ func (s *Service) searchReleases(ctx context.Context, q contract.MovieSearch, se
 					seen[identity] = true
 					advanced = true
 					hit, reason := matchResolvedMovie(q, c, item, resolve)
+					if reason == "" && engineOnly && item.Protocol == "torrent" && (item.TorrentURL == "" || c.PrivateTrackerOrigin != "" || q.SeasonPack) {
+						reason = "protocol"
+					}
 					if reason == "" && hit.Protocol == "usenet" && len(aliases) > 0 && aliases[adapter.OpaqueID("nzb-alias", words(hit.Title))] {
 						reason = "previously_skipped"
 					}
@@ -790,6 +796,9 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		return blocked
 	}
 	c := connections[0]
+	if c.Kind == adapter.Engine && (release.source.PrivateTrackerOrigin != "" || release.torrentURL == "" || in.Search.SeasonPack) {
+		return blocked
+	}
 	if in.Search.Rule != nil && c.binding() != in.Search.Rule.ClientFor(release.url != "") {
 		return blocked
 	}
@@ -818,7 +827,7 @@ func (s *Service) dispatch(ctx context.Context, in contract.MovieDispatch) contr
 		})
 	}
 	target, ok := driver.(adapter.MagnetClient)
-	if !ok {
+	if !ok && release.torrentURL == "" {
 		return blocked
 	}
 	ctx, cancel := context.WithTimeout(ctx, sourceTimeout)
