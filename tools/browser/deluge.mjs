@@ -118,7 +118,15 @@ export async function deluge(){
     const id=await rpc("core.add_torrent_file",release.title+".torrent",release.metainfo.toString("base64"),options);
     assert.equal(id,release.hash);
     await ready(daemon,async()=>(await transfers()).some(t=>t.hashString===id&&t.status===6));
-    if(selective)await verifySelection(id);
+    if(selective){
+      // Deluge may report Seeding on the queue before its per-file
+      // completion snapshot catches up. Wait for both observations.
+      await ready(daemon,async()=>{
+        const state=await rpc("core.get_torrent_status",id,["is_finished","progress","state"]);
+        return state.is_finished && state.progress===100 && state.state==="Seeding";
+      });
+      await verifySelection(id);
+    }
   }
   return {transfers,restart,label,populate,verifyRatioDefaults,retire,addExisting,verifySelection};
 }
