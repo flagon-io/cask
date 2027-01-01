@@ -582,7 +582,9 @@ try{
   if(shared){
     const reserve=page.getByLabel("Free space reserve (GiB)");
     const ceiling=page.getByLabel("Maximum drive usage (%)");
-    await ceiling.fill("50");
+    await page.getByRole("button",{name:"50%",exact:true}).click();
+    assert.equal(await ceiling.inputValue(),"50");
+    await page.getByRole("region",{name:"Shared drive storage budget"}).waitFor();
     await reserve.fill("12");
     await page.getByRole("button",{name:"Save reserve"}).click();
     await page.getByText("Reserve saved",{exact:true}).waitFor();
@@ -592,6 +594,10 @@ try{
     await page.getByText("Reserve disabled",{exact:true}).waitFor();
     const cleanup=page.locator("details").filter({has:page.locator("summary",{hasText:"Library cleanup"})}).last();
     await cleanup.locator("summary").last().click();
+    await cleanup.getByLabel("Member name",{exact:true}).fill("Fixture owner");
+    await cleanup.getByRole("button",{name:"Find member"}).click();
+    await cleanup.getByRole("button",{name:"Protect Fixture owner"}).click();
+    assert.ok(await cleanup.getByLabel("Always keep",{exact:true}).isChecked());
     await cleanup.getByLabel("Account ID",{exact:true}).fill("fixture-account");
     await cleanup.getByRole("button",{name:"Protect requester"}).click();
     await cleanup.getByRole("button",{name:"Preview cleanup"}).click();

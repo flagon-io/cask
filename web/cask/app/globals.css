@@ -830,6 +830,15 @@ body:has(dialog[open]) {overflow:hidden}
 .storage-check .reserve-editor input {margin:0;max-width:140px;min-width:0;flex:1 1 78px;height:34px}
 .reserve-editor small {line-height:1.5;color:var(--muted)}
 .reserve-editor small[role=status] {color:var(--accent)}
+.reserve-editor .drive-budget {display:grid;gap:5px;margin-block:5px;font-size:.86rem}
+.drive-gauge {display:flex;position:relative;height:10px;overflow:hidden;border-radius:6px;background:var(--border)}
+.drive-gauge span:first-child {background:var(--muted)}
+.drive-gauge span:nth-child(2) {background:var(--accent)}
+.drive-gauge i {position:absolute;width:2px;top:0;bottom:0;background:currentColor}
+.reserve-editor button[aria-pressed=true] {border-color:var(--accent)}
+.storage-check .retention-search {display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.storage-check .retention-search label {flex:1 1 12rem;min-width:0}
+.storage-check .retention-result {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .upgrade-list li {display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .upgrade-list li>div:first-child {flex:1 1 180px;min-width:0}
 .upgrade-list small {display:block;color:var(--muted);line-height:1.5;margin-top:4px}

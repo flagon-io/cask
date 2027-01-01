@@ -16,7 +16,7 @@ import (
 )
 
 func TestLibraryCleanup(t *testing.T) {
-	for _, scenario := range []string{"remove", "keep", "requester", "age", "pressure", "managed", "changed", "linked", "adopted", "disabled", "interrupted"} {
+	for _, scenario := range []string{"remove", "keep", "requester", "second_requester", "age", "pressure", "managed", "changed", "linked", "adopted", "disabled", "interrupted"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
 			library, dir := t.TempDir(), t.TempDir()
@@ -64,6 +64,9 @@ func TestLibraryCleanup(t *testing.T) {
 			policy := s.state.Cleanup.policy()
 			policy.Enabled = true
 			policy.Limit = 1
+			if scenario == "second_requester" {
+				policy.Requesters = []contract.RequesterRetention{{Account: "later", Keep: true, Days: 1}}
+			}
 			if scenario == "age" {
 				policy.Requesters = []contract.RequesterRetention{{Account: "chase", Days: 90}}
 			}
@@ -100,6 +103,11 @@ func TestLibraryCleanup(t *testing.T) {
 			}
 			in.Policy = s.state.Cleanup.policy()
 			switch scenario {
+			case "second_requester":
+				request := s.state.Requests[0]
+				request.ID, _ = ident.NewV7()
+				request.RequestedBy = "later"
+				s.state.Requests = append(s.state.Requests, request)
 			case "requester":
 				in.Policy.Requesters = []contract.RequesterRetention{{Account: "chase", Keep: true, Days: 1}}
 			case "keep":
