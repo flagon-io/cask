@@ -746,6 +746,7 @@ function Library({
                       </SelectField>
                     </div>
                   </div>
+                  {!forbidden && <LibraryRules household admin={admin} key={"household-"+subject} browse={browse} apply={next => change(next)} pending={loading || stale || draft.trim() !== browse.query}/>}
                   {!forbidden && <LibraryRules key={subject} browse={browse} apply={next => change(next)} pending={loading || stale || draft.trim() !== browse.query}/>}
                   {stale ? (
                     grid ? (

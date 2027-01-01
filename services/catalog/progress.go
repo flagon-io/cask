@@ -73,7 +73,7 @@ func (s *Service) progressStore() (*sql.DB, error) {
 		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema + subtitleIdentitySchema)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
+		_, err = db.Exec(viewingSchema + collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
 	}
 	if err != nil || version > 1 {
 		db.Close()
@@ -151,7 +151,7 @@ func (s *Service) savePosition(subject, id string, in contract.PlaybackWrite) (c
  VALUES (?,?,?,?,?,?,?) ON CONFLICT(viewer,video) DO UPDATE SET
  seconds=excluded.seconds,duration=excluded.duration,completed=excluded.completed,
  revision=excluded.revision,updated_at=excluded.updated_at`, viewer[:], id, p.Seconds, p.Duration, p.Completed, p.Revision, p.UpdatedAt)
-	if err != nil || tx.Commit() != nil {
+	if err != nil || recordViewing(tx, old, p) != nil || tx.Commit() != nil {
 		return contract.PlaybackProgress{}, errPersistence
 	}
 	return p, nil

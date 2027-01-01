@@ -7,6 +7,7 @@ type RequesterRetention struct {
 }
 
 type RetentionPolicy struct {
+	WatchDays  int                  `json:"watch_days,omitempty" minimum:"0" maximum:"3650" doc:"When positive require requester completion, no unfinished views, and this many quiet days. Zero disables the viewing requirement."`
 	Revision   int                  `json:"revision" minimum:"0"`
 	Enabled    bool                 `json:"enabled"`
 	Threshold  int                  `json:"threshold" minimum:"1" maximum:"100" doc:"Minimum percent used on the library filesystem."`

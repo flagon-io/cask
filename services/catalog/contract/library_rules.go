@@ -1,7 +1,7 @@
 package contract
 
-// LibraryRules is one viewer's set of named inventory filters, never paging
-// cursors, poster URLs or a cached list of matching titles.
+// LibraryRules stores the named filters for one account or the household.
+// Each scope has its own revision. Membership is evaluated when opened.
 type LibraryRules struct {
 	Revision int           `json:"revision" minimum:"0"`
 	Rules    []LibraryRule `json:"rules" maxItems:"24" nullable:"false"`

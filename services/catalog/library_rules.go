@@ -49,7 +49,16 @@ func (s *Service) serveLibraryRules(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
-	viewer := sha256.Sum256([]byte(subject))
+	digest := sha256.Sum256([]byte(subject))
+	viewer := digest[:]
+	if r.URL.Path == "/v1/household-rules" {
+		if r.Method == "PUT" && r.Header.Get("X-Cask-Admin") != "true" {
+			w.WriteHeader(403)
+			return
+		}
+		// A distinct length from every private SHA-256 viewer key.
+		viewer = []byte("household")
+	}
 	ctx := r.Context()
 	db, err := s.progressStore()
 	if err != nil {
@@ -71,14 +80,14 @@ func (s *Service) serveLibraryRules(w http.ResponseWriter, r *http.Request) {
 		err = db.QueryRowContext(ctx, `INSERT INTO library_rules(viewer,revision,rules)
  SELECT ?,1,? WHERE ?=0 OR EXISTS(SELECT 1 FROM library_rules WHERE viewer=?)
  ON CONFLICT(viewer) DO UPDATE SET revision=revision+1,rules=excluded.rules
- WHERE revision=? RETURNING revision`, viewer[:], b, out.Revision, viewer[:], out.Revision).Scan(&out.Revision)
+ WHERE revision=? RETURNING revision`, viewer, b, out.Revision, viewer, out.Revision).Scan(&out.Revision)
 		if errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(412)
 			return
 		}
 	} else {
 		var b []byte
-		err = db.QueryRowContext(ctx, "SELECT revision,rules FROM library_rules WHERE viewer=?", viewer[:]).Scan(&out.Revision, &b)
+		err = db.QueryRowContext(ctx, "SELECT revision,rules FROM library_rules WHERE viewer=?", viewer).Scan(&out.Revision, &b)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = nil
 		} else if err == nil {

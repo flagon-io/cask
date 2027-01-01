@@ -236,7 +236,7 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 			return requestService[contract.CollectionPage](ctx, client, cfg, target, op.method, nil, http.Header{"X-Cask-Admin": {"true"}, "X-Cask-Viewer": {p.Subject}}, "Catalog")
 		})
 	}
-	rules := func(ctx context.Context, authorization, method string, body any) (*connectionOutput[contract.LibraryRules], error) {
+	rules := func(ctx context.Context, authorization, method, scope string, body any) (*connectionOutput[contract.LibraryRules], error) {
 		p, err := verifier.Verify(ctx, authorization)
 		if err != nil {
 			return nil, huma.Error401Unauthorized("Valid bearer token required")
@@ -244,16 +244,29 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 		if !cfg.canView(p) {
 			return nil, huma.Error403Forbidden("Catalog access required")
 		}
-		return requestService[contract.LibraryRules](ctx, client, cfg, catalog.JoinPath("v1", "library-rules"), method, body, http.Header{"X-Cask-Viewer": {p.Subject}}, "Catalog")
+		headers := http.Header{"X-Cask-Viewer": {p.Subject}}
+		if scope == "household-rules" && method == "PUT" {
+			if !cfg.isAdmin(p) {
+				return nil, huma.Error403Forbidden("Administrator access required to share collections")
+			}
+			headers.Set("X-Cask-Admin", "true")
+		}
+		return requestService[contract.LibraryRules](ctx, client, cfg, catalog.JoinPath("v1", scope), method, body, headers, "Catalog")
 	}
-	ruleOp := func(id, method, summary string) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/catalog/library-rules", Summary: summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}, MaxBodyBytes: 96 << 10}
+	ruleOp := func(id, method, scope, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/catalog/" + scope, Summary: summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 412, 422, 503}, MaxBodyBytes: 96 << 10}
 	}
-	huma.Register(hapi, ruleOp("get-library-rules", "GET", "Read your saved library collections"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.LibraryRules], error) {
-		return rules(ctx, i.Authorization, "GET", nil)
+	huma.Register(hapi, ruleOp("get-library-rules", "GET", "library-rules", "Read your saved library collections"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.LibraryRules], error) {
+		return rules(ctx, i.Authorization, "GET", "library-rules", nil)
 	})
-	huma.Register(hapi, ruleOp("save-library-rules", "PUT", "Replace your saved collections at the current revision"), func(ctx context.Context, i *LibraryRulesInput) (*connectionOutput[contract.LibraryRules], error) {
-		return rules(ctx, i.Authorization, "PUT", i.Body)
+	huma.Register(hapi, ruleOp("save-library-rules", "PUT", "library-rules", "Replace your saved collections at the current revision"), func(ctx context.Context, i *LibraryRulesInput) (*connectionOutput[contract.LibraryRules], error) {
+		return rules(ctx, i.Authorization, "PUT", "library-rules", i.Body)
+	})
+	huma.Register(hapi, ruleOp("get-household-rules", "GET", "household-rules", "List household library collections"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.LibraryRules], error) {
+		return rules(ctx, i.Authorization, "GET", "household-rules", nil)
+	})
+	huma.Register(hapi, ruleOp("save-household-rules", "PUT", "household-rules", "Replace household collections at the current revision"), func(ctx context.Context, i *LibraryRulesInput) (*connectionOutput[contract.LibraryRules], error) {
+		return rules(ctx, i.Authorization, "PUT", "household-rules", i.Body)
 	})
 	privateOp := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/catalog/restricted/" + path, Summary: summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 412, 422, 503}, MaxBodyBytes: 4096}

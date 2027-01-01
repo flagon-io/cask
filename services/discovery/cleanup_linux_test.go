@@ -11,18 +11,49 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 func TestLibraryCleanup(t *testing.T) {
-	for _, scenario := range []string{"remove", "keep", "requester", "second_requester", "age", "pressure", "managed", "changed", "linked", "adopted", "disabled", "interrupted"} {
+	for _, scenario := range []string{"remove", "watched", "rewatch", "watch_missing", "watch_mismatch", "watch_down", "keep", "requester", "second_requester", "age", "pressure", "managed", "changed", "linked", "adopted", "disabled", "interrupted"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := t.Context()
 			library, dir := t.TempDir(), t.TempDir()
+			var due atomic.Bool
+			var verified atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/v1/availability/invalidate" {
 					w.Write([]byte("{}"))
+					return
+				}
+				if r.URL.Path == "/v1/availability/viewing" {
+					var checks []catalog.ViewingCheck
+					if r.Header.Get("Authorization") != "Bearer test" || r.Method != "POST" || json.NewDecoder(r.Body).Decode(&checks) != nil || len(checks) == 0 {
+						t.Error("unauthenticated or empty viewing check")
+						return
+					}
+					if scenario == "watch_down" && due.Load() {
+						w.WriteHeader(503)
+						return
+					}
+					var results []catalog.ViewingDecision
+					for _, q := range checks {
+						if q.Days != 7 || len(q.Video) != 64 || q.Since == "" || q.Requester != "chase" {
+							t.Error("incomplete eligibility request")
+						}
+						ok := scenario != "watch_missing" && !(scenario == "rewatch" && due.Load())
+						if scenario == "watch_mismatch" && due.Load() {
+							q.Video = strings.Repeat("0", 64)
+						}
+						results = append(results, catalog.ViewingDecision{Video: q.Video, Eligible: ok})
+					}
+					if due.Load() {
+						verified.Add(1)
+					}
+					json.NewEncoder(w).Encode(results)
 					return
 				}
 				var q catalog.AvailabilityQuery
@@ -63,6 +94,9 @@ func TestLibraryCleanup(t *testing.T) {
 			}
 			policy := s.state.Cleanup.policy()
 			policy.Enabled = true
+			if scenario == "watched" || scenario == "rewatch" || strings.HasPrefix(scenario, "watch_") {
+				policy.WatchDays = 7
+			}
 			policy.Limit = 1
 			if scenario == "second_requester" {
 				policy.Requesters = []contract.RequesterRetention{{Account: "later", Keep: true, Days: 1}}
@@ -71,23 +105,26 @@ func TestLibraryCleanup(t *testing.T) {
 				policy.Requesters = []contract.RequesterRetention{{Account: "chase", Days: 90}}
 			}
 			in := contract.RetentionWrite{Policy: policy}
-			if _, err := s.cleanupReport(&in, false); err != nil || s.state.Cleanup.Policy.Enabled {
+			if _, err := s.cleanupReport(ctx, &in, false); err != nil || s.state.Cleanup.Policy.Enabled {
 				t.Fatal("preview wrote state", err)
 			}
-			if _, err := s.cleanupReport(&in, true); err == nil {
+			if _, err := s.cleanupReport(ctx, &in, true); err == nil {
 				t.Fatal("missing confirmation")
 			}
 			in.Confirm = true
-			if _, err := s.cleanupReport(&in, true); err != nil {
+			if _, err := s.cleanupReport(ctx, &in, true); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.cleanupReport(&in, true); err == nil {
+			if _, err := s.cleanupReport(ctx, &in, true); err == nil {
 				t.Fatal("stale revision")
 			}
 			percent := 80
 			usage := func(string) (uint64, int, bool) { return device, percent, true }
 			s.checkCleanup(ctx, now, usage)
-			if scenario != "age" && scenario != "adopted" && len(s.state.Cleanup.Pending) != 1 {
+			if scenario == "watch_missing" && len(s.state.Cleanup.Pending) != 0 {
+				t.Fatal("missing viewing evidence scheduled")
+			}
+			if scenario != "watch_missing" && scenario != "age" && scenario != "adopted" && len(s.state.Cleanup.Pending) != 1 {
 				t.Fatalf("expected one proposed file, got %+v", s.state.Cleanup)
 			}
 			// Verify persisted deadlines and exact receipts survive serialization.
@@ -128,14 +165,18 @@ func TestLibraryCleanup(t *testing.T) {
 				}
 			}
 			if scenario == "keep" || scenario == "requester" || scenario == "disabled" {
-				report, err := s.cleanupReport(&in, true)
+				report, err := s.cleanupReport(ctx, &in, true)
 				if err != nil || len(s.state.Cleanup.Pending) != 0 || scenario != "disabled" && report.Items[0].Eligible {
 					t.Fatal("did not protect", err)
 				}
 			}
+			due.Store(true)
 			s.checkCleanup(ctx, now.Add(25*time.Hour), usage)
+			if (scenario == "watched" || scenario == "rewatch") && verified.Load() != 1 {
+				t.Fatal("missing fresh eligibility check")
+			}
 			_, err = os.Stat(paths[0])
-			if os.IsNotExist(err) != (scenario == "remove") {
+			if os.IsNotExist(err) != (scenario == "remove" || scenario == "watched") {
 				t.Fatal("unexpected disposition", err, s.state.Cleanup.Message)
 			}
 			if _, err := os.Stat(paths[1]); err != nil {

@@ -177,6 +177,16 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 		}
 		return requestService[contract.PlaybackProgress](ctx, client, cfg, target.JoinPath("files", i.ID, "progress"), "PUT", i.Body, h, "Catalog")
 	})
+	huma.Register(api, op("playback-analytics", "GET", "analytics", "Review aggregate Cask playback over thirty UTC days"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.ViewingReport], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		if h.Get("X-Cask-Admin") != "true" {
+			return nil, huma.Error403Forbidden("Administrator access required")
+		}
+		return requestService[contract.ViewingReport](ctx, client, cfg, target.JoinPath("analytics"), "GET", nil, h, "Catalog")
+	})
 	subtitleAdmin := func(ctx context.Context, bearer string) (http.Header, error) {
 		h, err := authorize(ctx, bearer)
 		if err != nil {

@@ -6,9 +6,20 @@
 
 Open a local movie or series in **Library** and choose **Watch in Cask**. Choose a version or episode, seek, or resume on another device signed in as the same user. At the end of an episode you can cancel the countdown or skip ahead. Cask reads local video itself. No Plex account or playback server is required. The player tries direct playback for compatible files and offers [server conversion](#server-conversion) when needed. It cannot stream a file that only exists in another server’s inventory. Links to Plex, Jellyfin and Emby appear only when a connected server has a matching playable item.
 
-Open **My viewing history** in the unfiltered Library to see the most recently saved track for each of up to 50 local titles, including finished movies. Each entry shows its last update in your local time. Only the current viewer with playback access can read their positions. Replaced or missing videos drop out. This uses existing saved positions and does not record sessions or expose other viewers' activity.
+Open **My viewing history** in the unfiltered Library to see the most recently saved track for each of up to 50 local titles, including finished movies. Each entry shows its last update in your local time. Only the current viewer with playback access can read their positions. Replaced or missing videos drop out. This list uses existing saved positions. Your progress also contributes to the administrator totals and optional cleanup checks below.
 
 To leave your saved position unchanged, select **Watch without saving progress** in playback options before starting. **Progress off** stays visible as episodes or parts advance. Resume still starts at your previous position. This setting prevents progress writes for this player session. Opening the title again or launching from Continue watching uses normal saving. Streaming requests and server access logs are unaffected.
+
+### Server viewing
+
+Open **Settings → Automation → Server viewing → View analytics** as an administrator. Select **Starts**, **Finishes** or **Estimated time** and choose a day on the chart with the slider. The report covers today and the previous 29 UTC days. Refresh for the latest totals.
+
+- Recent viewers are distinct accounts that saved a position during the last two minutes. A paused or recently closed player can still count. Unique viewers and video counts come from the current saved positions in the 30-day window. Different versions of a file can count separately.
+- Daily counters begin when this version starts receiving progress updates. A first save, return after 30 minutes or replay after completion counts as a start. A change to completed counts as a finish. Repeated identical writes are ignored. Estimated time counts short forward movements between saves up to 30 seconds apart. It excludes the initial interval and large seeks, so short clips can show zero time.
+- The report contains totals without names, titles or positions. In a small household, totals can still suggest activity. Private playback, transfer previews and external players do not submit progress. The [optional watch rule](retention.md#require-viewing-before-removal) can show whether a specific import satisfies its viewing requirement.
+- Catalog creates an additive daily totals table and indexes in `playback.sqlite` on first use. It keeps individual resume data unchanged. New saves prune totals older than the reporting window. Back up the database with the rest of the configuration.
+
+### Resume and permissions
 
 **Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next consecutive episode or movie part. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
 

@@ -9,7 +9,7 @@ For drive selection, percentage limits and optional removal rules, see [storage 
 | Under the config directory | Owner | Contents |
 | --- | --- | --- |
 | `auth.sqlite` and its sidecar files | Better Auth | Accounts, sessions, pending invitations and signing keys |
-| `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision, plus shared imported captions for individual video files |
+| `integrations/playback.sqlite` | Catalog | Per-viewer position, duration, completion and revision, [daily viewing totals](playback.md#server-viewing), [personal and household filters](library.md#save-a-collection) and shared imported captions for individual video files |
 | `integrations/library-matches.json` | Catalog | Manual TMDB matches, review revisions and optional metadata for linked or tagged titles. Created on first save. Existing records load without a snapshot. Back up before downgrading as older versions can discard snapshots on write |
 | `integrations/sources.json` | Catalog | Connections and credentials |
 | `discovery/state.json` | Discovery | Requests, monitoring, approvals and import records |

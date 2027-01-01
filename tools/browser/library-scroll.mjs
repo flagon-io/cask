@@ -141,7 +141,7 @@ try {
   console.log(
     "PASS: continuous list, cancelled in-flight filter change and manual paging round trip",
   );
-  const savedRules = page.locator(".library-rules");
+  const savedRules = page.locator(".library-rules").filter({hasText:"My collections"});
   await savedRules.locator("summary").click();
   await savedRules.getByLabel("Collection name").fill("Movie night");
   await button(savedRules,"Save collection").click();
