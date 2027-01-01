@@ -167,8 +167,8 @@ func (s *Service) importLocal(ctx context.Context) (bool, error) {
 	if item.Job.Status == "importing" {
 		return true, s.saveLocalStatus(i, "failed", "Interrupted. Check the library before reviewing the source again.")
 	}
-	reserve := s.state.Reserve.GiB
-	if reserve > 0 {
+	reserve := s.state.Reserve
+	if hasBudget(reserve) {
 		if s.staging != "" {
 			return false, nil
 		}
@@ -196,7 +196,7 @@ func (s *Service) importLocal(ctx context.Context) (bool, error) {
 	return true, s.saveLocalStatus(i, "imported", "")
 }
 
-func (s *Service) publishLocal(ctx context.Context, item localImport, reserve int) string {
+func (s *Service) publishLocal(ctx context.Context, item localImport, reserve contract.ReserveSettings) string {
 	p := item.Plan
 	const changed = "The source, mount, metadata or ownership changed. Review the file again."
 	if p.Roots != s.intakeRoots() || !processing.RootsAvailable(s.roots.downloads, s.roots.library) {
@@ -207,7 +207,7 @@ func (s *Service) publishLocal(ctx context.Context, item localImport, reserve in
 	if err != nil || preview.Destination != p.Destination || !slices.Equal(preview.Parts, item.Job.Parts) {
 		return changed
 	}
-	movie.ReserveBytes = uint64(reserve) << 30
+	movie.ReserveBytes = libraryFloor(reserve, s.roots.library)
 	var folder uint64
 	movie.MovieFolderInode = &folder
 	movie.BeforePublish = func() bool {
@@ -220,7 +220,7 @@ func (s *Service) publishLocal(ctx context.Context, item localImport, reserve in
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return check.Err() == nil && s.state.Reserve.GiB == reserve && s.state.acceptsLocalImport(m, p.intakeSource, item.Job.ID)
+		return check.Err() == nil && s.state.Reserve == reserve && s.state.acceptsLocalImport(m, p.intakeSource, item.Job.ID)
 	}
 	if !movie.BeforePublish() {
 		return changed

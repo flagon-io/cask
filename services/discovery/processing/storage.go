@@ -37,6 +37,7 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 		defer src.Close()
 		result.Downloads = true
 		result.DownloadFreeBytes = freeBytes(src)
+		result.DownloadTotalBytes = totalBytes(src)
 	}
 	dst := probeRoot(library)
 	if dst == nil {
@@ -45,6 +46,7 @@ func CheckStorage(downloads, library string, shared bool) (result contract.Stora
 	defer dst.Close()
 	result.Library = true
 	result.FreeBytes = freeBytes(dst)
+	result.TotalBytes = totalBytes(dst)
 	if src != nil {
 		a, errA := src.Stat(".")
 		b, errB := dst.Stat(".")
@@ -174,6 +176,7 @@ func RootsAvailable(downloads, library string) bool {
 }
 
 type Volume struct {
+	Total  uint64
 	Device uint64
 	Free   uint64
 }
@@ -195,5 +198,5 @@ func Capacity(path string) (Volume, bool) {
 	if inode == 0 || free == nil {
 		return Volume{}, false
 	}
-	return Volume{device, *free}, true
+	return Volume{Device: device, Free: *free, Total: totalBytes(root)}, true
 }

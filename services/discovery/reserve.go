@@ -23,13 +23,13 @@ func (s *Service) saveReserve(in contract.ReserveSettings) (contract.ReserveSett
 	if in.Revision != current.Revision {
 		return current, failure(412, "Storage settings changed. Reload to review the latest reserve.")
 	}
-	if in.GiB < 0 || in.GiB > 1048576 {
-		return current, failure(400, "Choose a reserve between 0 and 1048576 GiB.")
+	if !validStorageBudget(in) {
+		return current, failure(400, "Choose 0–100 percent and limits between 0 and 1048576 GiB.")
 	}
-	if in.GiB == current.GiB {
+	if in.Reserve == current.Reserve {
 		return current, nil
 	}
-	if in.GiB > 0 && s.roots.remote == "" {
+	if hasBudget(in) && s.roots.remote == "" {
 		return current, failure(409, "Configure imports before setting a free space reserve.")
 	}
 	next := s.state
@@ -67,18 +67,56 @@ type spaceNeed struct {
 // Reserve the full advertised size until import, counting a pack only once.
 // This may temporarily overestimate requirements while a client is writing.
 func (s *Service) submissionSpace(id string, j fulfillmentJob) string {
-	if j.Rule == nil || !j.Rule.CopyToLibrary {
-		return ""
-	}
 	s.mu.Lock()
-	reserve := s.state.Reserve.GiB
-	if reserve == 0 {
+	settings := s.state.Reserve
+	if !hasBudget(settings) || ((j.Rule == nil || !j.Rule.CopyToLibrary) && settings.MaxUsedPercent == 0 && settings.MaxUsedGiB == 0) {
 		s.mu.Unlock()
 		return ""
 	}
 	needs := pendingSpace(s.state.Jobs, id, j)
 	s.mu.Unlock()
-	return checkBudget(s.roots, uint64(reserve)<<30, needs, processing.Capacity)
+	return checkBudget(s.roots, 0, needs, func(path string) (processing.Volume, bool) {
+		v, ok := processing.Capacity(path)
+		if !ok {
+			return v, false
+		}
+		reserve := reserveFloor(settings, v.Total)
+		if reserve == ^uint64(0) {
+			return v, false
+		}
+		v.Free -= min(v.Free, reserve)
+		return v, true
+	})
+}
+
+func validStorageBudget(v contract.ReserveSettings) bool {
+	return v.GiB >= 0 && v.GiB <= 1048576 && v.MaxUsedGiB >= 0 && v.MaxUsedGiB <= 1048576 && v.MaxUsedPercent >= 0 && v.MaxUsedPercent <= 100
+}
+func hasBudget(v contract.ReserveSettings) bool { return v.Reserve != (contract.Reserve{}) }
+
+func reserveFloor(v contract.ReserveSettings, total uint64) uint64 {
+	floor := uint64(v.GiB) << 30
+	if v.MaxUsedPercent == 0 && v.MaxUsedGiB == 0 {
+		return floor
+	}
+	if total == 0 || !validStorageBudget(v) {
+		return ^uint64(0)
+	}
+	if v.MaxUsedPercent > 0 {
+		pct := uint64(v.MaxUsedPercent)
+		floor = max(floor, total-(total/100*pct+total%100*pct/100))
+	}
+	if v.MaxUsedGiB > 0 {
+		floor = max(floor, total-min(total, uint64(v.MaxUsedGiB)<<30))
+	}
+	return floor
+}
+func libraryFloor(v contract.ReserveSettings, path string) uint64 {
+	if v.MaxUsedPercent == 0 && v.MaxUsedGiB == 0 {
+		return uint64(v.GiB) << 30
+	}
+	volume, _ := processing.Capacity(path)
+	return reserveFloor(v, volume.Total)
 }
 
 func pendingSpace(jobs map[string]fulfillmentJob, id string, j fulfillmentJob) []spaceNeed {

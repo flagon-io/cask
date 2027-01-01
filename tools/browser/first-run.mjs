@@ -581,13 +581,27 @@ try{
   await page.getByRole("button",{name:"Check storage",exact:true}).click();
   if(shared){
     const reserve=page.getByLabel("Free space reserve (GiB)");
+    const ceiling=page.getByLabel("Maximum drive usage (%)");
+    await ceiling.fill("50");
     await reserve.fill("12");
     await page.getByRole("button",{name:"Save reserve"}).click();
     await page.getByText("Reserve saved",{exact:true}).waitFor();
+    await ceiling.fill("0");
     await reserve.fill("0");
     await page.getByRole("button",{name:"Save reserve"}).click();
     await page.getByText("Reserve disabled",{exact:true}).waitFor();
-    console.log("PASS: administrator enables and clears the storage reserve");
+    const cleanup=page.locator("details").filter({has:page.locator("summary",{hasText:"Library cleanup"})}).last();
+    await cleanup.locator("summary").last().click();
+    await cleanup.getByLabel("Account ID",{exact:true}).fill("fixture-account");
+    await cleanup.getByRole("button",{name:"Protect requester"}).click();
+    await cleanup.getByRole("button",{name:"Preview cleanup"}).click();
+    await cleanup.getByText("Preview only. No files changed.").waitFor();
+    await cleanup.getByRole("button",{name:"Save cleanup rules"}).click();
+    await cleanup.getByText("Cleanup settings saved.").waitFor();
+    await cleanup.getByRole("button",{name:"Reload saved rules"}).click();
+    await cleanup.getByText("fixture-account",{exact:true}).first().waitFor();
+    await cleanup.locator("summary").last().click();
+    console.log("PASS: administrator previews requester protection and sets and clears the drive budget");
     for(const name of ["Downloads","Library","Hardlinks","Cleanup"])
       await page.locator(".storage-result").filter({hasText:name+" · Passed"}).waitFor();
     const exchange=page.locator(".storage-result").filter({hasText:"Atomic swaps"});

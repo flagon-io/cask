@@ -2,6 +2,8 @@
 
 One persistent config directory is enough for a single Cask installation. Compose maps `./config` (or `CASK_CONFIG_PATH`) to `/config`. On Unraid map the Cask appdata folder to `/config`. Keep it on local storage with reliable file locking. Do not share a live SQLite database over SMB or NFS or run two copies against one config directory.
 
+For drive selection, percentage limits and optional removal rules, see [storage budgets and library cleanup](retention.md).
+
 ## What survives a container replacement
 
 | Under the config directory | Owner | Contents |

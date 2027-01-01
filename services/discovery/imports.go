@@ -214,7 +214,7 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 		if j.conversion() {
 			j.Encoder = s.state.Encoder
 		}
-		if s.state.Reserve.GiB > 0 {
+		if hasBudget(s.state.Reserve) {
 			if s.staging != "" || s.intakeWriting {
 				return false, nil
 			}
@@ -425,7 +425,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 	if !j.Independent {
 		template = j.Display.FilenameTemplate
 	}
-	m := processing.Movie{ReviewedSource: reviewed, LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: uint64(s.reserve().GiB) << 30, EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
+	m := processing.Movie{ReviewedSource: reviewed, LinkedMovie: j.LinkedMovie, LinkedSeries: r.Media.UseLinkedSeries || j.LinkedSeriesID != "", MovieEdition: r.Media.MovieEdition, FilenameTemplate: template, ReserveBytes: libraryFloor(s.reserve(), s.roots.library), EpisodeEnd: r.Media.EpisodeEnd, Shared: s.roots.shared, Season: r.Media.SeasonNumber, Episode: r.Media.EpisodeNumber, Title: r.Media.Title, Year: r.Media.Year, TMDBID: r.Media.TMDBID, Path: relative, Size: file.Size, Transcode: j.conversion(), ReuseStreams: j.ImportMode == "selective"}
 	m.RequiredAudioLanguages, valid = s.importLanguages(ctx, r.Media, j.Rule)
 	if !valid {
 		return fail(missingAudioLanguage)
@@ -732,6 +732,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 
 // One local worker bounds disk and CPU usage independently of fulfillment.
 func (s *Service) RunImports(ctx context.Context) {
+	go s.cleanupWorker(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); s.importWorker(ctx, true) }()
 	s.importWorker(ctx, false)
