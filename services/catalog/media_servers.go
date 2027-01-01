@@ -139,11 +139,7 @@ func plexIDs(record plexRecord) (int, int) {
 	}
 	return tmdb, tvdb
 }
-func plexInventory(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
-	base, err := url.Parse(source.URL)
-	if err != nil {
-		return nil, errors.New("invalid configured endpoint")
-	}
+func plexSections(ctx context.Context, client *http.Client, source SourceConfig, base *url.URL) ([]plexDirectory, error) {
 	var root struct {
 		Container *struct {
 			Size *int            `json:"size"`
@@ -156,9 +152,21 @@ func plexInventory(ctx context.Context, client *http.Client, source SourceConfig
 	if root.Container == nil || root.Container.Size == nil || *root.Container.Size != len(root.Container.Dirs) || len(root.Container.Dirs) > 256 {
 		return nil, errors.New("invalid library sections")
 	}
+	return root.Container.Dirs, nil
+}
+
+func plexInventory(ctx context.Context, client *http.Client, source SourceConfig) ([]contract.Item, error) {
+	base, err := url.Parse(source.URL)
+	if err != nil {
+		return nil, errors.New("invalid configured endpoint")
+	}
+	dirs, err := plexSections(ctx, client, source, base)
+	if err != nil {
+		return nil, err
+	}
 	result := []contract.Item{}
 	seen := map[string]bool{}
-	for _, dir := range root.Container.Dirs {
+	for _, dir := range dirs {
 		if dir.Type != "movie" && dir.Type != "show" {
 			continue
 		}

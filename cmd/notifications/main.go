@@ -21,7 +21,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go svc.Run(ctx)
-	go svc.RunChecks(ctx)
+	go svc.RunChecks(ctx, token)
 	if err := server.Run(ctx, "notifications", config.Env("CASK_NOTIFICATIONS_ADDR", "127.0.0.1:8083"), svc.Handler(token)); err != nil {
 		log.Fatal(err)
 	}

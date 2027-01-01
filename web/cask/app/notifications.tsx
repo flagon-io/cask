@@ -221,6 +221,7 @@ export default function Notifications(){
           events:e.target.checked?[...editor.input.events,id]:editor.input.events.filter(v=>v!==id),
           approval_filter:id==="request.approved" && !e.target.checked ? undefined : editor.input.approval_filter,
         })}/>{label}</Label>)}</fieldset>
+        {editor.input.events.some(id=>id.startsWith("health.")) && <small>Service alerts include each connected Plex server. Alerts use its connection name.</small>}
         {editor.input.events.includes("request.approved") && (
           <Label>Approval notifications
             <SelectField value={editor.input.approval_filter ?? ""} onValueChange={v=>change({approval_filter:v==="manual" || v==="automatic" ? v : undefined})}>
