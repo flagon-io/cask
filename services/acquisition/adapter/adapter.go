@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/pkg/vpnroute"
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
@@ -255,6 +256,19 @@ func Builtins() []Adapter {
 		d := driver
 		if id == "torznab" || id == "newznab" || id == TorrentRSS {
 			d = source
+			if vpnroute.Managed() {
+				client := newClient()
+				scope := "sources"
+				if id == TorrentRSS {
+					scope = "feeds"
+				}
+				client.Transport = vpnroute.Transport(scope, client.Transport)
+				d = httpDriver{client: client}
+			}
+		} else if id == Engine && vpnroute.Managed() {
+			client := newClient()
+			client.Transport = vpnroute.Transport("torrents", client.Transport)
+			d = httpDriver{client: client}
 		}
 		return baseAdapter{contract.AcquisitionAdapter{ID: id, Name: name, Protocols: []string{protocol}, EndpointExample: example, EndpointHelp: help, EndpointSchemes: []string{"http", "https"}, Authentication: auth}, d}
 	}

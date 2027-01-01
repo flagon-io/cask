@@ -240,6 +240,7 @@ type AcquisitionAdapter struct {
 	Authentication  []string `json:"authentication" nullable:"false" doc:"Supported credential shapes: none, api_key, password, username_password, cookie"`
 }
 type AcquisitionAdapters struct {
+	ManagedVPN  bool                 `json:"managed_vpn,omitempty"`
 	SourceProxy bool                 `json:"source_proxy,omitempty" doc:"A proxy is configured for indexer and feed requests. This does not verify VPN connectivity."`
 	Items       []AcquisitionAdapter `json:"items" nullable:"false"`
 }

@@ -1,5 +1,5 @@
 // Provision a private WireGuard profile for the optional Gluetun gateway.
-// Only this one-shot process sees the PIA login. No Cask or media mounts.
+// No Cask or media mounts.
 package main
 
 import (
@@ -91,10 +91,12 @@ func profile(s server, private *ecdh.PrivateKey, r registration) ([]byte, error)
 		base64.StdEncoding.EncodeToString(private.Bytes()), addr, base64.StdEncoding.EncodeToString(key), s.IP, r.Port), nil
 }
 
+var bootstrap = net.Dialer{Timeout: 5 * time.Second}
+
 func gateway(s server) http.RoundTripper {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(authority)
-	dial := net.Dialer{Timeout: 5 * time.Second}
+	dial := bootstrap
 	return &http.Transport{
 		DisableKeepAlives: true,
 		TLSClientConfig:   &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: s.CN},
@@ -179,7 +181,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
-	data, err := provision(ctx, os.Getenv("PIA_USER"), os.Getenv("PIA_PASS"), strings.TrimSpace(os.Getenv("SERVER_REGIONS")), &http.Transport{DisableKeepAlives: true}, gateway)
+	data, err := provision(ctx, os.Getenv("PIA_USER"), os.Getenv("PIA_PASS"), strings.TrimSpace(os.Getenv("SERVER_REGIONS")), &http.Transport{DisableKeepAlives: true, DialContext: bootstrap.DialContext}, gateway)
 	if err != nil {
 		log.Fatal(err)
 	}

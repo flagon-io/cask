@@ -4,6 +4,7 @@ Cask can use [Gluetun](https://github.com/qdm12/gluetun) as a separate VPN gatew
 
 | Goal | Configuration |
 | --- | --- |
+| Choose a provider, import a profile and manage routes in Settings | Add only `compose.vpn-managed.yml` to base Compose |
 | Direct traffic | Standard Compose and the optional [torrent client](torrent.md) |
 | Torrent peers and DHT through a VPN | Add `compose.vpn.yml` |
 | Torrent peers plus Cask's Torznab, Newznab and RSS requests through a VPN | Add both VPN files in the order below |
@@ -11,7 +12,58 @@ Cask can use [Gluetun](https://github.com/qdm12/gluetun) as a separate VPN gatew
 
 Source routing includes searches, feed reads and fetching release metadata from those adapters. It does not route TMDB, IRC, external downloaders or requests made by another server. If a local Prowlarr or FlareSolverr instance connects to trackers, configure **that instance** to use the VPN too. A proxy on Cask can only cover the connection from Cask to that service. The torrent plugin currently uses DHT and ignores tracker URLs.
 
-## Choose a provider
+## Manage the gateway from Cask
+
+Use a trusted Docker host with `/dev/net/tun` and a private Compose network. Keep the gateway, HTTP proxy and worker ports unpublished. Access Cask over localhost or HTTPS. The gateway has network administration privileges in its container. The two unprivileged torrent workers share one locked state directory. Only one can run the torrent engine at a time.
+
+1. Prepare the two private writable directories and folder mapping in [torrent setup](torrent.md#optional-setup-for-standard-compose). For a new installation use `CASK_DOWNLOAD_ROOT=/downloads`. Keep existing client mappings intact. Stop any earlier Cask Torrent service using those directories before changing overlays.
+2. Generate a secret with `openssl rand -hex 32` and put it in the private `.env` as `CASK_VPN_TOKEN`. This authenticates the control service. The torrent API has a separate token. Keep Docker access, rendered Compose output and backups private.
+3. Use this pair of Compose files for every operation. Omit the static torrent, VPN, source proxy and PIA overlays. Managed routing supersedes `CASK_SOURCE_PROXY`.
+
+```sh
+docker compose -f compose.yml -f compose.vpn-managed.yml up -d --build
+```
+
+4. Open **Settings → VPN & routing** as an administrator. Until the first save, all four managed routes are blocked. Select a provider and protocol or choose **Custom provider**. Choose **Require VPN** for Cask Torrent and check any additional services that should use the tunnel. Unchecked services use direct connections after saving. Leave peer traffic paused if you only need the proxy.
+5. Save and wait for **Connected**, an exit IP and a blocked direct connection test. Once the worker has started, read its token locally and add **Cask Torrent (optional)** at `http://torrent:8091` in **Sources & clients**. Use this same endpoint for both routes. Cask selects the active worker internally.
+
+```sh
+docker compose -f compose.yml -f compose.vpn-managed.yml exec torrent /torrent show-token
+```
+
+### Pick a provider
+
+- For PIA WireGuard, supply the account login and one region such as `Netherlands`. Cask registers a key directly with PIA before bringing up the tunnel. PIA OpenVPN uses service credentials. The provider ID accepts `PIA` in any case.
+- For other WireGuard presets, enter the provider-issued private key and IPv4 address with prefix. NordVPN and Proton VPN have address defaults. AirVPN requires the preshared key. For OpenVPN presets use the provider's manual connection credentials. Country, region and hostname are optional filters. Leave them empty for automatic selection. Availability depends on your plan and [Gluetun's provider settings](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
+- For an unlisted service, export a standalone client profile. Select **Custom provider**, choose the protocol, then upload the file or paste its contents. Use a trusted provider. Custom hostnames are resolved before the tunnel starts. The gateway stores the profile and credentials in a private file in the `gateway-settings` volume. They are unencrypted on disk and omitted from API responses. Use **Replace saved credentials** to rotate the whole set.
+
+### Compatible custom profiles
+
+| File | Requirements |
+| --- | --- |
+| WireGuard `.conf` | One interface with a private key and an IPv4 address with prefix, one peer with a public key, public endpoint and port, and `0.0.0.0/0` in AllowedIPs. Preshared key, MTU and persistent keepalive are optional. The gateway uses its own DNS and IPv4 routing. |
+| OpenVPN `.ovpn` | Client mode, tun device, TCP or UDP, one public remote with a port, `remote-cert-tls server` and an inline CA. Inline client certificates, keys, tls-auth and tls-crypt are supported. For `auth-user-pass`, remove the filename and fill in both login fields. |
+
+Profiles are limited to 64 KiB. Scripts, plugins, external files, extra peers or remotes and unsupported directives are rejected. Request a compatible export or use an independently managed gateway for other configurations. Keep your original file.
+
+### What the checks cover
+
+The gateway checks Gluetun health every few seconds and verifies the public IPv4 address over HTTPS to [ipify](https://www.ipify.org/) on the tunnel at startup and periodically. At startup and on **Test kill switch** it checks the firewall output policy and attempts a direct TCP connection to the same destination without sending application data. A successful direct connection can reveal the host IP to that destination. This is one path check. It cannot certify every protocol, DNS route or other application.
+
+Protected requests are blocked while connecting, testing, unhealthy or missing a fresh health check. The gateway retries automatically. **Reconnect** restarts the tunnel. The worker checks permission every second and stops on a lost lease. Retained downloads resume from saved state when allowed again. Temporary playback can be interrupted. Route changes apply to new requests, and worker shutdown can take several seconds. Explicitly switching to direct peer traffic can expose every retained torrent to peers.
+
+**Indexers** covers Torznab and Newznab, **Torrent RSS** covers direct feeds and enclosures, and **TMDB** covers server-side TMDB queries. Configure external clients, IRC, browser traffic, tracker proxies and solvers separately. The proxy must be able to reach each selected destination. A local service may be unreachable through the tunnel.
+
+### Offline startup test for contributors
+
+On a Linux Docker host with TUN support, run from the repository root. This checks the actual gateway, a dummy network interface, firewall policy, suspension and restart. No external connection or provider account is involved.
+
+```sh
+docker build -t cask:managed-vpn -f deploy/docker/vpn.Dockerfile .
+docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn < tests/vpn-startup.sh
+```
+
+## Choose a provider for static Compose
 
 Create a private `.env.vpn` beside compose.yml. Limit access to the Docker operator. Keep it and the VPN directory out of source control. Docker administrators can inspect container environment variables. Do not post rendered Compose configurations, tunnel logs or provider credentials.
 

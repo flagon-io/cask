@@ -1,0 +1,55 @@
+# Use with compose.yml in place of the static VPN and torrent overlays.
+x-token: &token "${CASK_VPN_TOKEN:?Set a private gateway token of at least 32 random characters}"
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: deploy/docker/peer-guard.Dockerfile
+  restart: unless-stopped
+  depends_on: [vpn]
+  user: "${PUID:-1000}:${PGID:-1000}"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs:
+    - /tmp:size=16m,mode=1777
+  volumes:
+    - "${CASK_CONFIG_PATH:-./config}/torrent:/state"
+    - "${CASK_DOWNLOAD_PATH:-./downloads}/cask-torrent:/downloads/cask-torrent"
+
+services:
+  cask:
+    environment:
+      CASK_VPN_MANAGED: "true"
+      CASK_VPN_TOKEN: *token
+      CASK_SOURCE_PROXY: ""
+  vpn:
+    build:
+      context: .
+      dockerfile: deploy/docker/vpn.Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 25s
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    environment:
+      CASK_VPN_TOKEN: *token
+    volumes:
+      - gateway-settings:/settings
+    tmpfs:
+      - /profile:size=1m,mode=0700
+      - /gluetun:size=32m,mode=0755
+  torrent:
+    <<: *worker
+    environment:
+      CASK_VPN_TOKEN: *token
+      CASK_PEER_MODE: direct
+      CASK_STREAM_CACHE_GIB: "${CASK_STREAM_CACHE_GIB:-16}"
+  torrent-vpn:
+    <<: *worker
+    network_mode: service:vpn
+    environment:
+      CASK_VPN_TOKEN: *token
+      CASK_PEER_MODE: vpn
+      CASK_STREAM_CACHE_GIB: "${CASK_STREAM_CACHE_GIB:-16}"
+
+volumes:
+  gateway-settings:

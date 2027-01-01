@@ -113,8 +113,20 @@ jobs:
             (.services.vpn.volumes | any(.target == "/gluetun/wireguard" and .read_only)) and
             .services.cask.environment.CASK_SOURCE_PROXY == "http://vpn:8888"'
       - run: docker build --output=type=cacheonly cmd/pia-wireguard
+      - name: Check the managed gateway and isolated workers
+        run: |
+          CASK_VPN_TOKEN=$(openssl rand -hex 32) docker compose -f compose.yml -f compose.vpn-managed.yml config --format json | jq -e '
+            .services["torrent-vpn"].network_mode == "service:vpn" and
+            .services.torrent.environment.CASK_PEER_MODE == "direct" and
+            .services.vpn.ports == null and .services.cask.environment.CASK_VPN_MANAGED == "true"'
+          docker build -t cask:managed-vpn -f deploy/docker/vpn.Dockerfile .
+          docker build -t cask:managed-peer-guard -f deploy/docker/peer-guard.Dockerfile .
+          if [ -c /dev/net/tun ]; then
+            docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn < tests/vpn-startup.sh
+          fi
       - run: docker build -t cask:test-plugin plugins/torrent
       - run: docker build -t cask:local .
+      - run: docker build --add-host vpn:127.0.0.1 --target vpn-settings --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - run: docker build --target engine --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
 
   deluge:

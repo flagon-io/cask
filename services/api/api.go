@@ -397,6 +397,7 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 	registerFulfillment(hapi, cfg, discovery, catalog, verifier, inventoryClient)
 	registerNotifications(hapi, cfg, notifications, verifier, inventoryClient)
 	registerAcquisition(hapi, cfg, acquisition, verifier, inventoryClient)
+	registerVPN(hapi, cfg, verifier, inventoryClient)
 
 	// The public API namespace never falls through to Next.js.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
