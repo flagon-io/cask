@@ -3739,6 +3739,9 @@ async function checkCrossSeed(app,member,source,inode){
   await button(dialog,"Close editor").click();
   await restart(app);
   await owner.reload();
+  // A cold gateway may still be loading signing keys when the page loads.
+  // Wait for verified owner access before replaying the original submission.
+  await button(owner,"Cross-seeding jobs").waitFor({timeout:30000});
   const retry=await owner.request.post(endpoint,{headers:await headers(owner),data});
   assert.equal(retry.status(),200);
   assert.equal((await retry.json()).id,dirs[0]);
