@@ -18,12 +18,30 @@ Create a private `.env.vpn` beside compose.yml. Limit access to the Docker opera
 For [Private Internet Access with OpenVPN](https://github.com/qdm12/gluetun-wiki/blob/main/setup/providers/private-internet-access.md), use the following file with your own VPN credentials and desired region.
 
 ```dotenv
-VPN_SERVICE_PROVIDER=private internet access
+VPN_SERVICE_PROVIDER=PIA
 VPN_TYPE=openvpn
 OPENVPN_USER=replace_me
 OPENVPN_PASSWORD=replace_me
 SERVER_REGIONS=Netherlands
 ```
+
+For **PIA with WireGuard**, use this alternative `.env.vpn` and add `compose.pia-wireguard.yml` after `compose.vpn.yml`. Both PIA examples accept `PIA`, `pia` or mixed case. Choose one PIA region name or ID for WireGuard.
+
+```dotenv
+VPN_SERVICE_PROVIDER=PIA
+VPN_TYPE=wireguard
+PIA_USER=replace_me
+PIA_PASS=replace_me
+SERVER_REGIONS=Netherlands
+```
+
+The [pinned Gluetun version](https://github.com/qdm12/gluetun/blob/v3.41.0/internal/configuration/settings/provider.go) supports PIA directly with OpenVPN. For WireGuard, a one-shot helper uses [PIA's manual connection API](https://github.com/pia-foss/manual-connections) to obtain a login token and register a fresh public key. This requires direct HTTPS access to PIA before the tunnel starts, including TCP port 1337. Region and login calls use public HTTPS trust. The registration endpoint uses [PIA's CA](https://github.com/pia-foss/manual-connections/blob/master/ca.rsa.4096.crt) embedded in the helper. The helper supplies a custom profile to Gluetun in a private Docker volume. Protect the volume and backups as credentials. If registration fails, Compose blocks gateway startup.
+
+```sh
+docker compose -f compose.yml -f compose.torrent.yml -f compose.vpn.yml -f compose.pia-wireguard.yml up -d --build --wait
+```
+
+For source reads too, append `-f compose.vpn-sources.yml` before `up`. Keep the same file list when updating. To switch protocols, change regions or renew a stale registration, bring the existing stack down first with its previous file list and run the new command. Leave volumes intact. Registration runs at Compose startup. It does not renew a running connection or switch protocols on failure.
 
 For a provider-issued [WireGuard configuration](https://github.com/qdm12/gluetun-wiki/blob/main/setup/options/wireguard.md), place the file under `vpn/wireguard/wg0.conf` inside your Cask configuration directory. The gateway mounts that directory as `/gluetun`. Use a full tunnel, a numeric endpoint address and the provider's assigned keys and addresses. Use the following `.env.vpn`.
 
