@@ -413,11 +413,15 @@ func (st *state) holdBacklog(id string, job fulfillmentJob, now, until time.Time
 	}
 }
 
-func (s *Service) searchOne(ctx context.Context, now time.Time) error {
+func (s *Service) searchNext(ctx context.Context, now time.Time) (bool, error) {
 	r, j, ok := s.dueSearch(now)
 	if !ok {
-		return nil
+		return false, nil
 	}
+	return true, s.searchSelected(ctx, now, r, j)
+}
+
+func (s *Service) searchSelected(ctx context.Context, now time.Time, r contract.Request, j fulfillmentJob) error {
 	if j.Independent && s.sharedOffline(j) {
 		_, err := s.holdMonitor(r, j, r.Media, now, "monitoring", "Shared storage is unavailable. Checking again in five minutes.", 5*time.Minute)
 		return err
@@ -533,30 +537,68 @@ func (s *Service) searchOne(ctx context.Context, now time.Time) error {
 	}
 	next := s.state
 	putJob(&next, r.ID, j)
-	return s.commit(next)
+	if err := s.commit(next); err != nil {
+		return err
+	}
+	if j.Display.Status == "queued" {
+		select {
+		case s.fulfillmentWake <- struct{}{}:
+		default:
+		}
+	}
+	return nil
 }
 func (s *Service) RunMovieSearches(ctx context.Context) {
 	if err := s.resumeMovieDates(time.Now().UTC()); err != nil {
 		slog.Warn("could not advance upcoming movie date checks")
 	}
 	// A single poller limits indexer load even after an extended outage.
-	tick := time.NewTicker(3 * time.Second)
+	const interval = 3 * time.Second
+	tick := time.NewTimer(interval)
 	defer tick.Stop()
-	seasons := time.NewTicker(3 * time.Second)
+	wake := s.searchWake
+	seasons := time.NewTimer(interval)
 	defer seasons.Stop()
+	wakeSeason := s.seasonWake
+	refresh := func(hint seasonViewer) {
+		now := time.Now()
+		worked, err := s.refreshNextSeason(ctx, now.UTC(), hint)
+		if err != nil {
+			slog.Warn("could not persist season update")
+		}
+		wakeSeason = s.seasonWake
+		if worked {
+			wakeSeason = nil
+		}
+		if worked || hint.request == "" {
+			seasons.Reset(interval - time.Since(now))
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-seasons.C:
-			if err := s.refreshSeason(ctx, now.UTC()); err != nil {
-				slog.Warn("could not persist season update")
-			}
-		case now := <-tick.C:
-			if err := s.searchOne(ctx, now.UTC()); err != nil {
-				slog.Warn("could not persist movie search")
-			}
+		case <-seasons.C:
+			refresh(seasonViewer{})
+			continue
+		case hint := <-wakeSeason:
+			refresh(hint)
+			continue
+		case <-tick.C:
+		case <-wake:
 		}
+		// Allow the first viewer to interrupt an idle wait. After selecting
+		// work, even a burst of viewers must wait for the next search slot.
+		now := time.Now()
+		worked, err := s.searchNext(ctx, now.UTC())
+		if err != nil {
+			slog.Warn("could not persist movie search")
+		}
+		wake = s.searchWake
+		if worked {
+			wake = nil
+		}
+		tick.Reset(interval - time.Since(now))
 	}
 }
 

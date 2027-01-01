@@ -84,6 +84,9 @@ type Service struct {
 	conversionID       string
 	conversionProgress *contract.ConversionProgress
 	turns              workerRotation
+	seasonWake         chan seasonViewer
+	searchWake         chan struct{}
+	fulfillmentWake    chan struct{}
 	watching           map[string]time.Time
 	regularTurn        map[string]bool
 	checking           bool
@@ -114,7 +117,10 @@ func openDiscovery(path, providerURL, initial string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Service{path: path, provider: p, state: state{Requests: []contract.Request{}, Policy: defaultPolicy()}}
+	s := &Service{
+		path: path, provider: p, state: state{Requests: []contract.Request{}, Policy: defaultPolicy()},
+		seasonWake: make(chan seasonViewer, 1), searchWake: make(chan struct{}, 1), fulfillmentWake: make(chan struct{}, 1),
+	}
 	if path == "" {
 		return s, nil
 	}

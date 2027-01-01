@@ -118,7 +118,14 @@ func (s *Service) noteWatching(id string, now time.Time) {
 		}
 	}
 	if len(s.watching) < 128 || s.watching[id].After(now) {
+		alreadyWatching := s.watching[id].After(now)
 		s.watching[id] = now.Add(15 * time.Second)
+		if !alreadyWatching && !s.state.Jobs[id].NextAttempt.After(now) {
+			select {
+			case s.searchWake <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 

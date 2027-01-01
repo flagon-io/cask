@@ -101,7 +101,7 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
             setID(result.data.transfer);
             return;
           }
-          show({state:"pending"});delay=4000;
+          show({state:"pending"});delay=elapsed<15000?1000:4000;
         } else if (!id && "request" in target) {
           const query=target.episode?{season:String(target.season),episode:String(target.episode)}:undefined;
           const {data,response}=await api.PUT("/api/v1/requests/{id}/watch",{...options,params:{path:{id:target.request},query}});
@@ -112,7 +112,9 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
           warn(false);
           if(data.transfer){setID(data.transfer);return;}
           if(["stream_disabled","stream_approval","declined","rejected","cancelled","blocked","needs_review","import_failed","imported","available"].includes(data.state))return;
-          if(data.hold || ["space_hold","approved","pending","tracking"].includes(data.state))delay=elapsed<20000?2000:10000;
+          if(data.hold || ["space_hold","approved","pending"].includes(data.state))delay=elapsed<20000?2000:10000;
+          else if(elapsed<6000)delay=400;
+          else if(data.state==="tracking")delay=elapsed<20000?2000:10000;
         } else if(id) {
           const {data}=await api.GET("/api/v1/playback/transfers/{id}",{...options,params:{path:{id}}});
           if(signal.aborted)return;
