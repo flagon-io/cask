@@ -27,6 +27,11 @@ func serveSegment(w http.ResponseWriter, r *http.Request, file *os.File, format 
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
+	opts, ok := conversionRequest(r)
+	if !ok || opts.audio > len(format.AudioTracks) {
+		w.WriteHeader(416)
+		return
+	}
 	raw := r.URL.Query().Get("segment")
 	index, err := strconv.ParseUint(raw, 10, 32)
 	if err != nil || float64(index*segmentSeconds) >= format.DurationSeconds || r.Header.Get("Range") != "" {
@@ -38,7 +43,7 @@ func serveSegment(w http.ResponseWriter, r *http.Request, file *os.File, format 
 	if r.Method == http.MethodHead {
 		return
 	}
-	data, err := encodeSegment(r.Context(), file, index*segmentSeconds)
+	data, err := encodeSegment(r.Context(), file, index*segmentSeconds, opts)
 	if err != nil || len(data) == 0 {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
@@ -47,7 +52,7 @@ func serveSegment(w http.ResponseWriter, r *http.Request, file *os.File, format 
 	_, _ = w.Write(data)
 }
 
-func encodeSegment(ctx context.Context, file *os.File, start uint64) ([]byte, error) {
+func encodeSegment(ctx context.Context, file *os.File, start uint64, opts conversionOptions) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
 	select {
@@ -58,16 +63,52 @@ func encodeSegment(ctx context.Context, file *os.File, start uint64) ([]byte, er
 	}
 	// Each segment starts with a key frame and carries its own initialization
 	// data so a seek does not need to encode or download earlier segments.
-	return mediaOutput(ctx, file, 8<<20, "ffmpeg", segmentArguments("/proc/self/fd/3", start, segmentSeconds)...)
+	return mediaOutput(ctx, file, 8<<20, "ffmpeg", segmentArguments("/proc/self/fd/3", start, segmentSeconds, opts)...)
 }
 
-func segmentArguments(input string, start, seconds uint64) []string {
+// The public API and the independently runnable Catalog both validate this
+// small set. Only a parsed ordinal and fixed presets can affect FFmpeg.
+type conversionOptions struct {
+	audio   int
+	quality string
+}
+
+func conversionRequest(r *http.Request) (conversionOptions, bool) {
+	q := r.URL.Query()
+	o := conversionOptions{quality: q.Get("quality")}
+	if q.Has("audio_track") {
+		n, err := strconv.Atoi(q.Get("audio_track"))
+		if err != nil || n < 1 || n > 32 || len(q["audio_track"]) != 1 || strconv.Itoa(n) != q.Get("audio_track") {
+			return o, false
+		}
+		o.audio = n
+	}
+	switch o.quality {
+	case "", "720p", "480p", "360p":
+		return o, len(q["quality"]) <= 1
+	}
+	return o, false
+}
+
+func segmentArguments(input string, start, seconds uint64, o conversionOptions) []string {
+	audio := "0:a:0?"
+	if o.audio > 0 {
+		audio = "0:a:" + strconv.Itoa(o.audio-1)
+	}
+	width, height, rate, buffer := "1280", "720", "3M", "4M"
+	switch o.quality {
+	case "480p":
+		width, height, rate, buffer = "854", "480", "1500k", "2M"
+	case "360p":
+		width, height, rate, buffer = "640", "360", "800k", "1M"
+	}
+
 	return []string{"-nostdin", "-threads", "3",
 		"-ss", strconv.FormatUint(start, 10), "-i", input, "-t", strconv.FormatUint(seconds, 10),
-		"-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
-		"-filter_threads", "2", "-vf", "fps=24,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear",
+		"-map", "0:V:0", "-map", audio, "-map_metadata", "-1", "-map_chapters", "-1",
+		"-filter_threads", "2", "-vf", "fps=24,scale=w='min(" + width + ",iw)':h='min(" + height + ",ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear",
 		"-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-profile:v", "baseline", "-level", "3.1",
-		"-pix_fmt", "yuv420p", "-crf", "22", "-maxrate", "3M", "-bufsize", "4M", "-g", "48",
+		"-pix_fmt", "yuv420p", "-crf", "22", "-maxrate", rate, "-bufsize", buffer, "-g", "48",
 		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k",
 		"-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"}
 }

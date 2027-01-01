@@ -34,7 +34,8 @@ COPY tools/browser/torrent-peer.mjs ./
 
 FROM engine-base AS engine-mkv
 RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=24 \
-    -f lavfi -i anullsrc=r=48000:cl=5.1 -t 24 -c:v libx265 -pix_fmt yuv420p10le \
+    -f lavfi -i anullsrc=r=48000:cl=5.1 -f lavfi -i anullsrc=r=48000:cl=stereo \
+    -map 0:v -map 1:a -map 2:a -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -t 24 -c:v libx265 -pix_fmt yuv420p10le \
     -x265-params pools=3:frame-threads=2:log-level=error -preset ultrafast -g 48 -b:v 900k \
     -maxrate 1000k -bufsize 1000k -c:a eac3 -b:a 192k /tmp/movie.mkv
 COPY tools/browser/engine-mkv.mjs ./

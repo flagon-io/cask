@@ -181,10 +181,14 @@ export async function testDirectPlay(page) {
     return track?.language === "en" && track.kind === "captions" &&
       track.activeCues?.[0]?.text === "[Music playing]";
   }, null, { timeout: 8000 });
+  // Before a Cask preference exists, native controls can enable another track.
+  await film.evaluate(v=>{v.textTracks[1].mode="showing";});
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.text==="Bonjour");
+  await film.evaluate(v=>{v.textTracks[1].mode="disabled";});
   await button("Captions").click();
   const picker=player.getByRole("combobox",{name:"Subtitle track"});
   await choose(picker, {label:"French · VTT"});
-  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.text==="Bonjour");
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.text==="Bonjour");
   await button("Show subtitles 0.25 seconds later").click();
   const start=()=>film.evaluate(v=>v.textTracks[1].cues[0].startTime);
   assert.equal(await start(),0.25);
@@ -206,7 +210,11 @@ export async function testDirectPlay(page) {
   await page.reload();
   await resume.click();
   await running(5.8);
-  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1].activeCues?.[0]?.startTime===0.25);
+  await page.waitForFunction(()=>{
+    const shown=Array.from(document.querySelector("video")?.textTracks??[]).filter(t=>t.mode==="showing");
+    const cue=shown[0]?.activeCues?.[0];
+    return shown.length===1 && shown[0].language==="fr" && cue?.text==="Bonjour" && cue.startTime===0.25;
+  });
   await page.setViewportSize({ width: 844, height: 390 });
   await running(5.8);
   await button("Next S01E02").click();

@@ -1,6 +1,7 @@
 import type { components } from "@/lib/generated/api";
 
-export type Conversion = { duration: number; length: number; mime: string };
+export type OutputOptions = { audio?:number; quality?:"720p"|"480p"|"360p" };
+export type Conversion = { duration: number; length: number; mime: string; tracks: NonNullable<components["schemas"]["PlaybackFormat"]["audio_tracks"]> };
 
 export function conversionFor(format: components["schemas"]["PlaybackFormat"]): Conversion | undefined {
   const duration = format.duration_seconds;
@@ -9,14 +10,14 @@ export function conversionFor(format: components["schemas"]["PlaybackFormat"]): 
     ? 'video/mp4; codecs="avc1.42C01F, mp4a.40.2"'
     : 'video/mp4; codecs="avc1.42C01F"';
   if (duration && length && typeof MediaSource !== "undefined" && MediaSource.isTypeSupported(mime))
-    return { duration, length, mime };
+    return { duration, length, mime, tracks:format.audio_tracks??[] };
 }
 
 // Keep a moving window around the playhead. Every segment is independently
 // decodable, so a long seek or resume never requires encoding from the start.
 export function streamConverted(
   node: HTMLVideoElement, id: string, format: Conversion, start: number, fail: () => void,
-  sourceType: "files" | "transfers" = "files",
+  sourceType: "files" | "transfers" = "files", options: OutputOptions = {},
 ) {
   const { duration, length, mime } = format;
   const source = new MediaSource();
@@ -86,7 +87,10 @@ export function streamConverted(
   async function append(index: number, controller: AbortController) {
     const { signal } = controller;
     try {
-      const response = await fetch(`/api/v1/playback/${sourceType}/${id}/stream?segment=${index}`, {
+      const query=new URLSearchParams({segment:String(index)});
+      if(options.audio)query.set("audio_track",String(options.audio));
+      if(options.quality)query.set("quality",options.quality);
+      const response = await fetch(`/api/v1/playback/${sourceType}/${id}/stream?${query}`, {
         cache: "no-store", credentials: "same-origin", redirect: "error",
         signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
       });

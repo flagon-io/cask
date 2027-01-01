@@ -42,15 +42,26 @@ type PlaybackSubtitle struct {
 type SubtitleFile struct {
 	VTT string `json:"vtt"`
 }
+type PlaybackAudioTrack struct {
+	Number      int    `json:"number" minimum:"1" maximum:"32" doc:"One-based audio track number in this specific video."`
+	Language    string `json:"language" doc:"Lowercase language tag or und for unknown."`
+	Codec       string `json:"codec"`
+	Channels    int    `json:"channels,omitempty"`
+	Default     bool   `json:"default,omitempty"`
+	Commentary  bool   `json:"commentary,omitempty"`
+	Descriptive bool   `json:"descriptive,omitempty"`
+}
+
 type PlaybackFormat struct {
-	DurationSeconds        float64            `json:"duration_seconds,omitempty" doc:"Probed runtime when known, in seconds."`
-	SegmentSeconds         int                `json:"segment_seconds,omitempty" doc:"Length of an on-demand H.264 MP4 segment. Omitted when server conversion is unavailable."`
-	SubtitleScanIncomplete bool               `json:"subtitle_scan_incomplete,omitempty" doc:"Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles."`
-	SubtitleSearch         bool               `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
-	Subtitles              []PlaybackSubtitle `json:"subtitles,omitempty"`
-	Video                  string             `json:"video"`
-	Audio                  string             `json:"audio,omitempty"`
-	MIME                   string             `json:"mime"`
+	AudioTracks            []PlaybackAudioTrack `json:"audio_tracks,omitempty" maxItems:"32" doc:"Audio tracks available for server conversion, in file order."`
+	DurationSeconds        float64              `json:"duration_seconds,omitempty" doc:"Probed runtime when known, in seconds."`
+	SegmentSeconds         int                  `json:"segment_seconds,omitempty" doc:"Length of an on-demand H.264 MP4 segment. Omitted when server conversion is unavailable."`
+	SubtitleScanIncomplete bool                 `json:"subtitle_scan_incomplete,omitempty" doc:"Known tracks can be used, but a scan limit or read failure prevents confirming missing subtitles."`
+	SubtitleSearch         bool                 `json:"subtitle_search,omitempty" doc:"An administrator may search for subtitles for this linked file. Download access is checked separately."`
+	Subtitles              []PlaybackSubtitle   `json:"subtitles,omitempty"`
+	Video                  string               `json:"video"`
+	Audio                  string               `json:"audio,omitempty"`
+	MIME                   string               `json:"mime"`
 }
 type PlaybackPosition struct {
 	Seconds   float64 `json:"seconds" minimum:"0" maximum:"604800"`

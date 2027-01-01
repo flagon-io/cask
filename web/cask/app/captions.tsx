@@ -78,11 +78,13 @@ export function CaptionControls({
   const { data: session } = authClient.useSession();
   const key = session && "cask:captions:" + session.user.id;
   const [selected, select] = useState("");
+  const preferred = useRef<string | null>(null);
   const latest = useRef(0);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState(false);
 
   function apply(id: string) {
+    preferred.current = id;
     for (const el of video.current?.querySelectorAll("track") ?? []) {
       el.track.mode = el.dataset.id === id ? "showing" : "disabled";
     }
@@ -101,15 +103,31 @@ export function CaptionControls({
         tracks.find((s) => s.language !== "und" && preference(s) === pref);
       apply(match?.id ?? "");
     }
+    // Chromium can enable its default track while attaching the saved
+    // track on resume. Resolve that overlap before reading the offset.
     function sync() {
-      const shown = Array.from(node!.querySelectorAll("track")).find(
+      const shown = Array.from(node!.querySelectorAll("track")).filter(
         (el) => el.track.mode === "showing",
       );
-      select(shown?.dataset.id ?? "");
+      const saved = shown.find(el => el.dataset.id === preferred.current);
+      if (saved) {
+        for (const el of shown) {
+          if (el !== saved) el.track.mode = "disabled";
+        }
+      }
+      select((saved ?? shown[0])?.dataset.id ?? "");
+    }
+    function restore() {
+      if (preferred.current !== null) apply(preferred.current);
+      sync();
     }
     sync();
+    node.addEventListener("loadedmetadata", restore);
     node.textTracks.addEventListener("change", sync);
-    return () => node.textTracks.removeEventListener("change", sync);
+    return () => {
+      node.removeEventListener("loadedmetadata", restore);
+      node.textTracks.removeEventListener("change", sync);
+    };
   }, [key, video, tracks]);
 
   useEffect(() => {

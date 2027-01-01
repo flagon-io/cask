@@ -80,7 +80,7 @@ func (in transferInput) read(w http.ResponseWriter, r *http.Request) {
 
 // A short-lived loopback input lets FFmpeg seek to cues without exposing
 // the service token or accepting a URL, file path or format from the viewer.
-func (in transferInput) run(ctx context.Context, tool string, start uint64) ([]byte, error) {
+func (in transferInput) run(ctx context.Context, tool string, start uint64, opts conversionOptions) ([]byte, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -107,9 +107,9 @@ func (in transferInput) run(ctx context.Context, tool string, start uint64) ([]b
 	limit := 8 << 20
 	if tool == "ffprobe" {
 		limit = 256 << 10
-		args = append(args, "-show_entries", "format=duration:stream=codec_type,codec_name:stream_disposition=attached_pic", "-of", "json", source)
+		args = append(args, "-show_entries", playbackProbeFields, "-of", "json", source)
 	} else {
-		args = append(args, segmentArguments(source, start, transferSeconds)...)
+		args = append(args, segmentArguments(source, start, transferSeconds, opts)...)
 	}
 	cmd := exec.CommandContext(ctx, tool, args...)
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
@@ -122,16 +122,7 @@ func (in transferInput) run(ctx context.Context, tool string, start uint64) ([]b
 }
 
 func transferFormat(data []byte) (contract.PlaybackFormat, bool) {
-	var result struct {
-		Format  struct{ Duration string }
-		Streams []struct {
-			Codec       string `json:"codec_name"`
-			Type        string `json:"codec_type"`
-			Disposition struct {
-				Cover int `json:"attached_pic"`
-			}
-		}
-	}
+	var result playbackProbe
 	var out contract.PlaybackFormat
 	if json.Unmarshal(data, &result) != nil {
 		return out, false
@@ -143,14 +134,7 @@ func transferFormat(data []byte) (contract.PlaybackFormat, bool) {
 	out.DurationSeconds = duration
 	out.SegmentSeconds = transferSeconds
 	out.MIME = "video/x-matroska"
-	for _, st := range result.Streams {
-		if st.Type == "video" && st.Disposition.Cover == 0 && out.Video == "" {
-			out.Video = st.Codec
-		}
-		if st.Type == "audio" && out.Audio == "" {
-			out.Audio = st.Codec
-		}
-	}
+	result.tracks(&out)
 	return out, out.Video != ""
 }
 
@@ -169,6 +153,11 @@ func (s *Service) registerTransferConversion(mux *http.ServeMux, token string) {
 				return
 			}
 			slots, timeout, tool := probeSlots, 8*time.Second, "ffprobe"
+			opts, valid := conversionRequest(r)
+			if !valid {
+				w.WriteHeader(416)
+				return
+			}
 			var start uint64
 			if action == "stream" {
 				index, err := strconv.ParseUint(r.URL.Query().Get("segment"), 10, 32)
@@ -189,7 +178,7 @@ func (s *Service) registerTransferConversion(mux *http.ServeMux, token string) {
 				return
 			}
 			in := transferInput{s.transferEndpoint + "/" + id + "/stream", subject, token}
-			data, err := in.run(ctx, tool, start)
+			data, err := in.run(ctx, tool, start, opts)
 			if err != nil || len(data) == 0 {
 				w.WriteHeader(503)
 				return

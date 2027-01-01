@@ -10463,6 +10463,44 @@
         ],
         "type": "object"
       },
+      "PlaybackAudioTrack": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "commentary": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "descriptive": {
+            "type": "boolean"
+          },
+          "language": {
+            "description": "Lowercase language tag or und for unknown.",
+            "type": "string"
+          },
+          "number": {
+            "description": "One-based audio track number in this specific video.",
+            "format": "int64",
+            "maximum": 32,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "language",
+          "codec"
+        ],
+        "type": "object"
+      },
       "PlaybackFormat": {
         "additionalProperties": false,
         "properties": {
@@ -10477,6 +10515,17 @@
           },
           "audio": {
             "type": "string"
+          },
+          "audio_tracks": {
+            "description": "Audio tracks available for server conversion, in file order.",
+            "items": {
+              "$ref": "#/components/schemas/PlaybackAudioTrack"
+            },
+            "maxItems": 32,
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "duration_seconds": {
             "description": "Probed runtime when known, in seconds.",
@@ -36924,6 +36973,32 @@
         "operationId": "playback-stream-get",
         "parameters": [
           {
+            "description": "One-based audio track from the format response. Requires segment.",
+            "explode": false,
+            "in": "query",
+            "name": "audio_track",
+            "schema": {
+              "description": "One-based audio track from the format response. Requires segment.",
+              "pattern": "^([1-9]|[12][0-9]|3[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+            "explode": false,
+            "in": "query",
+            "name": "quality",
+            "schema": {
+              "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+              "enum": [
+                "720p",
+                "480p",
+                "360p"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "path",
             "name": "id",
             "required": true,
@@ -37090,6 +37165,32 @@
       "head": {
         "operationId": "playback-stream-head",
         "parameters": [
+          {
+            "description": "One-based audio track from the format response. Requires segment.",
+            "explode": false,
+            "in": "query",
+            "name": "audio_track",
+            "schema": {
+              "description": "One-based audio track from the format response. Requires segment.",
+              "pattern": "^([1-9]|[12][0-9]|3[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+            "explode": false,
+            "in": "query",
+            "name": "quality",
+            "schema": {
+              "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+              "enum": [
+                "720p",
+                "480p",
+                "360p"
+              ],
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "id",
@@ -39298,6 +39399,32 @@
       "get": {
         "operationId": "playback-transfer-stream",
         "parameters": [
+          {
+            "description": "One-based audio track from the format response. Requires segment.",
+            "explode": false,
+            "in": "query",
+            "name": "audio_track",
+            "schema": {
+              "description": "One-based audio track from the format response. Requires segment.",
+              "pattern": "^([1-9]|[12][0-9]|3[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+            "explode": false,
+            "in": "query",
+            "name": "quality",
+            "schema": {
+              "description": "Server conversion ceiling. Requires segment. Defaults to 720p.",
+              "enum": [
+                "720p",
+                "480p",
+                "360p"
+              ],
+              "type": "string"
+            }
+          },
           {
             "in": "path",
             "name": "id",
