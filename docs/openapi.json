@@ -221,6 +221,9 @@
             },
             "type": "array"
           },
+          "managed_vpn": {
+            "type": "boolean"
+          },
           "source_proxy": {
             "description": "A proxy is configured for indexer and feed requests. This does not verify VPN connectivity.",
             "type": "boolean"
@@ -16098,6 +16101,241 @@
         },
         "required": [
           "targets"
+        ],
+        "type": "object"
+      },
+      "VPNAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "reconnect",
+              "test"
+            ],
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "action"
+        ],
+        "type": "object"
+      },
+      "VPNProvider": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "openvpn": {
+            "type": "boolean"
+          },
+          "wireguard": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "wireguard",
+          "openvpn"
+        ],
+        "type": "object"
+      },
+      "VPNRoutes": {
+        "additionalProperties": false,
+        "properties": {
+          "feeds": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "type": "boolean"
+          },
+          "sources": {
+            "type": "boolean"
+          },
+          "torrents": {
+            "enum": [
+              "paused",
+              "vpn",
+              "direct"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "torrents",
+          "sources",
+          "feeds",
+          "metadata"
+        ],
+        "type": "object"
+      },
+      "VPNSave": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "confirm_direct": {
+            "type": "boolean"
+          },
+          "country": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "preshared_key": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "private_key": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "profile": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "protocol": {
+            "enum": [
+              "wireguard",
+              "openvpn"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "replace": {
+            "type": "boolean"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "routes": {
+            "$ref": "#/components/schemas/VPNRoutes"
+          },
+          "server": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "revision",
+          "provider",
+          "protocol",
+          "routes"
+        ],
+        "type": "object"
+      },
+      "VPNStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/VPNStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checked": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "exit_ip": {
+            "type": "string"
+          },
+          "kill_switch": {
+            "enum": [
+              "blocked",
+              "exposed",
+              "inconclusive"
+            ],
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "wireguard",
+              "openvpn"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/VPNProvider"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "region": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "routes": {
+            "$ref": "#/components/schemas/VPNRoutes"
+          },
+          "server": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "external",
+              "setup",
+              "connecting",
+              "connected",
+              "blocked",
+              "testing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "managed",
+          "state",
+          "revision",
+          "provider",
+          "protocol",
+          "routes"
         ],
         "type": "object"
       },
@@ -45774,6 +46012,363 @@
         "summary": "Replace shared subtitle requirements without changing library files",
         "tags": [
           "Subtitles"
+        ]
+      }
+    },
+    "/api/v1/vpn": {
+      "get": {
+        "operationId": "get-vpn",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Get managed VPN status and available providers",
+        "tags": [
+          "VPN"
+        ]
+      },
+      "put": {
+        "operationId": "save-vpn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPNSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Configure the VPN gateway and protected traffic",
+        "tags": [
+          "VPN"
+        ]
+      }
+    },
+    "/api/v1/vpn/check": {
+      "post": {
+        "operationId": "check-vpn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPNAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Reconnect or test the VPN kill switch",
+        "tags": [
+          "VPN"
         ]
       }
     },

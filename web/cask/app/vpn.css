@@ -1,0 +1,14 @@
+.vpn-page { max-width: 72rem; overflow-wrap: anywhere; }
+.vpn-health, .vpn-fields .surface { display: grid; align-content: start; gap: .85rem; padding: 1.2rem; min-width: 0; }
+.vpn-health small, .vpn-fields small { color: var(--muted-foreground); }
+.vpn-line { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.vpn-line > span { margin-left: auto; }
+.vpn-facts, .vpn-fields { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%, 15rem),1fr)); }
+.vpn-facts div, .vpn-choice span { display: grid; gap: .25rem; }
+.vpn-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%, 21rem),1fr)); border: none; padding: 0; margin: 1rem 0; min-width: 0; }
+.vpn-fields label:not(.monitor-check,.vpn-choice) { display: grid; gap: .45rem; min-width: 0; }
+.vpn-fields textarea, .vpn-fields input[type=file] { width: 100%; min-width: 0; }
+.vpn-fields textarea { font-family: monospace; border: 1px solid var(--border); border-radius: .5rem; background: var(--background); padding: .6rem; }
+.vpn-choice { display: flex; gap: .6rem; align-items: baseline; }
+.vpn-choice input { accent-color: var(--primary); }
+.vpn-page code { white-space: pre-wrap; }

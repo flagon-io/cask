@@ -40,6 +40,7 @@ import { ProfileSettings } from "./quality-fields";
 import Notifications from "./notifications";
 import Automation from "./automation";
 import Acquisition from "./acquisition";
+import VPN from "./vpn";
 import Setup from "./setup";
 import Discovery, { Requests } from "./discovery";
 import { SystemHealth } from "./system-health";
@@ -86,6 +87,7 @@ const views: View[] = [
   "comparison",
   "connections",
   "acquisition",
+  "vpn",
   "members",
   "permissions",
   "automation",
@@ -503,6 +505,8 @@ function Library({
             mode="activity"
             onSettings={() => navigate("acquisition")}
           />
+        ) : view === "vpn" && admin ? (
+          <VPN />
         ) : view === "acquisition" && admin ? (
           <Acquisition mode="settings" />
         ) : view === "notifications" && admin ? (

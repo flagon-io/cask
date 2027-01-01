@@ -125,7 +125,8 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 }
 func (s *Service) Adapters() contract.AcquisitionAdapters {
 	out := s.registry.List()
-	out.SourceProxy = os.Getenv("CASK_SOURCE_PROXY") != ""
+	out.ManagedVPN = os.Getenv("CASK_VPN_MANAGED") != ""
+	out.SourceProxy = os.Getenv("CASK_SOURCE_PROXY") != "" && !out.ManagedVPN
 	return out
 }
 func (c savedConnection) driverConnection() adapter.Connection {

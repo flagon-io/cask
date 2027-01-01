@@ -58,6 +58,7 @@ export type View =
   | "settings"
   | "connections"
   | "acquisition"
+  | "vpn"
   | "members"
   | "profiles"
   | "permissions"
@@ -107,6 +108,12 @@ export const settingsItems: {
     label: "Sources & clients",
     description: "External download clients and search sources",
     icon: Download,
+  },
+  {
+    id: "vpn",
+    label: "VPN & routing",
+    description: "Provider, connection checks and protected traffic",
+    icon: ShieldCheck,
   },
   {
     id: "members",
@@ -319,7 +326,7 @@ export function SettingsHome({
   const sections = [
     {
       heading: "Media & downloads",
-      ids: ["acquisition", "profiles", "automation", "connections", "comparison"],
+      ids: ["acquisition", "vpn", "profiles", "automation", "connections", "comparison"],
     },
     { heading: "Household", ids: ["members", "permissions", "notifications"] },
     { heading: "Installation", ids: ["health","setup"] },

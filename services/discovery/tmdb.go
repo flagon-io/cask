@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/flagon-io/cask/pkg/medianame"
+	"github.com/flagon-io/cask/pkg/vpnroute"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
@@ -66,6 +67,7 @@ func newTMDB(raw string) (tmdb, error) {
 		return tmdb{}, errors.New("invalid TMDB base URL")
 	}
 	return tmdb{u, &http.Client{
+		Transport:     vpnroute.Transport("metadata", nil),
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
