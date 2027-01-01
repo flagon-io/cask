@@ -81,6 +81,10 @@ RUN --network=none mkdir -p /data/media/Movies && for n in HD UHD; do \
 COPY tools/browser/local-benchmark.mjs ./
 RUN --network=none timeout 500s node local-benchmark.mjs
 
+FROM browser AS plex-playback
+COPY tools/browser/plex-playback.mjs ./
+RUN --network=none timeout 150s node plex-playback.mjs --engine && touch /tmp/plex-playback.ok
+
 FROM browser AS compatibility
 COPY tools/browser/compatibility.mjs ./
 RUN --network=none timeout 150s node compatibility.mjs && touch /tmp/compatibility.ok
@@ -665,6 +669,7 @@ RUN --network=none timeout 330s node transmission.mjs --series --replace-pack &&
 
 # Keep concurrent browser sessions bounded on CI runners.
 FROM scratch AS browser-checks
+COPY --from=plex-playback /tmp/plex-playback.ok /
 COPY --from=compatibility /tmp/compatibility.ok /
 COPY --from=restricted /tmp/restricted.ok /
 COPY --from=collections-local /tmp/collections-local.ok /

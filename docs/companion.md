@@ -15,6 +15,10 @@ docker compose -f compose.companion.yml exec companion cat /config/setup-token
 3. Optionally add Plex, Radarr and Sonarr under **Settings → Media connections**, one at a time. Use addresses reachable from the container. Its localhost belongs to Cask. Use dedicated credentials with the least access available. Leave indexers, download clients, automation, ownership transfers and webhooks disconnected.
 4. Check **System health** after each change. In **Library**, filter by source. Compare a known movie, a missing movie and a partially available series with their records in each manager. Investigate mismatches and unavailable sources before relying on counts. A Plex inventory entry alone does not let Cask stream the video.
 
+## Verify shared playback
+
+After mounting the sample below, connect Plex and open a title on both servers. Select an episode known to be missing from Plex and confirm local playback is still offered. If the container paths differ, [map the Plex root](playback.md#share-a-library-with-plex) with `CASK_PLEX_LIBRARY_ROOT` before starting the companion. The mapping changes how names are compared. It does not mount any folders. Use **System health** to check Plex reachability without sending external alerts.
+
 ## Try local playback without Plex
 
 To expose media, set `CASK_COMPANION_LIBRARY` to an existing absolute media directory in your shell or a private .env. Start with a small representative sample using the [library layout](library.md). The optional file mounts that directory read-only at `/library`. Never select the host root, appdata, a download folder or an upstream database. The container user needs read and directory traversal access. Leave existing ownership and permissions intact.

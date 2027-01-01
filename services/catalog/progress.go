@@ -73,7 +73,9 @@ func (s *Service) progressStore() (*sql.DB, error) {
 		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema + subtitleIdentitySchema)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(transferSchema + viewingSchema + collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
+		_, err = db.Exec(`CREATE TABLE IF NOT EXISTS player_preferences (
+ viewer BLOB PRIMARY KEY, preferred TEXT NOT NULL, fallback TEXT NOT NULL
+ ) WITHOUT ROWID;` + transferSchema + viewingSchema + collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
 	}
 	if err != nil || version > 1 {
 		db.Close()

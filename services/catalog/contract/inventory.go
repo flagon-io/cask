@@ -2,6 +2,8 @@
 package contract
 
 type PlayerLink struct {
+	ServerID      string   `json:"-"`
+	RecordID      string   `json:"-"`
 	MovieEditions []string `json:"movie_editions,omitempty" doc:"Recognized cuts reported for this player destination."`
 	SourceID      string   `json:"source_id"`
 	Name          string   `json:"name"`
@@ -19,8 +21,12 @@ type LocalMetadata struct {
 }
 
 type Item struct {
-	MovieParts     int  `json:"movie_parts,omitempty" doc:"Number of parts in a contiguous local movie set."`
-	MoviePartIssue bool `json:"movie_part_issue,omitempty" doc:"Check movie part labels, gaps or duplicates before playing the set."`
+	// Read-only hints, excluded from ownership and acquisition identities.
+	SharedPaths    []string          `json:"-"`
+	PlaybackAlias  string            `json:"-"`
+	EpisodeLinks   map[[2]int]string `json:"-"`
+	MovieParts     int               `json:"movie_parts,omitempty" doc:"Number of parts in a contiguous local movie set."`
+	MoviePartIssue bool              `json:"movie_part_issue,omitempty" doc:"Check movie part labels, gaps or duplicates before playing the set."`
 	// Eligible local cuts keyed by edition. File identities stay internal.
 	EditionKeys map[string]string `json:"-"`
 

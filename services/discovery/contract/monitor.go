@@ -6,14 +6,16 @@ import (
 )
 
 type Episode struct {
-	Tracked        bool   `json:"tracked,omitempty" doc:"An existing Cask monitor covers this episode. Only included in administrator coverage checks."`
-	DailyReview    string `json:"daily_review,omitempty" doc:"Administrator review token for ambiguous broadcasts sharing an air date."`
-	ProviderID     int    `json:"-"`
-	Availability   string `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`
-	RuntimeMinutes int    `json:"runtime_minutes,omitempty"`
-	Number         int    `json:"number"`
-	Name           string `json:"name"`
-	AirDate        string `json:"air_date,omitempty"`
+	LocalPlayback  bool                 `json:"local_playback,omitempty"`
+	Players        []catalog.PlayerLink `json:"players,omitempty"`
+	Tracked        bool                 `json:"tracked,omitempty" doc:"An existing Cask monitor covers this episode. Only included in administrator coverage checks."`
+	DailyReview    string               `json:"daily_review,omitempty" doc:"Administrator review token for ambiguous broadcasts sharing an air date."`
+	ProviderID     int                  `json:"-"`
+	Availability   string               `json:"availability,omitempty" enum:"on_server,managed,no_match,unknown" doc:"Episode inventory status, only when requested with catalog access."`
+	RuntimeMinutes int                  `json:"runtime_minutes,omitempty"`
+	Number         int                  `json:"number"`
+	Name           string               `json:"name"`
+	AirDate        string               `json:"air_date,omitempty"`
 }
 type Season struct {
 	Number   int       `json:"number"`

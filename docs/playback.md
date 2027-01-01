@@ -72,4 +72,14 @@ If numbering conflicts, files repeat or a container is unsupported, you can sele
 
 In **Library**, choose a player from **All sources** to see titles that open on that server, or keep all sources visible. Use **Watch** or **Choose player** to open the movie or series in a new tab. Discover also shows player links to viewers with library access. Plex opens its hosted web app. For Jellyfin or Emby, edit the connection and set **Player URL** to the base address viewers can reach, including any reverse proxy prefix. Leave it blank to hide that player. Keep credentials out of this public address.
 
-Each player checks the viewer’s own sign-in and permissions. Cask never forwards the library administrator’s token. Links across libraries require matching media type and TMDB ID. Local files alone do not create a player link.
+Each player checks the viewer’s own sign-in and permissions. Cask never forwards the library administrator’s token. Local files alone do not create a player link.
+
+### Share a library with Plex
+
+Connect Plex under **Settings → Media connections** and mount the same folders for Cask. Cask groups matching media types and TMDB IDs. When tags are missing, it can also match an exact Plex movie file or series folder beneath the shared root. If Plex sees `/nas/media/Movies` and Cask sees `/library/Movies`, set `CASK_PLEX_LIBRARY_ROOT=/nas/media` on Catalog or the single container. Leave it empty when both see the same root. This single mapping applies to all Plex connections. Relative names and case must match. Ambiguous paths and conflicting provider IDs prevent a path match. Matching grants no ownership or write access.
+
+On a local title with another player, expand **Player preferences**, choose a preferred and fallback player, then save. The default order is Cask followed by Plex. Each account has its own settings, stored in an additive `player_preferences` table in Catalog's playback database. The first available choice appears first. You decide which player to open. Watch progress stays separate.
+
+For series, select the episode. A server link requires a verified episode record for that season and number. In Discover's episode picker, episodes already in the library show available players. Before dispatching a temporary stream, Cask checks again for an existing copy. A timed-out check or an unidentified file can still leave availability unknown.
+
+If Plex stops responding, the local title keeps its Cask controls and hides affected links when the check fails. Open details recheck remote choices about once a minute while a link is present or after an outage. Use [service notifications](notifications.md#notifications) for background outage and recovery alerts.

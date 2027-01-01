@@ -43,7 +43,8 @@ func (s *Service) probeSeriesEpisodes(ctx context.Context, cfg Config, data snap
 		src := byID[item.SourceID]
 		switch src.Kind {
 		case "plex", "jellyfin", "emby":
-			item.IndexedEpisodes = s.listEpisodes(ctx, src, item.SourceRecordID, item.FileCount)
+			item.EpisodeLinks = make(map[[2]int]string)
+			item.IndexedEpisodes = s.indexEpisodes(ctx, src, item.SourceRecordID, item.FileCount, item.EpisodeLinks)
 		}
 	}
 }
@@ -80,6 +81,10 @@ func mediaBrowserBase(base *url.URL, kind string) *url.URL {
 	return base
 }
 func (s *Service) listEpisodes(ctx context.Context, src SourceConfig, id string, leafCount *int) map[[2]int]bool {
+	return s.indexEpisodes(ctx, src, id, leafCount, nil)
+}
+
+func (s *Service) indexEpisodes(ctx context.Context, src SourceConfig, id string, leafCount *int, ids map[[2]int]string) map[[2]int]bool {
 	if src.Kind == "jellyfin" && !jellyfinID.MatchString(id) || src.Kind != "jellyfin" && !plexKey.MatchString(id) {
 		return nil
 	}
@@ -143,7 +148,15 @@ func (s *Service) listEpisodes(ctx context.Context, src SourceConfig, id string,
 				return nil
 			}
 			for n := *ep.Episode; n <= end; n++ {
-				found[[2]int{*ep.Season, n}] = true
+				key := [2]int{*ep.Season, n}
+				if ids != nil {
+					if found[key] {
+						ids[key] = ""
+					} else {
+						ids[key] = ep.ID
+					}
+				}
+				found[key] = true
 			}
 			if len(found) > maxRecords {
 				return nil
