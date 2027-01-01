@@ -54,7 +54,7 @@ function SourceStatus({sources}: {sources:S["AcquisitionSourceStatus"][]}) {
     <div className="connection-grid acquisition-status">{sources.map(s=><article className="surface" key={s.connection_id}><div className="heading-row"><strong>{s.name}</strong><Badge className={`${s.status==="connected"?"good":"warn"}`}>{s.status==="connected"?"Connected":"Unavailable"}</Badge></div><small>{s.message ?? `${s.count} results${s.is_truncated?" · More available":""}`}</small></article>)}</div>
   </details>;
 }
-function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
+function Editor({existing,adapters,onSaved,onCancel,caps,locked}: {locked:boolean;caps?:S["AcquisitionCapabilities"];existing?:Connection;adapters:Adapter[];onSaved:(connection:Connection)=>void;onCancel:()=>void}) {
   const [tagText,setTagText]=useState(existing?.source_tags?.join(", ") ?? "");
   const tags=tagText.trim() ? tagText.split(",").map(tag=>tag.trim().toLowerCase()) : [];
   const validTags=tags.length<=8 && new Set(tags).size===tags.length && tags.every(tag=>/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag));
@@ -139,7 +139,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     setBusy(true);setError("");
     try {
       const c=await authenticatedApiClient();
-      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,source_tags:source?tags:undefined,username:mode==="username_password"?body.username:undefined,rss_cookie:mode==="cookie"?body.secret||undefined:undefined,secret:mode!=="cookie"&&mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
+      const {data,error}=await c.PUT("/api/v1/acquisition/connections/{id}",{params:{path:{id},header:existing?{"If-Match":`"rev-${existing.revision}"`}:{"If-None-Match":"*"}},body:{...body,allow_submissions:locked?false:body.allow_submissions,read_only_deluge:locked&&body.kind==="deluge"?true:body.read_only_deluge,source_tags:source?tags:undefined,username:mode==="username_password"?body.username:undefined,rss_cookie:mode==="cookie"?body.secret||undefined:undefined,secret:mode!=="cookie"&&mode!=="none"?body.secret||undefined:undefined,clear_secret:mode==="none"&&!!existing||undefined}});
       if(data)onSaved(data); else setError(error?.detail??"Could not save connection.");
     }catch{setError("Could not reach acquisition.");}finally{setBusy(false);}
   }
@@ -181,17 +181,17 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
       <SourceOptions adapter={adapter} config={body} update={updateSource} fill={fillCategories}
         caps={existing && !credentialsChanged && !body.secret ? caps : undefined}
         detect={existing ? undefined : detect} detecting={detecting} detection={detection}/>
-      <Label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn || body.read_only_deluge?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</Label>
+      <Label className="check-label span-two"><input type="checkbox" checked={body.is_enabled} onChange={e=>setBody({...body,is_enabled:e.target.checked,allow_submissions:e.target.checked?body.allow_submissions:undefined})}/> {optIn || body.read_only_deluge || locked && !source?"Monitor the transfer queue":adapter.capabilities.includes("submit_magnet")?"Enable queue monitoring and download submissions":"Include in searches or transfer observation"}</Label>
       {body.kind==="deluge"&&<div className="span-two client-grant">
-        <Label className="check-label"><input type="checkbox" checked={!!body.read_only_deluge} onChange={e=>setBody({...body,read_only_deluge:e.target.checked})}/>Read-only Deluge queue</Label>
+        <Label className="check-label"><input type="checkbox" disabled={locked} checked={locked || !!body.read_only_deluge} onChange={e=>setBody({...body,read_only_deluge:e.target.checked})}/>Read-only Deluge queue</Label>
         <small>Import completed videos manually or through watches you enable in Requests. Blocks new downloads and cross-seeding from Cask. Review jobs and restart watches after editing this connection.</small>
-        <Label className="check-label"><input type="checkbox" disabled={body.read_only_deluge} checked={!!body.protect_seeding} onChange={e=>setBody({...body,protect_seeding:e.target.checked})}/>Keep new torrents seeding past the ratio limit</Label>
+        <Label className="check-label"><input type="checkbox" disabled={locked || body.read_only_deluge} checked={!!body.protect_seeding} onChange={e=>setBody({...body,protect_seeding:e.target.checked})}/>Keep new torrents seeding past the ratio limit</Label>
         <small>Disable Deluge's ratio stop and removal rules for new Cask downloads. They can keep using disk space and upload bandwidth until you stop them. Existing torrents keep their settings.</small>
         <Label htmlFor="archive-limit">Maximum unpacked video size (GiB)</Label>
         <Input id="archive-limit" type="number" min={0} max={128} step={1} value={body.archive_limit_gib??0} onChange={e=>setBody({...body,archive_limit_gib:Number(e.target.value)})}/>
         <small>Set 1 to 128 GiB to import videos from one ZIP or RAR set. Cask uses temporary library space and keeps the archive for seeding. For a protected archive, put its password in /config/discovery/archive-passwords/ under the lowercase torrent hash. Zero disables unpacking.</small>
       </div>}
-      {optIn&&<div className="span-two client-grant">
+      {optIn&&!locked&&<div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" disabled={!body.is_enabled} checked={!!body.allow_submissions} onChange={e=>setBody({...body,allow_submissions:e.target.checked})}/>Allow new downloads</Label>
         <small>{body.allow_submissions?"Cask can send downloads when you select this client for a release or rule. Existing transfers stay untouched.":"Read-only. Turn this on to choose this client for movie and TV downloads."}</small>
       </div>}
@@ -199,7 +199,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps}: {caps?:S["Acquisition
     {credentialsChanged&&mode!=="none"&&<p className="notice">Re-enter the credential after changing the endpoint, connection method or account.</p>}
   </EditorSheet>;
 }
-function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=>void;connection:Connection;adapter?:Adapter;onEdit:(caps?:S["AcquisitionCapabilities"])=>void;onRemove:()=>void}) {
+function ConnectionCard({connection,adapter,onEdit,onRemove,onTest,locked}: {locked:boolean;onTest:()=>void;connection:Connection;adapter?:Adapter;onEdit:(caps?:S["AcquisitionCapabilities"])=>void;onRemove:()=>void}) {
   const [probe,setProbe]=useState<Probe>();const [busy,setBusy]=useState(false);const [error,setError]=useState("");
   async function test() {
     setBusy(true);setError("");setProbe(undefined);
@@ -209,8 +209,9 @@ function ConnectionCard({connection,adapter,onEdit,onRemove,onTest}: {onTest:()=
   return <article className="surface acquisition-card"><div className="heading-row"><h3>{connection.name}</h3><Badge className={`${connection.is_enabled?"good":""}`}>{connection.is_enabled?"Enabled":"Disabled"}</Badge></div><p className="muted">{adapter?.name??connection.kind} · {connection.has_rss_cookie?"Session cookie stored":connection.has_secret?"Credential stored":"No credential"}</p><p className="connection-url">{connection.url}</p>
     {!!connection.archive_limit_gib&&<p className="muted">ZIP and RAR imports up to {connection.archive_limit_gib} GiB per video</p>}
     {connection.read_only_deluge && <p className="muted">Read-only queue and reviewed imports</p>}
-    {!connection.read_only_deluge && connection.protect_seeding&&<p className="muted">New torrents ignore Deluge ratio limits</p>}
-    {adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
+    {!locked && !connection.read_only_deluge && connection.protect_seeding&&<p className="muted">New torrents ignore Deluge ratio limits</p>}
+    {locked && adapter?.capabilities.includes("observe_transfers") && !connection.read_only_deluge && <p className="muted">Queue observation only</p>}
+    {!locked && adapter?.capabilities.includes("submission_opt_in")&&connection.is_enabled&&<p className="muted">{connection.allow_submissions?"New downloads allowed":"Read-only queue"}</p>}
     {connection.remote_download_root&&<p className="muted">Custom import paths</p>}
     {(connection.movie_folder||connection.series_folder)&&<p className="muted">{[connection.movie_folder&&`Movies → ${connection.movie_folder}`,connection.series_folder&&`TV → ${connection.series_folder}`].filter(Boolean).join(" · ")}</p>}
     {(connection.flaresolverr_url||connection.movie_category||connection.series_category||connection.episode_query)?<p className="muted">{[connection.flaresolverr_url?"Via FlareSolverr":"Direct",connection.movie_category&&`Movies #${[connection.movie_category,...(connection.additional_movie_categories??[])].join(", #")}`,connection.series_category&&`TV #${[connection.series_category,...(connection.additional_series_categories??[])].join(", #")}`,connection.episode_query==="tvsearch"?"Structured TV search":connection.episode_query&&`Episodes ${connection.episode_query}`].filter(Boolean).join(" · ")}</p>:null}
@@ -563,8 +564,9 @@ function Transfers({transfer}:{transfer:string}) {
   </>;
 }
 export default function Acquisition({embedded=false,mode="settings",onSettings,transfer=""}:{transfer?:string;embedded?:boolean;mode?:"settings"|"activity";onSettings?:()=>void}) {
+  const [locked,setLocked]=useState(false);
   const [connections,setConnections]=useState<Connection[]>();const [adapters,setAdapters]=useState<Adapter[]>([]);const [error,setError]=useState("");const [revision,setRevision]=useState(0);const [editing,setEditing]=useState<Connection|"new-client"|"new-source">();
-  useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
+  useEffect(()=>{const controller=new AbortController();void(async()=>{try{const c=await authenticatedApiClient();const [connectionsResult,adapterResult]=await Promise.all([c.GET("/api/v1/acquisition/connections",{cache:"no-store",signal:controller.signal}),c.GET("/api/v1/acquisition/adapters",{cache:"no-store",signal:controller.signal})]);if(controller.signal.aborted)return;if(connectionsResult.data&&adapterResult.data){setLocked(!!connectionsResult.data.clients_read_only);setConnections(connectionsResult.data.items??[]);setAdapters(adapterResult.data.items??[]);}else setError(connectionsResult.error?.detail??adapterResult.error?.detail??"Could not load acquisition adapters and connections.");}catch{if(!controller.signal.aborted)setError("Could not reach acquisition.");}})();return()=>controller.abort();},[revision]);
   async function remove(cn:Connection){if(!window.confirm(`Remove Cask's connection to ${cn.name}? The upstream client and its data will not change.`))return;setError("");try{const c=await authenticatedApiClient();const {error,response}=await c.DELETE("/api/v1/acquisition/connections/{id}",{params:{path:{id:cn.id},header:{"If-Match":`"rev-${cn.revision}"`}}});if(response.ok)setRevision(v=>v+1);else setError(error?.detail??"Could not remove connection.");}catch{setError("Could not reach acquisition.");}}
   const [caps,setCaps]=useState<S["AcquisitionCapabilities"]>();
   function connectionSaved(saved: Connection) {
@@ -584,7 +586,8 @@ export default function Acquisition({embedded=false,mode="settings",onSettings,t
       {mode==="settings"&&<div className="actions heading-actions"><Button variant="secondary" disabled={!adapters.some(a=>a.capabilities.includes("search"))} onClick={()=>setEditing("new-source")}>Add search source</Button><Button disabled={!adapters.some(a=>a.capabilities.includes("observe_transfers"))} onClick={()=>setEditing("new-client")}>Add download client</Button></div>}{mode==="activity"&&onSettings&&<Button variant="secondary" onClick={onSettings}>Manage sources & clients</Button>}
     </div>
     {error&&<p role="alert" className="notice error">{error} <Button variant="secondary" onClick={()=>{setError("");setRevision(v=>v+1);}}>Reload</Button></p>}
-    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor caps={caps} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={connectionSaved}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCaps(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
+    {locked && <p className="notice" role="status">Download clients are read-only. Cask can check queues but cannot submit downloads or cross-seed. Saving a client keeps it read-only.</p>}
+    {mode==="settings"&&<>{editing&&availableAdapters.length>0&&<Editor locked={locked} caps={caps} adapters={availableAdapters} key={typeof editing==="string"?editing:editing.id} existing={typeof editing==="string"?undefined:editing} onCancel={()=>setEditing(undefined)} onSaved={connectionSaved}/>}{!connections&&!error&&<Cards label="Loading connections"/>}{connections?.length?<div className="connection-grid">{connections.map(c=><ConnectionCard locked={locked} key={c.id+":"+c.revision} connection={c} onTest={()=>setRevision(v=>v+1)} adapter={adapters.find(a=>a.id===c.kind)} onEdit={(values)=>{setCaps(values);setEditing(c);}} onRemove={()=>void remove(c)}/>)}</div>:connections&&<div className="surface empty">No sources or download clients configured.</div>}</>}
     {mode==="activity"&&<Tabs defaultValue="transfers">
       <TabsList className="tabs acquisition-tabs" aria-label="Activity">
         <TabsTrigger value="transfers">Transfers</TabsTrigger>

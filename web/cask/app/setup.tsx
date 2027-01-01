@@ -35,10 +35,10 @@ export default function Setup({subject,onFinish,onChanged}:{subject:string;onFin
   const [editingToken,setEditingToken]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  const [summary,setSummary]=useState<{catalog:number;acquisition:number}>();
+  const [summary,setSummary]=useState<{catalog:number;acquisition:number;managersLocked:boolean;clientsLocked:boolean}>();
   const [refresh,setRefresh]=useState(0);
   useEffect(()=>{
-    const controller=new AbortController();setError("");
+    const controller=new AbortController();setError("");setSummary(undefined);
     void(async()=>{
       try{
         const c=await authenticatedApiClient();
@@ -49,7 +49,7 @@ export default function Setup({subject,onFinish,onChanged}:{subject:string;onFin
         ]);
         if(controller.signal.aborted)return;
         if(metadata.data)setSettings(metadata.data);else setError(metadata.error?.detail??"Could not load metadata settings.");
-        if(catalog.data&&acquisition.data)setSummary({catalog:catalog.data.connections?.length??0,acquisition:acquisition.data.items?.length??0});
+        if(catalog.data&&acquisition.data)setSummary({managersLocked:!!catalog.data.managers_read_only,clientsLocked:!!acquisition.data.clients_read_only,catalog:catalog.data.connections?.length??0,acquisition:acquisition.data.items?.length??0});
         else setError("Could not verify all configured connections.");
       }catch{if(!controller.signal.aborted)setError("Could not reach Cask. Your saved configuration has not changed.");}
     })();
@@ -79,6 +79,9 @@ export default function Setup({subject,onFinish,onChanged}:{subject:string;onFin
       {steps.map((name,i)=><Button type="button" key={name} className={step===i?"selected":""} aria-current={step===i?"step":undefined} disabled={busy} onClick={()=>move(i)}><span>{i+1}</span>{name}</Button>)}
     </nav>
     {error&&<div className="notice error" role="alert">{error} <Button variant="secondary" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Retry</Button></div>}
+    {summary?.clientsLocked && summary.managersLocked && <p className="notice" role="status">
+      Manager writes and new downloads are blocked. To compare an existing stack, skip Metadata and Downloads and add Plex, Radarr or Sonarr under Library. Check media mount permissions separately.
+    </p>}
     {step===0&&<section className="surface editor setup-meta">
       <h2>Media metadata</h2>
       <p className="muted">Connect TMDB to browse movies, series, artwork, and streaming services.</p>
@@ -95,7 +98,8 @@ export default function Setup({subject,onFinish,onChanged}:{subject:string;onFin
     {step===4&&<section className="surface editor">
       <h2>Configuration review</h2>
       <div className="setup-review"><strong>Owner account</strong><Badge className="good">Ready</Badge><strong>Metadata</strong><Badge className={`${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</Badge><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
-      <p className="muted">Cask scans your library automatically. For hands-free movie imports, configure a source and a download client, then enable a movie rule in Settings → Automation.</p>
+      {summary && <div className="setup-review"><strong>Radarr and Sonarr</strong><span>{summary.managersLocked?"Writes blocked":"Check delegation settings"}</span><strong>Download clients</strong><span>{summary.clientsLocked?"Submissions blocked":"Check client permissions"}</span></div>}
+      {summary && !summary.clientsLocked && <p className="muted">Cask scans your library automatically. For hands-free movie imports, configure a source and a download client, then enable a movie rule in Settings → Automation.</p>}
     </section>}
     <div className="setup-footer">
       <Button variant="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</Button>

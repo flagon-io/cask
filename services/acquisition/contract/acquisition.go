@@ -107,7 +107,8 @@ type AcquisitionConnection struct {
 	Revision             int    `json:"revision"`
 }
 type AcquisitionConnections struct {
-	Items []AcquisitionConnection `json:"items"`
+	ClientsReadOnly bool                    `json:"clients_read_only,omitempty" doc:"The operator has blocked new download submissions and cross-seeding for all clients. Existing saved permissions are inactive."`
+	Items           []AcquisitionConnection `json:"items"`
 }
 type AcquisitionCategory struct {
 	ID   int    `json:"id"`

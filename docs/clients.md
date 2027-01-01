@@ -1,5 +1,9 @@
 # Connect download clients
 
+Set `CASK_CLIENTS_READ_ONLY=true` on the combined container or the split Acquisition service and recreate it to block new submissions across all clients, including cross-seeding and previously approved jobs. **Sources & clients** and **Activity** show the guard. Queue checks can still contact clients. This does not block library imports or Radarr and Sonarr delegation.
+
+The setting leaves existing connection grants on disk. Saving a client while the guard is active stores a read-only grant. Before removing the guard, review older connections and pending jobs, since prior grants can become active again. Use separate configuration and read-only mounts for a side-by-side trial.
+
 [Quick start](../README.md#quick-start) · [Indexers](sources.md) · [Deluge](deluge.md) · [Automation](automation.md)
 
 - [Endpoints and credentials](#endpoints-and-credentials)
