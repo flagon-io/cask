@@ -1,0 +1,8 @@
+# Disposable companion smoke test. Fixtures share the service loopback.
+services:
+  companion:
+    image: "${CASK_TEST_IMAGE:-cask:companion-rehearsal}"
+    ports: !reset []
+networks:
+  default:
+    internal: true

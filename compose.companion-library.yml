@@ -1,0 +1,10 @@
+# Optional second file. Only share the existing media library, never appdata.
+services:
+  companion:
+    volumes:
+      - type: bind
+        source: "${CASK_COMPANION_LIBRARY:?Choose an existing media folder}"
+        target: /library
+        read_only: true
+        bind:
+          create_host_path: false

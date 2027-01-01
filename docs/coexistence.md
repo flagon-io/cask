@@ -4,6 +4,8 @@ Cask is a native media control plane, not a permanent wrapper around other appli
 
 ## First side-by-side trial
 
+To keep your account, settings and playback progress across restarts, use the [persistent companion](companion.md). It protects your existing media and blocks both manager delegation and download submissions.
+
 ### Disposable inventory comparison
 
 Use this option from a source checkout with Docker Compose on a trusted computer. It runs a separate project on [127.0.0.1 port 18080](http://127.0.0.1:18080). It has no host mounts, blocks manager delegation and starts with empty read-only media and download directories. The configuration, owner account and saved connections disappear when the container stops or restarts.
@@ -28,7 +30,7 @@ The [trial test](../tests/trial.mjs) checks the mount flags, initial owner setup
 ### Existing installation checklist
 
 1. Use a separate Cask configuration directory and empty media directories. Leave download clients, automation and shared storage disconnected. The default Compose installation mounts `/library` writable. You can compare manager inventories without mounting any production files.
-2. Set `CASK_MANAGERS_READ_ONLY=true` in `.env` and run `docker compose up -d --build --wait` from the source checkout. In split mode the setting belongs on the catalog service. On Unraid enable **Read-only Radarr and Sonarr**. Changes take effect when the container is recreated.
+2. Set `CASK_MANAGERS_READ_ONLY=true` and `CASK_CLIENTS_READ_ONLY=true` in `.env` and run `docker compose up -d --build --wait` from the source checkout. In split mode set the manager lock on Catalog and the client lock on Acquisition. On Unraid enable **Read-only Radarr and Sonarr**. Changes take effect when the container is recreated.
 3. Add one manager at a time under **Settings → Media connections**. Test and save each connection. Check the source count and any unavailable sources under **System health → Library**. In **Library**, compare a movie with a file, a monitored movie without a file and a partially downloaded series against the corresponding manager. Check each source separately because the combined view can group titles.
 4. Open **Settings → Compare libraries** and verify that Radarr and Sonarr writes are blocked. Leave delegation disabled. Pause the trial if the guard is off, a source is unavailable or identities disagree.
 5. Compare TMDB and TVDB IDs in the source applications when availability is unknown. When one ID matches and the other contradicts it, Cask withholds player links in the availability result and reports unknown. A Sonarr record with the same TMDB ID and no TVDB ID also blocks a delegated create. A TVDB-only Sonarr record can still establish an exact match.
