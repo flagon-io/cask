@@ -950,6 +950,9 @@ body:has(dialog[open]) {overflow:hidden}
 .stream-steps [data-phase=active], .stream-steps [data-phase=complete] { color:var(--primary); opacity:1; }
 .stream-steps [aria-current] { font-weight:700; opacity:1; }
 .stream-steps [data-phase=error] { color:var(--destructive); }
+.media-folder-summary { margin: 0 0 1rem; overflow-wrap: anywhere; }
+.media-folder-state { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; font-size: .875rem; }
+.media-folder-state small { color: var(--muted-foreground); }
 .stream-launch,.stream-episodes { display:grid; gap:.55rem; margin:.8rem 0; }
 .stream-episodes { max-height:17rem; overflow-y:auto; }
 .stream-episodes .watch-buffer { justify-content:space-between; padding:.3rem; }

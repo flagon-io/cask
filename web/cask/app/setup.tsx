@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import {useEffect,useState} from "react";
 import {authenticatedApiClient} from "@/lib/api-client";
 import type {components} from "@/lib/generated/api";
+import { MediaFolders } from "./media-folders";
 import Connections from "./connections";
 import Acquisition from "./acquisition";
 import Permissions from "./permissions";
@@ -93,13 +94,13 @@ export default function Setup({subject,onFinish,onChanged}:{subject:string;onFin
       </form>}
     </section>}
     {step===1&&<Acquisition embedded/>}
-    {step===2&&<Connections embedded onChanged={()=>{onChanged();setRefresh(v=>v+1);}}/>}
+    {step===2&&<><MediaFolders admin setup/><Connections embedded onChanged={()=>{onChanged();setRefresh(v=>v+1);}}/></>}
     {step===3&&<Permissions embedded initialSubject=""/>}
     {step===4&&<section className="surface editor">
       <h2>Configuration review</h2>
       <div className="setup-review"><strong>Owner account</strong><Badge className="good">Ready</Badge><strong>Metadata</strong><Badge className={`${settings?.configured?"good":""}`}>{settings?.configured?"Configured":settings?"Skipped":"Unknown"}</Badge><strong>Media connections</strong><span>{summary?summary.catalog+" configured":"Unknown"}</span><strong>Acquisition connections</strong><span>{summary?summary.acquisition+" configured":"Unknown"}</span></div>
       {summary && <div className="setup-review"><strong>Radarr and Sonarr</strong><span>{summary.managersLocked?"Writes blocked":"Check delegation settings"}</span><strong>Download clients</strong><span>{summary.clientsLocked?"Submissions blocked":"Check client permissions"}</span></div>}
-      {summary && !summary.clientsLocked && <p className="muted">Cask scans your library automatically. For hands-free movie imports, configure a source and a download client, then enable a movie rule in Settings → Automation.</p>}
+      {summary && !summary.clientsLocked && <p className="muted">New libraries start watching media folders automatically. For hands-free movie imports, configure a source and a download client, then enable a movie rule in Settings → Automation.</p>}
     </section>}
     <div className="setup-footer">
       <Button variant="secondary" disabled={step===0||busy} onClick={()=>move(step-1)}>Back</Button>

@@ -126,7 +126,7 @@ function Files({close}: {close: () => void}) {
       <div className="collection-scan">
         <div><strong>{page.present} present / {page.missing} missing</strong>
           <small>{page.issues} need review</small>
-          <small>{page.last_scan ? "Last scan " + new Date(page.last_scan).toLocaleString() : "Start with a first scan"}</small>
+          <small>{page.last_scan ? "Last scan " + new Date(page.last_scan).toLocaleString() : page.settings.interval === "watch" ? "Waiting for media folders" : "Start with a first scan"}</small>
         </div>
         <Button disabled={busy || writing} onClick={() => void update()}>{writing ? "Working..." : "Scan files"}</Button>
       </div>

@@ -2,10 +2,11 @@ package catalog
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
 // A directory event is a hint to reconcile the complete inventory. Never
@@ -49,16 +50,18 @@ func (s *Service) runVideoChecks(ctx context.Context, batch, refresh time.Durati
 	defer watch.stop()
 	for ctx.Err() == nil {
 		watch.stop()
-		if _, err := os.Stat(s.videoIndexPath()); !errors.Is(err, os.ErrNotExist) {
-			if err := s.checkVideoSchedule(ctx, &watch, open); err != nil && ctx.Err() == nil {
-				slog.Warn("Could not refresh the video file index")
-			} else if ctx.Err() == nil {
-				if err := s.scheduledStreams(ctx); err != nil && ctx.Err() == nil {
-					slog.Warn("Could not inspect indexed videos")
-				}
+		next := refresh
+		if err := s.checkVideoSchedule(ctx, &watch, open); err != nil && ctx.Err() == nil {
+			s.videoSummary.CompareAndSwap(nil, &contract.VideoScan{State: "unavailable"})
+			slog.Warn("Could not refresh the video file index")
+			// Retry early if the library mount was unavailable at startup.
+			next = min(refresh, time.Minute)
+		} else if ctx.Err() == nil {
+			if err := s.scheduledStreams(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("Could not inspect indexed videos")
 			}
 		}
-		deadline := time.NewTimer(refresh)
+		deadline := time.NewTimer(next)
 		var events <-chan time.Time
 		var tick *time.Ticker
 		if watch.dirs != nil {

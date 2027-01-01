@@ -1,0 +1,19 @@
+# Additional read-only shares alongside Cask's own writable library.
+services:
+  cask:
+    environment:
+      CASK_MOVIE_FOLDERS: "Existing Movies,${CASK_MOVIE_FOLDERS:-}"
+      CASK_TV_FOLDERS: "Existing TV,${CASK_TV_FOLDERS:-}"
+    volumes:
+      - type: bind
+        source: "${CASK_EXISTING_MOVIES:?Set CASK_EXISTING_MOVIES to the movie folder}"
+        target: /library/Existing Movies
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CASK_EXISTING_TV:?Set CASK_EXISTING_TV to the TV folder}"
+        target: /library/Existing TV
+        read_only: true
+        bind:
+          create_host_path: false

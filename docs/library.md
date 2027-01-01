@@ -20,6 +20,33 @@ The default Compose mount maps `./library` to `/library`. Use `CASK_LIBRARY_PATH
 
 Use a folder per title. Movie files directly under `Movies` are also recognized. For a single episode, use `S01E02`, `S1E2`, `1x02` or `01x02`. The x form accepts one or two season digits and exactly two episode digits. Cask recognizes these names in the library, returned releases, RSS feeds and completed downloads. Indexer queries use `S01E02` by default. Choose an alternate spelling per source under **Episode query format**. Mixed or repeated labels require review. Use the S/E format for combined episodes. Counts represent files, not episode completeness. Untagged titles appear in Library but cannot participate in exact identity checks. Symlinks, hidden files, empty files and common extras folders are skipped. An unreadable directory, a scan deeper than eight levels or over 250,000 entries reports an unavailable source and blocks automatic acquisition.
 
+### Connect existing media folders
+
+Open **Library** after startup. You can play recognized files without a Plex server, TMDB token, download client or import job. The administrator sees scan progress and movie and TV file counts in guided setup and Library. Open Library pages refresh after a complete scan. **File history → Needs review** identifies issues such as unlabelled episodes. Matching, moving files, replacement downloads and cleanup each have separate controls.
+
+For a shared parent directory with custom names, set these values in your private `.env` and recreate the container.
+
+```dotenv
+CASK_LIBRARY_PATH=/mnt/user/media
+CASK_MOVIE_FOLDERS=Films,Classics
+CASK_TV_FOLDERS=Shows
+```
+
+The folder lists add up to 32 direct children to the standard names and use exact spelling. Leave them blank if you use only standard folders. A missing configured folder, duplicate name or symlink makes the scan unavailable. Keep private media outside these shared folders. The standard library mount allows writes for enabled imports.
+
+For **separate read-only folders**, keep the default writable Cask library separate from your existing collection. With standard Compose, set the following host paths in `.env` and add [compose.media.yml](../compose.media.yml). This example uses Unraid shares. Desktop installations can point the variables at folders on different drives.
+
+```dotenv
+CASK_EXISTING_MOVIES=/mnt/user/Films
+CASK_EXISTING_TV=/mnt/user/Shows
+```
+
+```sh
+docker compose -f compose.yml -f compose.media.yml up -d --build
+```
+
+Both directories must exist. The overlay exposes them under `/library/Existing Movies` and `/library/Existing TV`. Reserve those two names and avoid mounting the same files twice. Include the same overlay when recreating or stopping the stack. Keep any torrent and VPN overrides too. For split services, mount the corresponding directories read-only under Catalog's library and configure the two folder lists on Catalog. For shared storage the library is under `/data/media`.
+
 ### Episodes without a show folder
 
 Cask groups loose episodes directly under `TV`, `TV Shows` or `Series` by the exact title before the episode number. For example, `TV/Example (2020) {tmdb-123} - S01E01.mkv` and `TV/Example (2020) {tmdb-123}.1x02.mp4` play in order. Keep the title, year and optional tag consistent. A show directory with the same name stays separate.
@@ -47,15 +74,15 @@ The folder can contain up to 500 candidate videos, 10,000 entries and eight leve
 
 ## Track movie and episode file changes
 
-Open **Library > File history** as an administrator. Choose **Scan files** to record a starting inventory. The first scan lists the videos already on disk without counting them as new additions. This covers your existing movie and TV folders, including files added outside Cask.
+Open **Library > File history** as an administrator. New indexes use **Watch folders** immediately, including installations that have never opened File history. Existing schedules remain unchanged. Choose **Scan files** for an immediate check. The first scan lists the videos already on disk without counting them as new additions. This covers your existing movie and TV folders, including files added outside Cask.
 
 Under **Scan schedule**, choose how Catalog should notice new files.
 
-- **Manual** keeps your history and runs only when you choose **Scan files**. This is the default.
+- **Manual** keeps your history and runs only when you choose **Scan files**.
 - **Hourly** and **Daily** check for a due scan at startup and about every 15 minutes.
 - **Watch folders** scans at startup and when enabled. On Linux, Catalog listens for changes under the media root and in each scanned movie and TV directory. It groups events over five seconds and runs one complete scan per batch. File history refreshes while open. This setting only updates inventory and history. Recovery permissions are separate.
 
-Watch mode also scans every 15 minutes to catch missed events. Some network mounts never report changes made on another host. If folder notifications are unavailable or the system watch limit is reached, the dialog shows a warning and Catalog retries on the next periodic scan. Choose an hourly or daily schedule if frequent full scans put too much load on storage.
+Watch mode also scans every 15 minutes to catch missed events. Some network mounts never report changes made on another host. If folder notifications are unavailable or the system watch limit is reached, the dialog shows a warning and Catalog retries on the next periodic scan. Failed folder scans retry after one minute and keep the previous inventory. Choose an hourly or daily schedule if frequent full scans put too much load on storage.
 
 - **Changes** lists the latest 10,000 additions, changes, disappearances and returns. A file move can produce two entries. Cask compares paths, sizes, modification times and, on Linux, filesystem and inode numbers. Changes to episode overlap warnings also appear here.
 - **Missing** lists up to 250,000 paths absent from the latest successful scan. Check the mount before replacing anything. For Cask imports, use the recovery controls in Wanted or Requests.

@@ -1,5 +1,16 @@
 package contract
 
+// VideoScan reports a complete local inventory without disclosing filenames.
+type VideoScan struct {
+	State       string `json:"state" enum:"waiting,scanning,ready,unavailable,disabled"`
+	Interval    string `json:"interval,omitempty" enum:"manual,hourly,daily,watch"`
+	WatchStatus string `json:"watch_status,omitempty" enum:"active,fallback,starting"`
+	LastScan    string `json:"last_scan,omitempty" format:"date-time"`
+	Movies      int    `json:"movies"`
+	Episodes    int    `json:"episodes"`
+	Issues      int    `json:"issues"`
+}
+
 type VideoIndexSettings struct {
 	Streams *bool `json:"streams,omitempty" doc:"Opt in to bounded background stream inspections alongside automatic file scans. Omit to preserve the setting."`
 

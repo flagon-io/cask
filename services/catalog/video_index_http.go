@@ -40,6 +40,9 @@ func (s *Service) serveVideoIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer db.Close()
+	if r.Method != "GET" {
+		defer s.publishVideoScan(ctx, db)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method {
 	case "PUT":

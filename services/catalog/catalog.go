@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/flagon-io/cask/pkg/auth"
@@ -35,6 +36,8 @@ type Service struct {
 	transferEndpoint    string
 	restricted          *restrictedCatalog
 	videoIndexMu        sync.Mutex
+	videoSummary        atomic.Pointer[contract.VideoScan]
+	videoScanning       atomic.Bool
 	videoStreamsMu      sync.Mutex
 	videoReschedule     chan struct{}
 	videoWatchStatus    string
@@ -129,6 +132,7 @@ func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject s
 	return s.pageWindow(ctx, filter, subject, nil)
 }
 func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subject string, pager *paging.Pager) (contract.Inventory, error) {
+	scan := s.videoSummary.Load()
 	data, err := s.inventory(ctx)
 	if err != nil {
 		return contract.Inventory{}, err
@@ -176,6 +180,9 @@ func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subjec
 		items = append(items, itemAt(i))
 	}
 	page := contract.Inventory{LocalLibrary: s.library != "", Sources: data.sources, Items: items, Total: total, Offset: start, Limit: filter.Limit, RefreshedAt: data.at.Format(time.RFC3339)}
+	if scan != nil {
+		page.VideoScan = scan.LastScan
+	}
 	page.Genres = index.genres
 	if subject != "" && filter.MatchState == "" && filter.Genre == "" && start == 0 && q == "" && filter.Kind == "" && filter.Player == "" {
 		page.ContinueWatching, page.ViewingHistory, err = s.continueWatching(ctx, data, subject)
@@ -190,6 +197,7 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"service": "catalog", "status": "ok"})
 	})
+	mux.Handle("GET /v1/video-scan", auth.RequireService(token, http.HandlerFunc(s.serveVideoScan)))
 	mux.Handle("GET /v1/inventory", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		offset, limit := 0, 50

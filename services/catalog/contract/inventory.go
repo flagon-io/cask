@@ -74,6 +74,7 @@ type ContinueItem struct {
 }
 
 type Inventory struct {
+	VideoScan          string         `json:"video_scan,omitempty" format:"date-time"`
 	LocalLibrary       bool           `json:"local_library,omitempty" doc:"Local media storage is configured, even when there are no recognized video titles."`
 	Genres             []string       `json:"genres,omitempty" doc:"Available library genres before genre selection and pagination."`
 	ViewingHistory     []ContinueItem `json:"viewing_history,omitempty" doc:"Latest saved track per local title, including completed playback. Up to 50 titles for this viewer."`

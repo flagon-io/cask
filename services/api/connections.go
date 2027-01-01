@@ -268,6 +268,16 @@ func registerConnections(hapi huma.API, cfg Config, catalog *url.URL, verifier *
 	huma.Register(hapi, ruleOp("save-household-rules", "PUT", "household-rules", "Replace household collections at the current revision"), func(ctx context.Context, i *LibraryRulesInput) (*connectionOutput[contract.LibraryRules], error) {
 		return rules(ctx, i.Authorization, "PUT", "household-rules", i.Body)
 	})
+	huma.Register(hapi, ruleOp("get-video-scan", "GET", "video-scan", "Check local movie and episode scanning without accessing file history"), func(ctx context.Context, i *ConnectionListInput) (*connectionOutput[contract.VideoScan], error) {
+		p, err := verifier.Verify(ctx, i.Authorization)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Valid bearer token required")
+		}
+		if !cfg.canView(p) {
+			return nil, huma.Error403Forbidden("Catalog access required")
+		}
+		return requestService[contract.VideoScan](ctx, client, cfg, catalog.JoinPath("v1", "video-scan"), "GET", nil, http.Header{"X-Cask-Viewer": {p.Subject}}, "Catalog")
+	})
 	privateOp := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/catalog/restricted/" + path, Summary: summary, Tags: []string{"Catalog"}, Security: []map[string][]string{{"bearerAuth": {}}}, Errors: []int{401, 403, 409, 412, 422, 503}, MaxBodyBytes: 4096}
 	}

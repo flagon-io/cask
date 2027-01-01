@@ -197,6 +197,15 @@ jobs:
       - run: node tests/prepare-fixture.mjs
       - run: docker compose config --quiet
       - run: docker compose -f compose.image.yml config --quiet
+      - name: Check existing media mounts
+        if: matrix.deployment == 'combined'
+        env:
+          CASK_EXISTING_MOVIES: ./fixture-movies
+          CASK_EXISTING_TV: ./fixture-tv
+        run: |
+          docker compose -f compose.yml -f compose.media.yml config --format json | jq -e '
+            [.services.cask.volumes[] | select(.target == "/library/Existing Movies" or .target == "/library/Existing TV")] |
+            length == 2 and all(.read_only and .type == "bind" and (.bind.create_host_path | not))'
       - run: docker compose -f compose.yml -f compose.shared.yml config --quiet
       - run: docker compose -f compose.split.yml -f compose.split-shared.yml config --quiet
       - run: docker build -t cask:local .
