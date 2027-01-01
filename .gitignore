@@ -5,6 +5,7 @@ node_modules/
 .env.*
 !.env.example
 .cask/
+.private/
 /config/
 /data/
 *.sqlite
