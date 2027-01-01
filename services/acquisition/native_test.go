@@ -166,6 +166,20 @@ func TestMovieSelectionAndSubmission(t *testing.T) {
 		t.Fatal("stale client")
 	}
 	in.Selection.ClientRevision = 1
+	t.Run("operator blocks reviewed submission after restart", func(t *testing.T) {
+		t.Setenv("CASK_CLIENTS_READ_ONLY", "true")
+		locked, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clients := locked.movieEndpoints()
+		if len(clients.Clients) != 0 || len(clients.DelugeQueues) != 1 || !locked.Connections().ClientsReadOnly {
+			t.Fatal("expected an observable queue without submission access")
+		}
+		if got := locked.dispatch(ctx, in); got.Status != "blocked" || adds.Load() != 0 {
+			t.Fatal("accepted an old approval while read-only", got.Status)
+		}
+	})
 	duplicate.Store(true)
 	if s.dispatch(ctx, in).Status != "blocked" || adds.Load() != 0 {
 		t.Fatal("duplicate")

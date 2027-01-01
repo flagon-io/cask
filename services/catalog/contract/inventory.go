@@ -109,7 +109,8 @@ type Connection struct {
 	HasAPIKey bool   `json:"hasApiKey"`
 }
 type ConnectionList struct {
-	Connections []Connection `json:"connections"`
+	ManagersReadOnly bool         `json:"managers_read_only,omitempty" doc:"The operator blocks delegation to Radarr and Sonarr, including queued creates."`
+	Connections      []Connection `json:"connections"`
 }
 type ConnectionInput struct {
 	Name      string `json:"name"`

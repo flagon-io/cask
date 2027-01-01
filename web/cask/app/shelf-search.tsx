@@ -12,6 +12,7 @@ type Connection = components["schemas"]["AcquisitionConnection"];
 
 export function ShelfSearch({kind, watch, revision, issues}: Pick<Search, "kind" | "watch" | "revision"> & {issues?: string[]}) {
   const [connections, setConnections] = useState<Connection[]>();
+  const [locked, setLocked] = useState(false);
   const [source, setSource] = useState("");
   const [client, setClient] = useState("");
   const [issue, setIssue] = useState(issues?.[0] ?? "");
@@ -27,6 +28,7 @@ export function ShelfSearch({kind, watch, revision, issues}: Pick<Search, "kind"
       const api = await authenticatedApiClient();
       const {data} = await api.GET("/api/v1/acquisition/connections", {cache:"no-store"});
       if (!data) throw Error();
+      setLocked(!!data.clients_read_only);
       setConnections(data.items?.filter(c => c.is_enabled) ?? []);
     } catch {
       setError("Could not load connections.");
@@ -56,7 +58,7 @@ export function ShelfSearch({kind, watch, revision, issues}: Pick<Search, "kind"
   return <details onToggle={event => {if (event.currentTarget.open && !connections && !busy) void load()}}>
     <summary>Find a release</summary>
     {error && <p role="alert">{error}</p>}
-    {connections && (!clients.length || !sources.length ? <small>Enable a Torznab or torrent RSS source and writable Deluge in Connections.</small> : <>
+    {connections && (locked ? <small>Download submissions are disabled by the operator.</small> : !clients.length || !sources.length ? <small>Enable a Torznab or torrent RSS source and writable Deluge in Connections.</small> : <>
       {issues && <SelectField aria-label="Missing issue" value={issue} disabled={busy}
         onValueChange={value => {setIssue(value); setResult(undefined)}}>
         {issues.map(number => <SelectItem key={number} value={number}>{number}</SelectItem>)}

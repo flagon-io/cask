@@ -37,6 +37,8 @@ await request("/api/auth/sign-up/email",{
 },200,{"X-Cask-Setup-Token":setup});
 token = (await request("/api/auth/token")).token;
 assert.ok(token);
+assert.equal((await request("/api/v1/catalog/connections")).managers_read_only,true);
+assert.equal((await request("/api/v1/acquisition/connections")).clients_read_only,true);
 const apiKey = randomUUID();
 const inventories = {
   "/radarr/api/v3/movie":[{id:1,title:"Film",tmdbId:100,monitored:true,hasFile:false}],

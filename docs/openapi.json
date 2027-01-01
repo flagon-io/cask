@@ -773,6 +773,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "clients_read_only": {
+            "description": "The operator has blocked new download submissions and cross-seeding for all clients. Existing saved permissions are inactive.",
+            "type": "boolean"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AcquisitionConnection"
@@ -2406,6 +2410,10 @@
               "array",
               "null"
             ]
+          },
+          "managers_read_only": {
+            "description": "The operator blocks delegation to Radarr and Sonarr, including queued creates.",
+            "type": "boolean"
           }
         },
         "required": [

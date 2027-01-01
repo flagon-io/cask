@@ -2892,6 +2892,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AcquisitionConnections.json
              */
             readonly $schema?: string;
+            /** @description The operator has blocked new download submissions and cross-seeding for all clients. Existing saved permissions are inactive. */
+            clients_read_only?: boolean;
             items: components["schemas"]["AcquisitionConnection"][] | null;
         };
         AcquisitionProbe: {
@@ -3470,6 +3472,8 @@ export interface components {
              */
             readonly $schema?: string;
             connections: components["schemas"]["Connection"][] | null;
+            /** @description The operator blocks delegation to Radarr and Sonarr, including queued creates. */
+            managers_read_only?: boolean;
         };
         ConnectionRemoval: {
             /**

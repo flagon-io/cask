@@ -53,7 +53,7 @@ func connection(source SourceConfig) contract.Connection {
 func (s *Service) Connections() contract.ConnectionList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.ConnectionList{Connections: make([]contract.Connection, 0, len(s.config.Sources))}
+	out := contract.ConnectionList{ManagersReadOnly: s.managersReadOnly, Connections: make([]contract.Connection, 0, len(s.config.Sources))}
 	for _, source := range s.config.Sources {
 		out.Connections = append(out.Connections, connection(source))
 	}

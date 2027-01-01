@@ -119,6 +119,7 @@ services:
     <<: *cask
     environment:
       CASK_MODE: acquisition
+      CASK_CLIENTS_READ_ONLY: "${CASK_CLIENTS_READ_ONLY:-false}"
       CASK_ACQUISITION_ADDR: ":8084"
       CASK_ACQUISITION_FILE: /acquisition/state.json
       CASK_INTERNAL_TOKEN_FILE: /internal/token

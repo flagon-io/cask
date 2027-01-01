@@ -49,19 +49,20 @@ type state struct {
 	Connections []savedConnection        `json:"connections"`
 }
 type Service struct {
-	catalogTarget *url.URL
-	cross         *crossSeeds
-	rssMu         sync.Mutex
-	rssHistory    map[string]rssSnapshot
-	healthMu      sync.Mutex
-	healthSaved   time.Time
-	health        map[string]contract.SourceHealth
-	writeMu       sync.Mutex
-	receipts      []dispatchReceipt // protected by writeMu
-	mu            sync.Mutex
-	path          string
-	state         state
-	registry      *adapter.Registry
+	clientsReadOnly bool
+	catalogTarget   *url.URL
+	cross           *crossSeeds
+	rssMu           sync.Mutex
+	rssHistory      map[string]rssSnapshot
+	healthMu        sync.Mutex
+	healthSaved     time.Time
+	health          map[string]contract.SourceHealth
+	writeMu         sync.Mutex
+	receipts        []dispatchReceipt // protected by writeMu
+	mu              sync.Mutex
+	path            string
+	state           state
+	registry        *adapter.Registry
 	// Serialize queue refreshes so polling clients cannot multiply legacy login attempts.
 	queueMu         sync.Mutex
 	history         []savedChange
@@ -83,6 +84,15 @@ func OpenWithAdapters(path string, drivers ...adapter.Adapter) (*Service, error)
 		return nil, err
 	}
 	s := &Service{health: make(map[string]contract.SourceHealth), path: path, state: state{Connections: []savedConnection{}}, registry: registry}
+	// Apply before loading saved clients. A previously writable connection
+	// or an in-flight approval cannot override the operator at runtime.
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CASK_CLIENTS_READ_ONLY"))) {
+	case "", "false":
+	case "true":
+		s.clientsReadOnly = true
+	default:
+		return nil, errors.New("CASK_CLIENTS_READ_ONLY must be true or false")
+	}
 	if path == "" {
 		return s, nil
 	}
@@ -279,7 +289,7 @@ func writeSnapshot(path string, data []byte) error {
 func (s *Service) Connections() contract.AcquisitionConnections {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := contract.AcquisitionConnections{Items: make([]contract.AcquisitionConnection, 0, len(s.state.Connections))}
+	out := contract.AcquisitionConnections{ClientsReadOnly: s.clientsReadOnly, Items: make([]contract.AcquisitionConnection, 0, len(s.state.Connections))}
 	for _, c := range s.state.Connections {
 		out.Items = append(out.Items, s.withHealth(c).publicConnection())
 	}
@@ -298,6 +308,14 @@ func (s *Service) connection(id string) (savedConnection, bool) {
 func (s *Service) Put(id string, in contract.AcquisitionConnectionWrite) (contract.AcquisitionConnection, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	if s.clientsReadOnly {
+		if in.AllowSubmissions || in.Kind == "deluge" && in.ReadOnlyDeluge != nil && !*in.ReadOnlyDeluge {
+			return contract.AcquisitionConnection{}, fail(400, "Download submissions are disabled by CASK_CLIENTS_READ_ONLY.")
+		}
+		if in.Kind == "deluge" {
+			in.ReadOnlyDeluge = new(true)
+		}
+	}
 	if !ident.ValidV7(id) || in.Revision < 0 || in.ClearSecret && (in.Secret != "" || in.RSSCookie != "") || in.Secret != "" && in.RSSCookie != "" {
 		return contract.AcquisitionConnection{}, fail(400, "Invalid connection update")
 	}

@@ -125,6 +125,9 @@ func (s *Service) submitOnce(in contract.MovieDispatch, c savedConnection, add f
 }
 
 func (s *Service) submitReceipt(in contract.MovieDispatch, c savedConnection, record dispatchReceipt, add func() contract.MovieResult) contract.MovieResult {
+	if s.clientsReadOnly {
+		return contract.MovieResult{Status: "blocked", Message: "Download client submissions are disabled."}
+	}
 	if in.DispatchID != "" {
 		record.ID, record.Identity, record.Binding = in.DispatchID, receiptIdentity(in), c.binding()
 		next := append([]dispatchReceipt{record}, s.receipts...)

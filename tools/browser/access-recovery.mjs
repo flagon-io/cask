@@ -8,6 +8,7 @@ import {button,run,session,shutdown,startCask} from "./transfer-setup.mjs";
 let browser;
 try {
   run("node",["arr-fixture.mjs"]);
+  process.env.CASK_CLIENTS_READ_ONLY="true";
   const app=await startCask(2);
   browser=await chromium.launch({executablePath:"/usr/bin/chromium"});
   const owner=await session(browser,true);
@@ -125,6 +126,17 @@ try {
 
   const base=new URL(owner.url()).origin;
   await checkHealth(owner,base);
+  await owner.goto(base+"/#setup");
+  await owner.getByText(/Manager writes and new downloads are blocked/).waitFor();
+  await owner.getByRole("button",{name:/5.*Review/}).click();
+  await owner.getByText("Writes blocked",{exact:true}).waitFor();
+  await owner.getByText("Submissions blocked",{exact:true}).waitFor();
+  await owner.getByRole("button",{name:/2.*Downloads/}).click();
+  await owner.getByText(/Download clients are read-only/).waitFor();
+  await button(owner,"Add download client").click();
+  assert.equal(await owner.getByLabel("Allow new downloads").count(),0);
+  assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  console.log("PASS: startup guards appear in mobile setup and client editors cannot grant submissions");
   await testRequestPlaybackScope(member.context(),base);
 } finally {
   shutdown();

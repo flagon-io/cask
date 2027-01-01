@@ -28,6 +28,44 @@ func put(t *testing.T, s *Service, kind, endpoint, username, secret string) cont
 	}
 	return c
 }
+func TestOperatorLocksAllClients(t *testing.T) {
+	t.Setenv("CASK_CLIENTS_READ_ONLY", "invalid")
+	if _, err := Open(""); err == nil {
+		t.Fatal("invalid guard ignored")
+	}
+	t.Setenv("CASK_CLIENTS_READ_ONLY", "true")
+	path := filepath.Join(t.TempDir(), "clients.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"deluge", "qbittorrent", "transmission", "nzbget", "sabnzbd"} {
+		c := savedConnection{AcquisitionConnection: contract.AcquisitionConnection{Kind: kind, Enabled: true, AllowSubmissions: true}}
+		if s.canSubmit(c) {
+			t.Fatal(kind)
+		}
+		if got := s.submitOnce(contract.MovieDispatch{}, c, func() contract.MovieResult {
+			t.Fatal("client contacted under guard", kind)
+			return contract.MovieResult{}
+		}); got.Status != "blocked" {
+			t.Fatal(kind)
+		}
+		id, _ := ident.NewV7()
+		config := contract.AcquisitionConnectionConfig{Name: kind, Kind: kind, URL: "http://fixture", Enabled: true, Secret: "example", AllowSubmissions: kind != "deluge", ReadOnlyDeluge: new(false)}
+		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err == nil {
+			t.Fatal("saved a grant", kind)
+		}
+	}
+	if !put(t, s, "deluge", "http://fixture", "", "fixture").ReadOnlyDeluge {
+		t.Fatal("new client was writable")
+	}
+	t.Setenv("CASK_CLIENTS_READ_ONLY", "false")
+	reopened, err := Open(path)
+	if err != nil || len(reopened.movieEndpoints().Clients) != 0 {
+		t.Fatal("observed queue gained access after restart", err)
+	}
+}
+
 func TestDelugeReadOnlyPermission(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	s, err := Open(path)
