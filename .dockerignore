@@ -3,6 +3,7 @@
 **/node_modules
 **/.next
 **/.cask
+**/.private
 **/*.tsbuildinfo
 .env
 config
