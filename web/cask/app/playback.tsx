@@ -117,7 +117,11 @@ export function DirectPlay({
   title,
   lookup,
   resumeTrack,
+  season,
+  startEpisode,
 }: {
+  season?: number;
+  startEpisode?: number;
   resumeTrack?: string;
   title: string;
   lookup?: string;
@@ -126,6 +130,8 @@ export function DirectPlay({
   return allowed && lookup ? (
     <LocalTitle
       resumeTrack={resumeTrack}
+      season={season}
+      startEpisode={startEpisode}
       key={lookup}
       title={title}
       lookup={lookup}

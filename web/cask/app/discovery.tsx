@@ -159,7 +159,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
-  async function request(media:Media,watchNow=false) {
+  async function request(media:Media,watchNow=false,watchEpisode?:{season:number;episode:number;title:string}) {
     if(!policy||policy==="disabled"||pending!==undefined)return;
     setPending(media.tmdbId);setNotice("");setDetailError("");
     try {
@@ -172,13 +172,14 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         setSelected(undefined);
         return;
       }
-      const {data,error,response}=await c.POST("/api/v1/requests",{body:{request_quality:requestQuality,kind:media.kind,tmdbId:media.tmdbId,season,subtitle_requirements:subtitles.length?subtitles:undefined}});
+      const {data,error,response}=await c.POST("/api/v1/requests",{body:{request_quality:requestQuality,kind:media.kind,tmdbId:media.tmdbId,season:watchEpisode?.season??season,subtitle_requirements:subtitles.length?subtitles:undefined}});
       if(data){
         if(data.season===undefined)setRequested(prev=>({...prev,[mediaKey(media)]:data.status}));
         const title=media.title+(data.season===undefined?"":" · "+seasonName(data.season));
         setNotice(data.status==="approved"?`${title} was automatically approved.`:`Requested ${title}.`);
         setSelected(undefined);
-        if(watchNow && media.kind==="movie")play?.({request:data.id,title:media.title,tmdb:media.tmdbId});
+        if(watchEpisode)play?.({request:data.id,tmdb:media.tmdbId,...watchEpisode});
+        else if(watchNow && media.kind==="movie")play?.({request:data.id,title:media.title,tmdb:media.tmdbId});
       } else setDetailError(error?.detail??(response.status===409?"This title is already requested or available.":"Could not create request."));
     } catch {setDetailError("Could not reach the request service.");}
     finally {setPending(undefined);}
@@ -301,7 +302,9 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         {policy&&policy!=="disabled"&&!detail?.request_blocked&&!activeRequest&&!movieAvailable&&!held&&
           <RequestSubtitles key={mediaKey(selected)} subject={viewer.subject} rules={subtitles} change={setSubtitles} busy={pending!==undefined}/>}
         {play && detail && !detailLoading && !detail.request_blocked && !movieAvailable && streamMode && streamMode!=="disabled" &&
-          <StreamPicker key={"stream-"+mediaKey(detail)} media={detail} mode={streamMode} season={season} close={()=>setSelected(undefined)}/>}
+          <StreamPicker key={"stream-"+mediaKey(detail)} media={detail} mode={streamMode} season={season}
+            keep={streamMode==="auto_approve" && policy && policy!=="disabled" && !batch && !activeRequest && !held && pending===undefined?
+              episode=>void request(detail,true,episode):undefined} close={()=>setSelected(undefined)}/>}
         <div className="title-actions">
           {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||held||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}

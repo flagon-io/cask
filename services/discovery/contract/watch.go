@@ -1,6 +1,7 @@
 package contract
 
 type MovieWatch struct {
+	Retained  bool     `json:"retained,omitempty" doc:"Playback joined an existing approved download."`
 	NextCheck string   `json:"next_check,omitempty" format:"date-time" doc:"Next scheduled search or transfer check."`
 	Sources   int      `json:"sources,omitempty" doc:"Number of sources configured for this search."`
 	Searches  int      `json:"searches,omitempty" doc:"Completed search attempts for this job."`

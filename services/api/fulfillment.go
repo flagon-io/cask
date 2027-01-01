@@ -95,6 +95,11 @@ type ChooseTorrentVideoInput struct {
 	FollowTorrentInput
 	Body contract.TorrentVideoChoice
 }
+type watchRequestInput struct {
+	FulfillmentRequestInput
+	Season  string `query:"season" required:"false" pattern:"^(0|[1-9][0-9]{0,2})$" doc:"Season, including zero for specials. Supply with episode."`
+	Episode string `query:"episode" required:"false" pattern:"^[1-9][0-9]{0,3}$" doc:"Exact episode within this requested series or season."`
+}
 type FulfillmentRequestInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
@@ -250,20 +255,35 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "start-search"), "PUT", i.Authorization, contract.StartSearchWrite{StartSearch: i.Body, Revision: revision}, true)
 	})
-	huma.Register(hapi, op("watch-movie-request", "GET", "/api/v1/requests/{id}/watch", "Follow a movie request while waiting to watch"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.MovieWatch], error) {
-		p, err := verifier.Verify(ctx, i.Authorization)
-		if err != nil {
-			return nil, huma.Error401Unauthorized("Sign in to watch")
+	for _, method := range []string{"GET", "PUT"} {
+		operation := op("watch-movie-request", method, "/api/v1/requests/{id}/watch", "Follow a movie or requested episode until it is playable")
+		if method == "PUT" {
+			operation.OperationID = "follow-request-playback"
+			operation.Summary = "Follow playback and prioritize an eligible search for 15 seconds"
+			operation.DefaultStatus = 200
 		}
-		if !cfg.canPlay(p) {
-			return nil, huma.Error403Forbidden("Playback access required")
-		}
-		h := http.Header{}
-		h.Set("X-Cask-Subject", p.Subject)
-		h.Set("X-Cask-Admin", strconv.FormatBool(cfg.isAdmin(p)))
-		h.Set("X-Cask-Catalog-Access", "true")
-		return requestService[contract.MovieWatch](ctx, client, cfg, discoveryBase.JoinPath("v1", "requests", i.ID, "watch"), "GET", nil, h, "Discovery")
-	})
+		huma.Register(hapi, operation, func(ctx context.Context, i *watchRequestInput) (*connectionOutput[contract.MovieWatch], error) {
+			p, err := verifier.Verify(ctx, i.Authorization)
+			if err != nil {
+				return nil, huma.Error401Unauthorized("Sign in to watch")
+			}
+			if !cfg.canPlay(p) {
+				return nil, huma.Error403Forbidden("Playback access required")
+			}
+			h := http.Header{}
+			h.Set("X-Cask-Subject", p.Subject)
+			h.Set("X-Cask-Admin", strconv.FormatBool(cfg.isAdmin(p)))
+			h.Set("X-Cask-Catalog-Access", "true")
+			target := discoveryBase.JoinPath("v1", "requests", i.ID, "watch")
+			if (i.Season == "") != (i.Episode == "") {
+				return nil, huma.Error400BadRequest("Select a season and episode")
+			}
+			if i.Episode != "" {
+				target.RawQuery = url.Values{"season": {i.Season}, "episode": {i.Episode}}.Encode()
+			}
+			return requestService[contract.MovieWatch](ctx, client, cfg, target, method, nil, h, "Discovery")
+		})
+	}
 	huma.Register(hapi, op("get-request-file", "GET", "/api/v1/requests/{id}/file", "Verify an imported movie and its original download"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.RequestFile], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err

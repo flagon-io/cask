@@ -16,7 +16,7 @@ async function auth(page){
   const {token}=await (await page.request.get(base+"/api/auth/token")).json();
   return {Authorization:"Bearer "+token};
 }
-async function play(item){
+async function play(item,retained=false){
   await member.getByText("Buffering start and index",{exact:true}).waitFor({timeout:35000});
   await member.getByText("Looking for peers",{exact:true}).waitFor();
   assert.equal(item.fetches,1);
@@ -25,7 +25,7 @@ async function play(item){
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0.4,null,{timeout:25000});
   assert.ok(item.bytesSent>0 && item.bytesSent<video.length);
   assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  assert.equal((await readdir("/state")).filter(f=>f.endsWith(".torrent")).length,0);
+  assert.equal((await readdir("/state")).filter(f=>f.endsWith(".torrent")).length,retained?1:0);
   const src=await member.locator("video").evaluate(v=>v.currentSrc);
   await member.keyboard.press("Escape");
   await member.locator("video").waitFor({state:"detached"});
@@ -52,6 +52,53 @@ try{
   assert.equal(policy.stream_policy,"auto_approve");
   assert.equal(policy.memberDefault,"auto_approve");
   assert.equal(policy.adminAutoApprove,true);
+  if(process.argv.includes("--keep-episode"))await keepEpisode();
+  else await temporaryStreams(owner);
+} catch(error) {
+  if(member)console.log("Player",await member.locator(".watch-session").allInnerTexts());
+  throw error;
+} finally{
+  peer?.close();
+  server.close();
+  await browser?.close();
+  shutdown();
+}
+
+async function keepEpisode(){
+  const account=await auth(member);
+  await button(member,"Series").click();
+  await button(member,"Details for Fixture Discovery Series").click();
+  await button(member,"Stream an episode").click();
+  await choose(member.getByRole("combobox",{name:"Streaming season"}),"2");
+  await button(member,"Request season and watch").first().click();
+  await member.getByRole("heading",{name:/Fixture Discovery Series.*S02E01/}).waitFor();
+  const src=await play(episode,true);
+  const list=await (await member.request.get(base+"/api/v1/requests",{headers:account})).json();
+  assert.equal(list.total,1);
+  assert.equal(list.items[0].season,2);
+  const state=base+"/api/v1/requests/"+list.items[0].id+"/watch";
+  assert.equal((await member.request.get(state+"?season=1&episode=1",{headers:account})).status(),404);
+  assert.equal((await member.request.get(state+"?episode=1",{headers:account})).status(),400);
+  const watch=await (await member.request.get(state+"?season=2&episode=1",{headers:account})).json();
+  assert.ok(src.endsWith("/"+watch.transfer+"/stream"));
+  assert.ok((await readdir("/state")).includes(episode.hash+".torrent"));
+  await member.goto(base+"/#requests");
+  await member.reload();
+  await button(member,"Episode history").click();
+  await member.locator("summary").filter({hasText:"S02E01"}).first().click();
+  await button(member,"Watch S02E01 when ready").click();
+  await member.locator("video").waitFor({timeout:15000});
+  await member.keyboard.press("Escape");
+  await member.locator("video").waitFor({state:"detached"});
+  const ticket=await (await member.request.post(base+"/api/v1/streams",{headers:account,data:{kind:"series",tmdb_id:2000,season:2,episode:1}})).json();
+  const joined=await (await member.request.post(base+"/api/v1/streams/"+ticket.id+"/start",{headers:account})).json();
+  assert.equal(joined.retained,true);
+  assert.equal(joined.transfer,watch.transfer);
+  assert.equal(episode.fetches,1);
+  console.log("PASS: requested episode plays before completion, reopens from Requests and reuses the same transfer");
+}
+
+async function temporaryStreams(owner){
   const search=member.waitForRequest(r=>r.url().endsWith("/start"));
   await button(row(member),"Stream Fixture Automatic Movie now").click();
   await search;
@@ -99,12 +146,4 @@ try{
   assert.ok((await readdir("/state")).includes(movie.hash+".torrent"));
   assert.ok(!(await readdir("/state")).includes(episode.hash+".torrent"));
   console.log("PASS: stream-only override retains automatic downloads for explicit library requests");
-} catch(error) {
-  if(member)console.log("Player",await member.locator(".watch-session").allInnerTexts());
-  throw error;
-} finally{
-  peer?.close();
-  server.close();
-  await browser?.close();
-  shutdown();
 }

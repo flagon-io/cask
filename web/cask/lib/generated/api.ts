@@ -2550,9 +2550,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Follow a movie request while waiting to watch */
+        /** Follow a movie or requested episode until it is playable */
         get: operations["watch-movie-request"];
-        put?: never;
+        /** Follow playback and prioritize an eligible search for 15 seconds */
+        put: operations["follow-request-playback"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6599,6 +6600,8 @@ export interface components {
             next_check?: string;
             /** Format: double */
             progress?: number;
+            /** @description Playback joined an existing approved download. */
+            retained?: boolean;
             /**
              * Format: int64
              * @description Completed search attempts for this job.
@@ -28914,7 +28917,132 @@ export interface operations {
     };
     "watch-movie-request": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Season, including zero for specials. Supply with episode. */
+                season?: string;
+                /** @description Exact episode within this requested series or season. */
+                episode?: string;
+            };
+            header?: {
+                "If-Match"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovieWatch"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "follow-request-playback": {
+        parameters: {
+            query?: {
+                /** @description Season, including zero for specials. Supply with episode. */
+                season?: string;
+                /** @description Exact episode within this requested series or season. */
+                episode?: string;
+            };
             header?: {
                 "If-Match"?: string;
             };

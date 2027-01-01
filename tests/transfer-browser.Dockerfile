@@ -40,6 +40,11 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tools/browser/engine-mkv.mjs ./
 RUN --network=none timeout 150s node engine-mkv.mjs --engine && touch /tmp/engine-mkv.ok
 
+FROM engine-base AS engine-request
+ENV CASK_INITIAL_APPROVAL=auto_approve
+COPY tools/browser/engine-instant.mjs ./
+RUN --network=none timeout 170s node engine-instant.mjs --engine --keep-episode && touch /tmp/engine-request.ok
+
 FROM engine-base AS engine-instant
 ENV CASK_INITIAL_APPROVAL=auto_approve
 COPY tools/browser/engine-instant.mjs ./
@@ -50,6 +55,7 @@ COPY tools/browser/engine.mjs ./
 RUN --network=none timeout 180s node engine.mjs --engine
 COPY --from=engine-mkv /tmp/engine-mkv.ok /tmp/engine-mkv.ok
 COPY --from=engine-instant /tmp/engine-instant.ok /tmp/engine-instant.ok
+COPY --from=engine-request /tmp/engine-request.ok /tmp/engine-request.ok
 
 FROM browser AS restricted
 COPY tools/browser/restricted.mjs ./

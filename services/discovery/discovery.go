@@ -84,6 +84,8 @@ type Service struct {
 	conversionID       string
 	conversionProgress *contract.ConversionProgress
 	turns              workerRotation
+	watching           map[string]time.Time
+	regularTurn        map[string]bool
 	checking           bool
 	roots              importRoots
 	acquisition        *url.URL
@@ -888,14 +890,26 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, out, err)
 		})
 	}
-	register("GET /v1/requests/{id}/watch", false, func(w http.ResponseWriter, r *http.Request, a actor) {
-		if !canViewCatalog(r.Context()) {
-			response(w, nil, failure(403, "Library access required"))
-			return
-		}
-		out, err := s.watchMovie(a, r.PathValue("id"))
-		response(w, out, err)
-	})
+	for _, method := range []string{"GET", "PUT"} {
+		register(method+" /v1/requests/{id}/watch", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+			if !canViewCatalog(r.Context()) {
+				response(w, nil, failure(403, "Library access required"))
+				return
+			}
+			var ep *episodeNumber
+			if r.URL.Query().Has("episode") || r.URL.Query().Has("season") {
+				season, e1 := param(r, "season", -1, 0, 999)
+				episode, e2 := param(r, "episode", -1, 1, 9999)
+				if e1 != nil || e2 != nil || season < 0 || episode < 1 {
+					response(w, nil, failure(400, "Select a season and episode"))
+					return
+				}
+				ep = &episodeNumber{season, episode}
+			}
+			out, err := s.followRequest(a, r.PathValue("id"), ep, method == "PUT")
+			response(w, out, err)
+		})
+	}
 	register("GET /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, err := param(r, "offset", 0, 0, maxRequests)
 		if err != nil {

@@ -9880,6 +9880,10 @@
             "format": "double",
             "type": "number"
           },
+          "retained": {
+            "description": "Playback joined an existing approved download.",
+            "type": "boolean"
+          },
           "searches": {
             "description": "Completed search attempts for this job.",
             "format": "int64",
@@ -43581,6 +43585,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Season, including zero for specials. Supply with episode.",
+            "explode": false,
+            "in": "query",
+            "name": "season",
+            "schema": {
+              "description": "Season, including zero for specials. Supply with episode.",
+              "pattern": "^(0|[1-9][0-9]{0,2})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact episode within this requested series or season.",
+            "explode": false,
+            "in": "query",
+            "name": "episode",
+            "schema": {
+              "description": "Exact episode within this requested series or season.",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -43707,7 +43733,178 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Follow a movie request while waiting to watch",
+        "summary": "Follow a movie or requested episode until it is playable",
+        "tags": [
+          "Fulfillment"
+        ]
+      },
+      "put": {
+        "operationId": "follow-request-playback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Season, including zero for specials. Supply with episode.",
+            "explode": false,
+            "in": "query",
+            "name": "season",
+            "schema": {
+              "description": "Season, including zero for specials. Supply with episode.",
+              "pattern": "^(0|[1-9][0-9]{0,2})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact episode within this requested series or season.",
+            "explode": false,
+            "in": "query",
+            "name": "episode",
+            "schema": {
+              "description": "Exact episode within this requested series or season.",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovieWatch"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Failed"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Follow playback and prioritize an eligible search for 15 seconds",
         "tags": [
           "Fulfillment"
         ]
