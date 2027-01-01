@@ -19,11 +19,18 @@ export async function testRequestPlaybackScope(context, base) {
       subtitle_requirements:season===2?[{language:"fr",kind:"full"},{language:"fr",kind:"forced"}]:undefined,
     }));
     await page.route("**/api/v1/requests?*",route=>route.fulfill({json:{items,total:items.length}}));
-    await page.route("**/api/v1/playback/titles/series-2000",route=>route.fulfill({json:{tracks}}));
+    let playlists=0, denied=false, recovered=false;
+    await page.route("**/api/v1/playback/titles/series-2000",route=>{
+      playlists++;
+      if(denied)return route.fulfill({status:403,json:{}});
+      if(playlists===1)return route.fulfill({status:503,json:{}});
+      return route.fulfill({json:{tracks}});
+    });
     await page.route("**/api/v1/playback/files/*/format",route=>{
       const id=new URL(route.request().url()).pathname.split("/").at(-2);
       probes.push(id);
-      if(id===tracks[4].id)return route.fulfill({status:503,json:{detail:"Probe failed"}});
+      if(probes.length===1)return route.abort("failed");
+      if(id===tracks[4].id && !recovered)return route.fulfill({status:503,json:{detail:"Probe failed"}});
       const subtitles=id===tracks[2].id?[{id:"a",language:"fr-ca",format:"srt",variant:"forced"}]:
         id===tracks[3].id?[{id:"b",language:"fra",format:"vtt"}]:[];
       return route.fulfill({json:{mime:"video/webm",video:"vp9",audio:"opus",subtitles,subtitle_search:true}});
@@ -43,7 +50,18 @@ export async function testRequestPlaybackScope(context, base) {
       assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
       await dialog.getByRole("button",{name:"Close playback options"}).click();
     }
-    assert.deepEqual(probes,[tracks[0].id,tracks[1].id]);
+    assert.equal(playlists,4);
+    assert.deepEqual(probes,[tracks[0].id,tracks[0].id,tracks[1].id]);
+    probes.shift();
+    denied=true;
+    await options.first().click();
+    await page.getByText("Could not check local playback.").waitFor();
+    assert.equal(playlists,5);
+    denied=false;
+    await page.getByRole("button",{name:"Check playback again"}).click();
+    await page.getByRole("button",{name:"Watch in Cask"}).waitFor();
+    await page.getByRole("button",{name:"Close playback options"}).click();
+    probes.pop();
     const seasonTwo=page.locator(".request-row").filter({hasText:"Season fixture · Season 2"});
     await seasonTwo.getByRole("button",{name:"Playback",exact:true}).click();
     const dialog=page.getByRole("dialog",{name:"Request playback"});
@@ -58,7 +76,12 @@ export async function testRequestPlaybackScope(context, base) {
     await choose(dialog.getByLabel("Episode to play"),"2");
     await coverage.getByText(/Could not check subtitles/).waitFor();
     assert.equal(await coverage.getByText(/Available|Missing/).count(),0);
-    assert.deepEqual(probes,tracks.map(t=>t.id));
+    assert.deepEqual(probes,[...tracks.map(t=>t.id),tracks[4].id]);
+    recovered=true;
+    await dialog.getByRole("button",{name:"Retry video check"}).click();
+    await dialog.getByRole("button",{name:"Watch in Cask"}).waitFor();
+    assert.equal(probes.at(-1),tracks[4].id);
+    console.log("PASS: interrupted playback reads recovered once, denied access stayed denied and manual retry kept the selected episode");
     await dialog.getByRole("button",{name:"Close playback options"}).click();
     console.log("PASS: per-episode subtitle checks distinguish forced, dialogue and unavailable files");
     await page.route("**/api/v1/me",async route=>route.fulfill({json:{...(await (await route.fetch()).json()),admin:false,catalogAccess:true,playback_access:false}}));

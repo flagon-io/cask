@@ -173,6 +173,24 @@ export function RequestPlayback({item, episode}: {
   </>;
 }
 
+// A restart can interrupt either read. Recreate the authenticated client on
+// retry and never retry a denied request, missing file or a progress write.
+async function playbackRead<T extends { response: Response }>(
+  signal: AbortSignal,
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    const result = await read();
+    if (![408, 500, 502, 503, 504].includes(result.response.status)) return result;
+  } catch (error) {
+    if (signal.aborted || !(error instanceof TypeError)) throw error;
+  }
+  signal.throwIfAborted();
+  await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 300));
+  signal.throwIfAborted();
+  return read();
+}
+
 function LocalTitle({
   title,
   lookup,
@@ -205,6 +223,8 @@ function LocalTitle({
   const [error, setError] = useState("");
   const [restart, setRestart] = useState(false);
   const [privateSession, setPrivateSession] = useState(false);
+  const [playlistAttempt, retryPlaylist] = useState(0);
+  const [formatAttempt, retryFormat] = useState(0);
   const t = tracks?.[index];
   const next = tracks ? nextIndex(tracks, index) : -1;
   const resume = t?.progress && !t.progress.completed ? t.progress.seconds : 0;
@@ -214,12 +234,12 @@ function LocalTitle({
     const ctrl = new AbortController();
     void (async () => {
       try {
-        const client = await authenticatedApiClient();
-        const { data } = await client.GET("/api/v1/playback/titles/{key}", {
-          params: { path: { key: lookup } },
-          cache: "no-store",
-          signal: ctrl.signal,
-        });
+        const { data } = await playbackRead(ctrl.signal, async () =>
+          (await authenticatedApiClient()).GET("/api/v1/playback/titles/{key}", {
+            params: { path: { key: lookup } },
+            cache: "no-store",
+            signal: ctrl.signal,
+          }));
         if (ctrl.signal.aborted) return;
         if (!data) throw Error();
         const matches = season === undefined ? data.tracks :
@@ -241,7 +261,7 @@ function LocalTitle({
       }
     })();
     return () => ctrl.abort();
-  }, [lookup, resumeTrack, season, startEpisode]);
+  }, [lookup, resumeTrack, season, startEpisode, playlistAttempt]);
 
   const id = t?.id;
   const container = t?.container;
@@ -250,12 +270,12 @@ function LocalTitle({
     const ctrl = new AbortController();
     void (async () => {
       try {
-        const c = await authenticatedApiClient();
-        const { data } = await c.GET("/api/v1/playback/files/{id}/format", {
-          params: { path: { id } },
-          cache: "no-store",
-          signal: ctrl.signal,
-        });
+        const { data } = await playbackRead(ctrl.signal, async () =>
+          (await authenticatedApiClient()).GET("/api/v1/playback/files/{id}/format", {
+            params: { path: { id } },
+            cache: "no-store",
+            signal: ctrl.signal,
+          }));
         if (ctrl.signal.aborted) return;
         if (!data) throw Error();
         const available = compatible({ id, container, bytes: 0 }, data);
@@ -279,9 +299,14 @@ function LocalTitle({
       }
     })();
     return () => ctrl.abort();
-  }, [id, container]);
+  }, [id, container, formatAttempt]);
 
-  if (error) return <small role="status">{error}</small>;
+  const checkAgain = <Button variant="secondary" onClick={() => {
+    setError("");
+    setTracks(undefined);
+    retryPlaylist(n => n + 1);
+  }}>Check playback again</Button>;
+  if (error) return <><small role="status">{error}</small>{checkAgain}</>;
   if (!tracks)
     return (
       <div
@@ -290,7 +315,7 @@ function LocalTitle({
         role="status"
       />
     );
-  if (!t) return emptyMessage ? <p role="status">{emptyMessage}</p> : null;
+  if (!t) return emptyMessage ? <><p role="status">{emptyMessage}</p>{checkAgain}</> : null;
   function saved(id: string, progress: Progress) {
     setTracks((prev) =>
       prev?.map((v) => (v.id === id ? { ...v, progress } : v)),
@@ -402,7 +427,12 @@ function LocalTitle({
         </div>
         </>
       ) : (
-        <><small role="status">{format.message}</small>{manage}</>
+        <><small role="status">{format.message}</small>
+          {format.subtitles === undefined && <Button variant="secondary" onClick={() => {
+            setFormat(undefined);
+            retryFormat(n => n + 1);
+          }}>Retry video check</Button>}
+          {manage}</>
       )}
       {playing && (
         <Player
