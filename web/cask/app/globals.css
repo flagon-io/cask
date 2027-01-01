@@ -941,3 +941,7 @@ body:has(dialog[open]) {overflow:hidden}
 .seed-rule { display:grid; gap:1rem; min-width:0; padding-block:1rem; border-block-start:1px solid var(--border); }
 .seed-rule label { min-width:0; }
 .seed-status { display:grid; justify-items:start; gap:.25rem; margin-block:.5rem; max-width:15rem; white-space:normal; }
+
+.watch-buffer { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+.watch-session .watch-buffer span { margin-left:auto; font-size:.875rem; color:var(--muted-foreground); }
+.watch-session [role=status] { display:grid; gap:.65rem; }

@@ -69,6 +69,7 @@ type state struct {
 	Policy           contract.RequestPolicy                `json:"policy"`
 	Outbox           []notifications.Event                 `json:"outbox,omitempty"`
 	Routes           map[string]contract.FulfillmentRoute  `json:"fulfillment_routes,omitempty"`
+	PlaybackLinks    []catalog.PlaybackLink                `json:"playback_links,omitempty"`
 	Jobs             map[string]fulfillmentJob             `json:"fulfillment_jobs,omitempty"`
 }
 
@@ -866,6 +867,14 @@ func (s *Service) Handler(token string) http.Handler {
 			response(w, out, err)
 		})
 	}
+	register("GET /v1/requests/{id}/watch", false, func(w http.ResponseWriter, r *http.Request, a actor) {
+		if !canViewCatalog(r.Context()) {
+			response(w, nil, failure(403, "Library access required"))
+			return
+		}
+		out, err := s.watchMovie(a, r.PathValue("id"))
+		response(w, out, err)
+	})
 	register("GET /v1/requests", false, func(w http.ResponseWriter, r *http.Request, a actor) {
 		offset, err := param(r, "offset", 0, 0, maxRequests)
 		if err != nil {

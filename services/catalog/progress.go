@@ -73,7 +73,7 @@ func (s *Service) progressStore() (*sql.DB, error) {
 		_, err = db.Exec(subtitleJobSchema + subtitleAutomationSchema + subtitleIdentitySchema)
 	}
 	if err == nil && version <= 1 {
-		_, err = db.Exec(viewingSchema + collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
+		_, err = db.Exec(transferSchema + viewingSchema + collectionSchema + ";" + publicationSchema + ";" + libraryRulesSchema)
 	}
 	if err != nil || version > 1 {
 		db.Close()
@@ -120,6 +120,9 @@ func (s *Service) loadProgress(subject string, tracks []contract.PlaybackTrack) 
 }
 
 func (s *Service) savePosition(subject, id string, in contract.PlaybackWrite) (contract.PlaybackProgress, error) {
+	return s.writePosition(subject, id, in, false)
+}
+func (s *Service) writePosition(subject, id string, in contract.PlaybackWrite, transfer bool) (contract.PlaybackProgress, error) {
 	var p contract.PlaybackProgress
 	if !(in.Duration > 0 && in.Duration <= 604800 && in.Seconds >= 0 && in.Seconds <= in.Duration) || in.Revision < 0 {
 		return p, errors.New("Invalid playback position")
@@ -134,6 +137,12 @@ func (s *Service) savePosition(subject, id string, in contract.PlaybackWrite) (c
 	}
 	defer tx.Rollback()
 	viewer := sha256.Sum256([]byte(subject))
+	if transfer {
+		id, err = progressKey(tx, id, viewer[:])
+		if err != nil {
+			return p, err
+		}
+	}
 	var old contract.PlaybackProgress
 	err = tx.QueryRow(`SELECT seconds,duration,completed,revision,updated_at FROM playback_progress
  WHERE viewer=? AND video=?`, viewer[:], id).Scan(&old.Seconds, &old.Duration, &old.Completed, &old.Revision, &old.UpdatedAt)

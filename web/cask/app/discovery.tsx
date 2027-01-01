@@ -20,7 +20,8 @@ import { ExploreSkeleton, Rows, Lines } from "./skeletons";
 import { TransferPreview } from "./torrent-preview";
 import { DirectPlay, RequestPlayback } from "./playback";
 import { Players } from "./library-details";
-import { useEffect, useRef, useState } from "react";
+import { WatchSession } from "./watch-session";
+import { useContext, useEffect, useRef, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import { FileInspections } from "./file-inspections";
 import { MoviePartRepair } from "./movie-part-repair";
@@ -86,6 +87,7 @@ function Availability({media}: {media:Media}) {
 }
 const mediaKey=(media:Media)=>`${media.kind}:${media.tmdbId}`;
 export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSources }: ActivityProps & { onRequests: () => void;onWanted:()=>void;onSources:()=>void }) {
+  const play=useContext(WatchSession);
   const {admin}=viewer;
   const [region, setRegion] = useState(() => {
     try {
@@ -155,7 +157,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
     } catch {setSettingsError("Could not reach discovery.");}
     finally {setSaving(false);}
   }
-  async function request(media:Media) {
+  async function request(media:Media,watchNow=false) {
     if(!policy||policy==="disabled"||pending!==undefined)return;
     setPending(media.tmdbId);setNotice("");setDetailError("");
     try {
@@ -174,6 +176,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
         const title=media.title+(data.season===undefined?"":" · "+seasonName(data.season));
         setNotice(data.status==="approved"?`${title} was automatically approved.`:`Requested ${title}.`);
         setSelected(undefined);
+        if(watchNow && media.kind==="movie")play?.({request:data.id,title:media.title,tmdb:media.tmdbId});
       } else setDetailError(error?.detail??(response.status===409?"This title is already requested or available.":"Could not create request."));
     } catch {setDetailError("Could not reach the request service.");}
     finally {setPending(undefined);}
@@ -299,6 +302,8 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
           {!detail?.request_blocked&&!movieAvailable&&<Button disabled={detailLoading||pending!==undefined||!policy||policy==="disabled"||!!activeRequest||held||overlaps||batch?.length===0} onClick={()=>void request(detail??selected)}>
             {pending!==undefined?"Requesting…":activeRequest==="approved"?"Approved":activeRequest==="pending"?"Requested":selected.kind==="movie"?"Request movie":batch?"Request "+batch.length+(batch.length===1?" season":" seasons"):season===undefined?"Request series":"Request "+seasonName(season).toLowerCase()}
           </Button>}
+        {play && selected.kind==="movie" && policy && policy!=="disabled" && !detail?.request_blocked && !movieAvailable && !activeRequest && !held &&
+          <Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>void request(detail??selected,true)}>Request and watch</Button>}
         {admin&&<Button variant="secondary" disabled={detailLoading||pending!==undefined} onClick={()=>{setMonitor(detail??selected);setSelected(undefined)}}>{selected.kind==="movie"?"Monitor movie":"Monitor series"}</Button>}</div>
         {admin&&detail&&<BlockAction media={detail} onChange={list=>setDetail(old=>old&&mediaKey(old)===mediaKey(detail)?{...old,request_blocked:list.items?.some(b=>mediaKey(b.media)===mediaKey(old))}:old)}/>}
       </div></div>
@@ -316,6 +321,7 @@ export default function Discovery({ viewer,onLibrary, onRequests,onWanted,onSour
 }
 
 export function Requests({ admin,subject,onManagePermissions,onWanted,onSources }: { admin:boolean;subject:string;onManagePermissions:(id:string)=>void;onWanted:()=>void;onSources:()=>void }) {
+  const play=useContext(WatchSession);
  const [monitor,setMonitor]=useState<Request>();
   async function review(item: Request) {
     if (item.season !== undefined) {
@@ -546,6 +552,8 @@ export function Requests({ admin,subject,onManagePermissions,onWanted,onSources 
             admin&&enabledRoutes?.includes("series")?"Season requests require native monitoring. Whole-series delegation is enabled.":"Awaiting episode selection"}</small>}</div></div>
         <div className="request-controls">
           <RequestPlayback item={item}/>
+          {play && item.media.kind==="movie" && !item.fulfillment?.preview_id && (item.status==="pending" || (item.status==="approved" && ["queued","dispatching","monitoring","waiting","submitted","importing","retrying"].includes(item.fulfillment?.status??""))) &&
+            <Button size="sm" variant="secondary" onClick={()=>play({request:item.id,title:item.media.title,tmdb:item.media.tmdbId})}>Watch when ready</Button>}
           {item.status==="approved" && item.fulfillment?.preview_id && <TransferPreview key={item.fulfillment.preview_id} id={item.fulfillment.preview_id} title={item.media.title}/>}
           <RequestEpisodes item={item}/>
           {admin && item.status==="approved" && !item.fulfillment && (item.deluge_follow?.binding || enabledRoutes && !enabledRoutes.includes(item.media.kind)) && <DelugeRequestWatch item={item} refresh={refreshRequests}/>}

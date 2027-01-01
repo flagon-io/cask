@@ -25,7 +25,7 @@ Use **Keep movie** or **Keep series** to protect that provider identity across e
 
 Check **Require requester to finish watching** and choose **Days since last saved viewing**. With seven days selected, the original requester must have completed this exact file in Cask since import and every saved household position for it must be complete and at least seven days old. A paused rewatch protects the file. The existing minimum age, requester protections, capacity threshold, batch size and review period still apply.
 
-Catalog checks saved progress during preview, scheduling and again immediately before removal. Missing requester history, an unknown file generation or an unavailable check blocks eligibility. Completion is based on a player progress report. It cannot prove someone watched every minute. Private sessions, transfer previews and external players leave no record and cannot reset the timer. Use **Keep** to protect those titles. Zero or an absent `watch_days` keeps existing policies unchanged.
+Catalog checks saved progress during preview, scheduling and again immediately before removal. Missing requester history, an unknown file generation or an unavailable check blocks eligibility. Completion is based on a player progress report. It cannot prove someone watched every minute. Saved [transfer progress](torrent.md) follows the exact import. A finish recorded before publication alone does not qualify the file for cleanup. Private sessions and external players leave no record and cannot reset the timer. Use **Keep** to protect those titles. Zero or an absent `watch_days` keeps existing policies unchanged.
 
 ### Automatic removal
 

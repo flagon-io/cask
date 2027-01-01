@@ -264,6 +264,7 @@ func (s *Service) Handler(token string) http.Handler {
 	s.registerMatches(mux, token)
 	s.registerPlayback(mux, token)
 	s.registerViewing(mux, token)
+	s.registerTransferProgress(mux, token)
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
 	s.registerDelegation(mux, token)

@@ -249,6 +249,20 @@ func registerFulfillment(hapi huma.API, cfg Config, discoveryBase, catalogBase *
 		}
 		return discoveryCall[contract.Request](ctx, cfg, verifier, client, discoveryBase.JoinPath("v1", "requests", i.ID, "start-search"), "PUT", i.Authorization, contract.StartSearchWrite{StartSearch: i.Body, Revision: revision}, true)
 	})
+	huma.Register(hapi, op("watch-movie-request", "GET", "/api/v1/requests/{id}/watch", "Follow a movie request while waiting to watch"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.MovieWatch], error) {
+		p, err := verifier.Verify(ctx, i.Authorization)
+		if err != nil {
+			return nil, huma.Error401Unauthorized("Sign in to watch")
+		}
+		if !cfg.canPlay(p) {
+			return nil, huma.Error403Forbidden("Playback access required")
+		}
+		h := http.Header{}
+		h.Set("X-Cask-Subject", p.Subject)
+		h.Set("X-Cask-Admin", strconv.FormatBool(cfg.isAdmin(p)))
+		h.Set("X-Cask-Catalog-Access", "true")
+		return requestService[contract.MovieWatch](ctx, client, cfg, discoveryBase.JoinPath("v1", "requests", i.ID, "watch"), "GET", nil, h, "Discovery")
+	})
 	huma.Register(hapi, op("get-request-file", "GET", "/api/v1/requests/{id}/file", "Verify an imported movie and its original download"), func(ctx context.Context, i *FulfillmentRequestInput) (*connectionOutput[contract.RequestFile], error) {
 		if err := authorizeAdmin(ctx, cfg, verifier, i.Authorization); err != nil {
 			return nil, err

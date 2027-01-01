@@ -368,6 +368,35 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 		}}, nil
 	}
 	previews := acquisitionBase.JoinPath("v1", "playback", "transfers")
+	verifiedTransfer := func(ctx context.Context, i PlaybackFileInput) (http.Header, error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		status, err := requestService[acquisition.TransferBuffer](ctx, client, cfg, previews.JoinPath(i.ID), "GET", nil, h, "Acquisition")
+		if err != nil {
+			return nil, err
+		}
+		if status.Body.Required < 1 || status.Body.Verified != status.Body.Required {
+			return nil, huma.Error409Conflict("Transfer is still buffering")
+		}
+		h.Set("X-Cask-Verified-Transfer", i.ID)
+		return h, nil
+	}
+	huma.Register(api, op("transfer-progress", "GET", "transfers/{id}/progress", "Read your position in a verified transfer"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.TransferPosition], error) {
+		h, err := verifiedTransfer(ctx, *i)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.TransferPosition](ctx, client, cfg, target.JoinPath("transfers", i.ID, "progress"), "GET", nil, h, "Catalog")
+	})
+	huma.Register(api, op("save-transfer-progress", "PUT", "transfers/{id}/progress", "Save your transfer position across library import"), func(ctx context.Context, i *playbackProgressInput) (*connectionOutput[contract.PlaybackProgress], error) {
+		h, err := verifiedTransfer(ctx, i.PlaybackFileInput)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackProgress](ctx, client, cfg, target.JoinPath("transfers", i.ID, "progress"), "PUT", i.Body, h, "Catalog")
+	})
 	huma.Register(api, op("playback-buffer", "GET", "transfers/{id}", "Check the verified opening and index pieces of a confirmed Cask transfer"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[acquisition.TransferBuffer], error) {
 		h, err := authorize(ctx, i.Authorization)
 		if err != nil {
