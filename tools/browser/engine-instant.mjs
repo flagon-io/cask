@@ -53,7 +53,7 @@ try{
   assert.equal(policy.memberDefault,"auto_approve");
   assert.equal(policy.adminAutoApprove,true);
   if(process.argv.includes("--keep-episode"))await keepEpisode();
-  else await temporaryStreams(owner);
+  else await temporaryStreams(owner,headers);
 } catch(error) {
   if(member)console.log("Player",await member.locator(".watch-session").allInnerTexts());
   throw error;
@@ -98,7 +98,7 @@ async function keepEpisode(){
   console.log("PASS: requested episode plays before completion, reopens from Requests and reuses the same transfer");
 }
 
-async function temporaryStreams(owner){
+async function temporaryStreams(owner,headers){
   const search=member.waitForRequest(r=>r.url().endsWith("/start"));
   await button(row(member),"Stream Fixture Automatic Movie now").click();
   await search;
