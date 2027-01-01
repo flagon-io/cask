@@ -61,6 +61,7 @@ services:
       CASK_OPENSUBTITLES_API_KEY: "${CASK_OPENSUBTITLES_API_KEY:-}"
       CASK_CATALOG_ADDR: ":8081"
       CASK_INTEGRATIONS_FILE: /integrations/sources.json
+      CASK_ACQUISITION_URL: http://acquisition:8084
       CASK_INTERNAL_TOKEN_FILE: /internal/token
       PUID: "${PUID:-1000}"
       PGID: "${PGID:-1000}"

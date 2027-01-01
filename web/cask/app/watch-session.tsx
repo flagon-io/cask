@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
+import { conversionFor, streamConverted, type Conversion } from "./compatibility";
 import { DirectPlay, PlaybackAccess, playbackTime } from "./playback";
 
 type BufferState = components["schemas"]["TransferBuffer"];
@@ -117,14 +118,17 @@ function WatchDialog({target,close}:{target:Target;close:()=>void}) {
       </>}
       {issue && <Button variant="secondary" onClick={()=>retry(n=>n+1)}>Connection interrupted · Check again</Button>}
       {!library && !ready && <label className="monitor-check"><input type="checkbox" checked={privateView} onChange={e=>setPrivate(e.target.checked)}/>Watch without saving progress</label>}
-      {ready && <StreamingVideo id={id} finish={finish} privateView={privateView} />}
+      {ready && <StreamingVideo id={id} matroska={buffer?.container==="mkv"} finish={finish} privateView={privateView} />}
       {saving && <small role="status">Closing player…</small>}
     </DialogContent>
   </Dialog>;
 }
 
 type Finish = {current:()=>Promise<void>};
-function StreamingVideo({id,privateView,finish}:{id:string;privateView:boolean;finish:Finish}){
+function StreamingVideo({id,matroska,privateView,finish}:{id:string;matroska:boolean;privateView:boolean;finish:Finish}){
+  const [converted,convert]=useState<Conversion>();
+  const [direct,useOriginal]=useState(false);
+  const transcode=direct?undefined:converted;
   const [loaded,setLoaded]=useState(false);
   const [failure,fail]=useState(false);
   const [attempt,retry]=useState(0);
@@ -154,10 +158,32 @@ function StreamingVideo({id,privateView,finish}:{id:string;privateView:boolean;f
         stopped.current=true;
         if(!privateView)alert("Saved position unavailable. Progress is off for this stream.");
       }
+      if(matroska){
+        try {
+          const api=await authenticatedApiClient();
+          const {data}=await api.GET("/api/v1/playback/transfers/{id}/format",{
+            cache:"no-store",signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(10000)]),params:{path:{id}}
+          });
+          if(ctrl.signal.aborted)return;
+          if(data)convert(conversionFor(data));
+        } catch {
+          if(ctrl.signal.aborted)return;
+          // Fall back to the browser when the probe or converter is unavailable.
+        }
+      }
       setLoaded(true);
     })();
     return ()=>ctrl.abort();
-  },[id,privateView]);
+  },[id,matroska,privateView]);
+
+  useEffect(()=>{
+    const node=video.current;
+    if(!loaded || !node || !transcode)return;
+    return streamConverted(node,id,transcode,position.current,()=>{
+      fail(true);
+      note("Conversion stopped. Retry when more pieces are available or try the original file.");
+    },"transfers");
+  },[loaded,transcode,id,attempt]);
 
   function save(node:HTMLVideoElement|null) {
     if(!node || !started.current || !Number.isFinite(node.duration) || node.duration<=0)return writes.current;
@@ -190,11 +216,18 @@ function StreamingVideo({id,privateView,finish}:{id:string;privateView:boolean;f
     window.addEventListener("pagehide",leave);
     return ()=>{window.removeEventListener("pagehide",leave);};
   },[id,finish,privateView]);
-  if(!loaded)return <small>Checking saved position…</small>;
+  function restart(original:boolean){
+    started.current=false;
+    note("");
+    fail(false);
+    useOriginal(original);
+    retry(n=>n+1);
+  }
+  if(!loaded)return <small>{matroska?"Checking playback format…":"Checking saved position…"}</small>;
   return <>
     <video ref={video} key={attempt} aria-label="Cask transfer player" controls playsInline preload="auto"
       style={{width:"100%",maxHeight:"60dvh",background:"black",borderRadius:8}}
-      src={`/api/v1/playback/transfers/${id}/stream`}
+      src={transcode?undefined:`/api/v1/playback/transfers/${id}/stream`}
       onLoadedMetadata={e=>{
         const node=e.currentTarget;
         if(position.current>0 && position.current<node.duration)node.currentTime=position.current;
@@ -210,7 +243,10 @@ function StreamingVideo({id,privateView,finish}:{id:string;privateView:boolean;f
       onPause={e=>{void save(e.currentTarget);}}
       onEnded={e=>{void save(e.currentTarget);note("Finished");}}
       onError={()=>{fail(true);note("The stream stopped or this browser cannot decode the video. Retry or use server conversion after import.");}}/>
-    {failure && <Button onClick={()=>{started.current=false;note("");fail(false);retry(n=>n+1);}}>
+    {converted && <div className="watch-buffer"><small>{direct?"Original file":"Server conversion · H.264 up to 720p"}</small>
+      <Button size="sm" variant="secondary" onClick={()=>restart(!direct)}>{direct?"Use server conversion":"Try original"}</Button>
+    </div>}
+    {failure && <Button onClick={()=>restart(direct)}>
       <Play size={16}/>Retry from {playbackTime(position.current)}
     </Button>}
     <small role="status">{warning || message || (privateView?"Progress off":"Your place follows the movie into your library.")}</small>

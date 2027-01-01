@@ -15,13 +15,25 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
-FROM browser AS engine
+FROM browser AS engine-base
 COPY --from=cask:test-plugin /torrent /torrent
 USER root
 RUN mkdir -p /state /downloads/cask-torrent && chown node:node /state /downloads/cask-torrent
 USER node
-COPY tools/browser/torrent-peer.mjs tools/browser/engine.mjs ./
+COPY tools/browser/torrent-peer.mjs ./
+
+FROM engine-base AS engine-mkv
+RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=24 \
+    -f lavfi -i anullsrc=r=48000:cl=5.1 -t 24 -c:v libx265 -pix_fmt yuv420p10le \
+    -x265-params pools=3:frame-threads=2:log-level=error -preset ultrafast -g 48 -b:v 900k \
+    -maxrate 1000k -bufsize 1000k -c:a eac3 -b:a 192k /tmp/movie.mkv
+COPY tools/browser/engine-mkv.mjs ./
+RUN --network=none timeout 150s node engine-mkv.mjs --engine && touch /tmp/engine-mkv.ok
+
+FROM engine-base AS engine
+COPY tools/browser/engine.mjs ./
 RUN --network=none timeout 180s node engine.mjs --engine
+COPY --from=engine-mkv /tmp/engine-mkv.ok /tmp/engine-mkv.ok
 
 FROM browser AS restricted
 COPY tools/browser/restricted.mjs ./

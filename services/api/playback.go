@@ -72,16 +72,9 @@ type playbackSubtitleInput struct {
 	Cookie string `header:"Cookie" required:"false" hidden:"true"`
 	Site   string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
 }
-type PreviewStreamInput struct {
-	PlaybackFileInput
-	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
-	Site    string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
-	Range   string `header:"Range" maxLength:"128" doc:"Single byte range for seeking."`
-	IfRange string `header:"If-Range" maxLength:"256"`
-}
 type playbackStreamInput struct {
 	PlaybackFileInput
-	Segment string `query:"segment" required:"false" pattern:"^(0|[1-9][0-9]{0,4})$" doc:"Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only."`
+	Segment string `query:"segment" required:"false" pattern:"^(0|[1-9][0-9]{0,5})$" doc:"Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only."`
 	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
 	Site    string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
 	Range   string `header:"Range" maxLength:"128" doc:"Single byte range for seeking."`
@@ -383,6 +376,13 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 		h.Set("X-Cask-Verified-Transfer", i.ID)
 		return h, nil
 	}
+	huma.Register(api, op("transfer-format", "GET", "transfers/{id}/format", "Check server conversion for a verified Matroska transfer"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.PlaybackFormat], error) {
+		h, err := verifiedTransfer(ctx, *i)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[contract.PlaybackFormat](ctx, client, cfg, target.JoinPath("transfers", i.ID, "format"), "GET", nil, h, "Catalog")
+	})
 	huma.Register(api, op("transfer-progress", "GET", "transfers/{id}/progress", "Read your position in a verified transfer"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[contract.TransferPosition], error) {
 		h, err := verifiedTransfer(ctx, *i)
 		if err != nil {
@@ -419,8 +419,11 @@ func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, 
 			preview := op("playback-transfer-stream", "GET", "transfers/{id}/stream", "Preview verified bytes while downloading a confirmed transfer")
 			preview.Responses = o.Responses
 			preview.Security = o.Security
-			huma.Register(api, preview, func(ctx context.Context, i *PreviewStreamInput) (*huma.StreamResponse, error) {
-				return proxy(ctx, method, previews.JoinPath(i.ID, "stream"), &playbackStreamInput{PlaybackFileInput: i.PlaybackFileInput, Cookie: i.Cookie, Site: i.Site, Range: i.Range, IfRange: i.IfRange})
+			huma.Register(api, preview, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
+				if i.Segment != "" {
+					return proxy(ctx, method, target.JoinPath("transfers", i.ID, "stream"), i)
+				}
+				return proxy(ctx, method, previews.JoinPath(i.ID, "stream"), i)
 			})
 		}
 	}
