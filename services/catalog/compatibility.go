@@ -58,10 +58,10 @@ func encodeSegment(ctx context.Context, file *os.File, start uint64) ([]byte, er
 	}
 	// Each segment starts with a key frame and carries its own initialization
 	// data so a seek does not need to encode or download earlier segments.
-	return mediaOutput(ctx, file, 8<<20, "ffmpeg", "-nostdin", "-threads", "2",
+	return mediaOutput(ctx, file, 8<<20, "ffmpeg", "-nostdin", "-threads", "3",
 		"-ss", strconv.FormatUint(start, 10), "-i", "/proc/self/fd/3", "-t", strconv.Itoa(segmentSeconds),
 		"-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
-		"-filter_threads", "1", "-vf", "fps=24,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+		"-filter_threads", "2", "-vf", "fps=24,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=bilinear",
 		"-c:v", "libx264", "-threads", "2", "-preset", "veryfast", "-profile:v", "baseline", "-level", "3.1",
 		"-pix_fmt", "yuv420p", "-crf", "22", "-maxrate", "3M", "-bufsize", "4M", "-g", "48",
 		"-c:a", "aac", "-ac", "2", "-ar", "48000", "-b:a", "128k",
