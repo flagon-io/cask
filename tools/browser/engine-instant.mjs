@@ -6,23 +6,32 @@ import {indexer,torrent,seed} from "./torrent-peer.mjs";
 import {video,run,startCask,button,row,session,configure,shutdown} from "./transfer-setup.mjs";
 import {choose} from "./select.mjs";
 
+const temporaryEpisode=process.argv.includes("--stream-episode");
 const base="http://127.0.0.1:8080";
 const release=(query,title,tmdb)=>({query,title,tmdb,...torrent(title+".webm",[{bytes:video}])});
 const movie=release("Fixture Automatic Movie 2024","Fixture.Automatic.Movie.2024.1080p.WEB",1003);
-const episode=release("Fixture Discovery Series S02E01","Fixture.Discovery.Series.S02E01.1080p.WEB",2000);
+const episode=release("Fixture Discovery Series S02E03","Fixture.Discovery.Series.S02E03.1080p.WEB",2000);
 const server=await indexer([movie,episode]);
 let browser,peer,member;
 async function auth(page){
   const {token}=await (await page.request.get(base+"/api/auth/token")).json();
   return {Authorization:"Bearer "+token};
 }
-async function play(item,retained=false){
+async function play(item,clicked,retained=false){
   await member.getByText("Buffering start and index",{exact:true}).waitFor({timeout:35000});
   await member.getByText("Looking for peers",{exact:true}).waitFor();
   assert.equal(item.fetches,1);
   assert.equal(await member.locator("video").count(),0);
+  const peerStarted=performance.now();
   peer=await seed(item,true);
   await member.waitForFunction(()=>document.querySelector("video")?.currentTime>0.4,null,{timeout:25000});
+  const moving=performance.now();
+  console.log("Offline playback at 0.4s",{
+    path:retained?"request episode":item===movie?"stream movie":temporaryEpisode?"stream episode":"approve episode",
+    action_to_peer_ms:Math.round(peerStarted-clicked),
+    peer_to_playing_ms:Math.round(moving-peerStarted),
+    total_ms:Math.round(moving-clicked),bytes_sent:item.bytesSent,file_bytes:video.length
+  });
   assert.ok(item.bytesSent>0 && item.bytesSent<video.length);
   assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal((await readdir("/state")).filter(f=>f.endsWith(".torrent")).length,retained?1:0);
@@ -52,7 +61,7 @@ try{
   assert.equal(policy.stream_policy,"auto_approve");
   assert.equal(policy.memberDefault,"auto_approve");
   assert.equal(policy.adminAutoApprove,true);
-  if(process.argv.includes("--keep-episode"))await keepEpisode();
+  if(process.argv.includes("--keep-episode")||temporaryEpisode)await watchEpisode();
   else await temporaryStreams(owner,headers);
 } catch(error) {
   if(member)console.log("Player",await member.locator(".watch-session").allInnerTexts());
@@ -64,33 +73,40 @@ try{
   shutdown();
 }
 
-async function keepEpisode(){
+async function watchEpisode(){
   const account=await auth(member);
   await button(member,"Series").click();
   await button(member,"Details for Fixture Discovery Series").click();
   await button(member,"Stream an episode").click();
   await choose(member.getByRole("combobox",{name:"Streaming season"}),"2");
-  await button(member,"Request season and watch").first().click();
-  await member.getByRole("heading",{name:/Fixture Discovery Series.*S02E01/}).waitFor();
-  const src=await play(episode,true);
+  const clicked=performance.now();
+  await button(member.getByRole("dialog"),temporaryEpisode?"Stream now":"Request season and watch").nth(2).click();
+  await member.getByRole("heading",{name:/Fixture Discovery Series.*S02E03/}).waitFor();
+  const src=await play(episode,clicked,!temporaryEpisode);
   const list=await (await member.request.get(base+"/api/v1/requests",{headers:account})).json();
+  if(temporaryEpisode){
+    assert.equal(list.total,0);
+    assert.equal(episode.fetches,1);
+    console.log("PASS: automatic watch-only episode without a season request");
+    return;
+  }
   assert.equal(list.total,1);
   assert.equal(list.items[0].season,2);
   const state=base+"/api/v1/requests/"+list.items[0].id+"/watch";
   assert.equal((await member.request.get(state+"?season=1&episode=1",{headers:account})).status(),404);
   assert.equal((await member.request.get(state+"?episode=1",{headers:account})).status(),400);
-  const watch=await (await member.request.get(state+"?season=2&episode=1",{headers:account})).json();
+  const watch=await (await member.request.get(state+"?season=2&episode=3",{headers:account})).json();
   assert.ok(src.endsWith("/"+watch.transfer+"/stream"));
   assert.ok((await readdir("/state")).includes(episode.hash+".torrent"));
   await member.goto(base+"/#requests");
   await member.reload();
   await button(member,"Episode history").click();
-  await member.locator("summary").filter({hasText:"S02E01"}).first().click();
-  await button(member,"Watch S02E01 when ready").click();
+  await member.locator("summary").filter({hasText:"S02E03"}).first().click();
+  await button(member,"Watch S02E03 when ready").click();
   await member.locator("video").waitFor({timeout:15000});
   await member.keyboard.press("Escape");
   await member.locator("video").waitFor({state:"detached"});
-  const ticket=await (await member.request.post(base+"/api/v1/streams",{headers:account,data:{kind:"series",tmdb_id:2000,season:2,episode:1}})).json();
+  const ticket=await (await member.request.post(base+"/api/v1/streams",{headers:account,data:{kind:"series",tmdb_id:2000,season:2,episode:3}})).json();
   const joined=await (await member.request.post(base+"/api/v1/streams/"+ticket.id+"/start",{headers:account})).json();
   assert.equal(joined.retained,true);
   assert.equal(joined.transfer,watch.transfer);
@@ -100,9 +116,10 @@ async function keepEpisode(){
 
 async function temporaryStreams(owner,headers){
   const search=member.waitForRequest(r=>r.url().endsWith("/start"));
+  const clicked=performance.now();
   await button(row(member),"Stream Fixture Automatic Movie now").click();
   await search;
-  const url=await play(movie);
+  const url=await play(movie,clicked);
   assert.equal((await owner.request.get(url.replace(/\/stream$/,""),{headers,maxRedirects:0})).status()!==200,true);
   const account=await auth(member);
   const requests=await (await member.request.get(base+"/api/v1/requests",{headers:account})).json();
@@ -120,10 +137,10 @@ async function temporaryStreams(owner,headers){
   await button(member,"Details for Fixture Discovery Series").click();
   await button(member,"Stream an episode").click();
   await choose(member.getByRole("combobox",{name:"Streaming season"}),"2");
-  await button(member,"Request stream").first().click();
+  await button(member,"Request stream").nth(2).click();
   await member.getByText("Waiting for approval",{exact:true}).waitFor();
   const pending=(await (await member.request.get(base+"/api/v1/streams",{headers:account})).json()).items.find(t=>t.state==="pending");
-  assert.equal(pending.episode,1);
+  assert.equal(pending.episode,3);
   assert.equal(pending.season,2);
   const target=base+"/api/v1/streams/"+pending.id;
   assert.equal((await member.request.post(target+"/start",{headers:account})).status(),403);
@@ -131,9 +148,10 @@ async function temporaryStreams(owner,headers){
   assert.equal(episode.fetches,0);
   await owner.goto(base+"/#requests");
   await owner.reload();
+  const approved=performance.now();
   await button(owner,"Approve stream").click();
   await member.bringToFront();
-  await play(episode);
+  await play(episode,approved);
   assert.equal((await (await member.request.get(base+"/api/v1/requests",{headers:account})).json()).total,0);
   console.log("PASS: per-member stream approval, exact episode, no season download");
   const permanent=await member.request.post(base+"/api/v1/requests",{headers:account,data:{tmdbId:1003,kind:"movie"}});

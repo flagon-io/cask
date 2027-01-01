@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -10,6 +11,11 @@ import (
 
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
+	_, err := s.refreshNextSeason(ctx, now, seasonViewer{})
+	return err
+}
 
 func TestSeasonRefresh(t *testing.T) {
 	var calls atomic.Int32

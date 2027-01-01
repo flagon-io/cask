@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,11 @@ import (
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
+
+func (s *Service) searchOne(ctx context.Context, now time.Time) error {
+	_, err := s.searchNext(ctx, now)
+	return err
+}
 
 func testMovieRule() *acquisition.MovieRule {
 	return &acquisition.MovieRule{SourceBinding: strings.Repeat("a", 64), ClientBinding: strings.Repeat("b", 64), QualityLimits: acquisition.QualityLimits{Quality: "1080p", MinSeeders: 5, MinMiB: 500, MaxGiB: 20, RequireTMDB: true}}
@@ -205,6 +211,9 @@ func exerciseMovieRule(t *testing.T, processing *contract.ImportConfig) {
 	}
 	if err := s.searchOne(ctx, job.NextAttempt); err != nil {
 		t.Fatal(err)
+	}
+	if len(s.fulfillmentWake) != 1 {
+		t.Fatal("committed selection did not wake the dispatcher")
 	}
 	s = open()
 	if s.state.Jobs[id].Display.Status != "queued" || submits.Load() != 0 {

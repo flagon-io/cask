@@ -12,6 +12,30 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+// A player can open before the requested season has any episode jobs.
+// Keep at most one short-lived hint for the metadata worker.
+type seasonViewer struct {
+	viewer  actor
+	request string
+	episode episodeNumber
+	until   time.Time
+}
+
+func (s *Service) wakeSeason(a actor, r contract.Request, ep episodeNumber, now time.Time) {
+	if s.state.streamPolicy(a.subject) != autoApprove || s.state.blocks(r.Media) {
+		return
+	}
+	for _, f := range s.state.Following {
+		if f.RequestID == r.ID && !f.All && !f.Paused && f.Series.SeasonNumber == ep.season && len(f.Known) == 0 && !f.Next.After(now) {
+			select {
+			case s.seasonWake <- seasonViewer{a, r.ID, ep, now.Add(15 * time.Second)}:
+			default:
+			}
+			return
+		}
+	}
+}
+
 // Resolve canonical episode numbers within the approved request's scope.
 // Reject overlapping monitors instead of guessing between two releases.
 func (st state) episodeJob(r contract.Request, episode episodeNumber) (monitorRecord, bool) {
@@ -51,6 +75,9 @@ func (s *Service) followRequest(a actor, id string, episode *episodeNumber, play
 		if episode != nil {
 			monitor, ok := s.state.episodeJob(r, *episode)
 			if !ok {
+				if playing {
+					s.wakeSeason(a, r, *episode, time.Now().UTC())
+				}
 				out.State = "tracking"
 				out.Message = "Waiting for episode tracking. Check the season and download rule if this continues."
 				return out, nil

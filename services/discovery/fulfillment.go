@@ -682,7 +682,9 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 			continue
 		}
 		delay := time.Second
+		wake := s.fulfillmentWake
 		if err != nil {
+			wake = nil
 			slog.Warn("fulfillment state write failed")
 			delay = 5 * time.Second
 		}
@@ -691,6 +693,8 @@ func (s *Service) RunFulfillment(ctx context.Context) {
 		case <-ctx.Done():
 			t.Stop()
 			return
+		case <-wake:
+			t.Stop()
 		case <-t.C:
 		}
 	}

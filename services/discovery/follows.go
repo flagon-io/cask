@@ -206,7 +206,7 @@ func (s *Service) changeFollowLocked(id string, revision int, action string, now
 
 // Poll at most one due season per tick. Fetch metadata outside the lock and
 // discard the response if the owner stopped following during the request.
-func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
+func (s *Service) refreshNextSeason(ctx context.Context, now time.Time, hint seasonViewer) (bool, error) {
 	s.mu.Lock()
 	var f seasonFollow
 	for _, v := range s.state.Following {
@@ -216,8 +216,29 @@ func (s *Service) refreshSeason(ctx context.Context, now time.Time) error {
 	}
 	s.mu.Unlock()
 	if f.ID == "" {
-		return s.refreshDistantEpisodes(ctx, now)
+		if hint.request == "" {
+			return false, s.refreshDistantEpisodes(ctx, now)
+		}
+		return false, nil
 	}
+	// Refresh the oldest due subscription, even if another viewer woke
+	// us. Recheck request scope and permissions before ranking its jobs.
+	if err := s.refreshFollow(ctx, now, f); err != nil {
+		return true, err
+	}
+	if hint.request == "" {
+		select {
+		case hint = <-s.seasonWake:
+		default:
+		}
+	}
+	if hint.request == f.RequestID && hint.until.After(time.Now()) {
+		_, _ = s.followRequest(hint.viewer, hint.request, &hint.episode, true)
+	}
+	return true, nil
+}
+
+func (s *Service) refreshFollow(ctx context.Context, now time.Time, f seasonFollow) error {
 	if f.All {
 		return s.refreshSeries(ctx, now, f)
 	}
