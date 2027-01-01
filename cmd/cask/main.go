@@ -66,7 +66,7 @@ func main() {
 		log.Fatal(err)
 	}
 	go notify.Run(ctx)
-	go notify.RunChecks(ctx)
+	go notify.RunChecks(ctx, token)
 	go library.RunSubtitleJobs(ctx)
 	go library.RunPublicationChecks(ctx)
 	go library.RunVideoChecks(ctx)

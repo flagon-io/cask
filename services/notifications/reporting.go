@@ -57,7 +57,7 @@ func (s *Service) Replay(id string, in contract.ReplayInput) error {
 
 // Poll independently of the gateway and the delivery loop. Only service
 // labels, elapsed time and availability are retained. Never read error bodies.
-func (s *Service) RunChecks(ctx context.Context) {
+func (s *Service) RunChecks(ctx context.Context, token string) {
 	targets := map[string]string{
 		"notifications": config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"),
 		"catalog":       config.Env("CASK_CATALOG_URL", "http://127.0.0.1:8081"),
@@ -83,6 +83,7 @@ func (s *Service) RunChecks(ctx context.Context) {
 					continue
 				}
 				res, err := client.Do(req)
+				elapsed := time.Since(start)
 				healthy := err == nil && res.StatusCode == http.StatusOK
 				if err == nil {
 					res.Body.Close()
@@ -90,7 +91,10 @@ func (s *Service) RunChecks(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.check(name, healthy, time.Since(start)); err != nil {
+				if name == "catalog" && healthy {
+					s.checkPlex(ctx, client, u, token)
+				}
+				if err := s.check(name, healthy, elapsed); err != nil {
 					slog.Warn("could not save service check", "service", name)
 				}
 			}
@@ -100,6 +104,10 @@ func (s *Service) RunChecks(ctx context.Context) {
 }
 
 func (s *Service) check(name string, healthy bool, elapsed time.Duration) error {
+	return s.recordHealth(name, name, healthy, elapsed)
+}
+
+func (s *Service) recordHealth(name, label string, healthy bool, elapsed time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now().UTC()
@@ -114,7 +122,7 @@ func (s *Service) check(name string, healthy bool, elapsed time.Duration) error 
 		if healthy {
 			typ = "health.restored"
 		}
-		e := contract.Event{ID: id, Type: typ, Subject: name, Time: now, Data: contract.MediaEvent{Title: name}}
+		e := contract.Event{ID: id, Type: typ, Subject: name, Time: now, Data: contract.MediaEvent{Title: label}}
 		if err := s.enqueue(&next, e); err != nil {
 			return err
 		}

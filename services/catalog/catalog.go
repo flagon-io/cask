@@ -197,6 +197,7 @@ func (s *Service) Handler(token string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"service": "catalog", "status": "ok"})
 	})
+	mux.Handle("GET /v1/plex-health", auth.RequireService(token, http.HandlerFunc(s.plexHealth)))
 	mux.Handle("GET /v1/video-scan", auth.RequireService(token, http.HandlerFunc(s.serveVideoScan)))
 	mux.Handle("GET /v1/inventory", auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
