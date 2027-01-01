@@ -181,6 +181,10 @@ export async function testDirectPlay(page) {
     return track?.language === "en" && track.kind === "captions" &&
       track.activeCues?.[0]?.text === "[Music playing]";
   }, null, { timeout: 8000 });
+  // Before a Cask preference exists, native controls can enable another track.
+  await film.evaluate(v=>{v.textTracks[1].mode="showing";});
+  await page.waitForFunction(()=>document.querySelector("video")?.textTracks[1]?.activeCues?.[0]?.text==="Bonjour");
+  await film.evaluate(v=>{v.textTracks[1].mode="disabled";});
   await button("Captions").click();
   const picker=player.getByRole("combobox",{name:"Subtitle track"});
   await choose(picker, {label:"French · VTT"});
