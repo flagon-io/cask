@@ -115,6 +115,11 @@ func (s *Service) transfers(ctx context.Context, c savedConnection) ([]contract.
 		item.CanCrossSeed = s.cross != nil && c.Kind == "deluge" && s.canSubmit(c) && state == "seeding"
 		item.Label = adapter.CleanTitle(c.driverConnection(), r.Label)
 		item.Category = adapter.CleanTitle(c.driverConnection(), r.Category)
+		if c.Kind == adapter.Engine && s.canSubmit(c) {
+			if engine, _, _ := s.preview(id); engine != nil {
+				item.Buffer = r.Buffer
+			}
+		}
 		if r.Protocol == "torrent" {
 			if r.AddedUnix > 0 && r.AddedUnix <= 253402300799 {
 				item.AddedAt = time.Unix(r.AddedUnix, 0).UTC().Format(time.RFC3339)

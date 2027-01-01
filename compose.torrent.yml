@@ -1,0 +1,15 @@
+# Optional overlay for standard Compose. Create the private download
+# subdirectory first and set CASK_DOWNLOAD_ROOT=/downloads in .env.
+services:
+  torrent:
+    build: ./plugins/torrent
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    volumes:
+      - "${CASK_CONFIG_PATH:-./config}/torrent:/state"
+      - "${CASK_DOWNLOAD_PATH:-./downloads}/cask-torrent:/downloads/cask-torrent"

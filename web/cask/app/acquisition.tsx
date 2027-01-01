@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { authenticatedApiClient } from "@/lib/api-client";
 import { DelugeImport } from "./deluge-import";
 import { CrossSeed } from "./cross-seed";
+import { TransferPreview } from "./torrent-preview";
 import { GoalStatus, SeedingGoals } from "./seeding-goals";
 import { SourceDefinition } from "./source-definition";
 import { SourceHealth } from "./source-health";
@@ -544,6 +545,7 @@ function Transfers({transfer}:{transfer:string}) {
               {r.seeding_seconds!=null && r.seeding_seconds>0 && <><br/><small>Seeded {Math.floor(r.seeding_seconds/3600)}h {Math.floor(r.seeding_seconds%3600/60)}m {r.seeding_seconds%60}s</small></>}
               {r.ratio_action&&<><br/><small>{ratioRule(r)}</small></>}
               <GoalStatus item={r}/>
+              {r.buffer && <TransferPreview key={r.id} id={r.id} title={r.title} initial={r.buffer}/>}
               {r.can_import_deluge&&<div><DelugeImport transfer={r}/></div>}
               {r.can_cross_seed&&<div><Button size="sm" variant="secondary" onClick={()=>setCross(r)}>Cross-seed</Button></div>}
             </TableCell>

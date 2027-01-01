@@ -34,7 +34,7 @@ async function startCask(expectedChildren=process.argv.includes("--deluge")?4:3)
   const app=run("/opt/cask/entrypoint.sh",[],{
     ...(process.argv.includes("--reporting")?{CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186"}:{}),
     ...(process.argv.includes("--cross-seed")?{CASK_CROSS_SEED_DIR:"/data/seeds",CASK_CROSS_SEED_ROOT:"/data/seeds"}:{}),
-    CASK_SHARED_DATA_DIR:"/data",CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
+    ...(process.argv.includes("--engine")?{CASK_DOWNLOAD_ROOT:"/downloads",CASK_LIBRARY_DIR:"/data/media",CASK_DOWNLOAD_DIR:"/downloads"}:{CASK_SHARED_DATA_DIR:"/data"}),CASK_TMDB_READ_TOKEN:"fixture-tmdb-token",
     ...(process.argv.includes("--subtitles")||process.argv.includes("--auto-subtitles")?{
       CASK_DISCORD_FIXTURE_URL:"http://127.0.0.1:8186",
       HTTPS_PROXY:"http://127.0.0.1:8184",SSL_CERT_FILE:"/tmp/provider.crt",
@@ -100,7 +100,8 @@ export async function chooseUpgradeOrder(panel,installed){
 async function configure(page,client,mapping){
   await button(page,"Settings").click();
   await page.getByRole("button",{name:/^Sources & clients External/}).click();
-  const torrent=client==="transmission"||client==="deluge";
+  const engine=client==="cask_torrent";
+  const torrent=engine||client==="transmission"||client==="deluge";
   const cookie=process.argv.includes("--rss-cookie");
   for(const [kind,name,url] of [
     ...(process.argv.includes("--mixed-sources")?[
@@ -110,7 +111,7 @@ async function configure(page,client,mapping){
     process.argv.includes("--rss") ? ["torrent_rss","Local indexer",(cookie?source.replace("http:","https:"):source)+":8120/releases.rss"] : [torrent?"torznab":"newznab","Local indexer",source+":8120/api"],
     ...(process.argv.includes("--cross-seed")?[["torznab","Second tracker",source+":8122/api"]]:[]),
     ...(process.argv.includes("--two-sources")?[["newznab","Second indexer",source+":8120/second/api"]]:[]),
-    [client,client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
+    [client,engine?"Local engine":client==="deluge"?"Local Deluge":torrent?"Local Transmission":"Local NZBGet",source+(engine?":8091":client==="deluge"?(process.argv.includes("--lose-client-reply")?":9093":":8112"):torrent?":9091/transmission/rpc":":6789")],
   ]){
     const indexer=kind==="torznab"||kind==="newznab"||kind==="torrent_rss";
     if(indexer&&readOnlyImports)continue;
@@ -144,6 +145,11 @@ async function configure(page,client,mapping){
         await depth.fill("12");
         await page.getByText(/Rank up to 600 listings/).waitFor();
       }
+    }else if(kind==="cask_torrent"){
+      await page.getByLabel("API key",{exact:true}).fill(await readFile("/state/token","utf8"));
+      const grant=page.getByLabel("Allow new downloads");
+      assert.equal(await grant.isChecked(),false);
+      await grant.check();
     }else if(kind==="deluge"){
       await page.getByLabel("Password",{exact:true}).fill("deluge");
       if(readOnlyImports)await page.getByLabel("Read-only Deluge queue").check();

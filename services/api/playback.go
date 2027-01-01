@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/flagon-io/cask/pkg/auth"
 	"github.com/flagon-io/cask/pkg/requestid"
+	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/catalog/contract"
 )
 
@@ -71,6 +72,13 @@ type playbackSubtitleInput struct {
 	Cookie string `header:"Cookie" required:"false" hidden:"true"`
 	Site   string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
 }
+type PreviewStreamInput struct {
+	PlaybackFileInput
+	Cookie  string `header:"Cookie" required:"false" hidden:"true"`
+	Site    string `header:"Sec-Fetch-Site" required:"false" hidden:"true"`
+	Range   string `header:"Range" maxLength:"128" doc:"Single byte range for seeking."`
+	IfRange string `header:"If-Range" maxLength:"256"`
+}
 type playbackStreamInput struct {
 	PlaybackFileInput
 	Segment string `query:"segment" required:"false" pattern:"^(0|[1-9][0-9]{0,4})$" doc:"Zero-based compatibility segment. Returns a self-initializing fragmented MP4 when the format reports segment_seconds. Byte ranges apply to the original stream only."`
@@ -125,7 +133,7 @@ func browserAuthorization(ctx context.Context, client *http.Client, webURL, rawC
 	return "Bearer " + out.Token
 }
 
-func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Verifier, client *http.Client) {
+func registerPlayback(api huma.API, cfg Config, base, acquisitionBase *url.URL, verifier *auth.Verifier, client *http.Client) {
 	target := base.JoinPath("v1", "playback")
 	authorize := func(ctx context.Context, bearer string) (http.Header, error) {
 		p, err := verifier.Verify(ctx, bearer)
@@ -296,6 +304,67 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 			_, _ = c.BodyWriter().Write([]byte(out.Body.VTT))
 		}}, nil
 	})
+	proxy := func(ctx context.Context, method string, urlTarget *url.URL, i *playbackStreamInput) (*huma.StreamResponse, error) {
+		h, err := mediaAccess(ctx, i.Authorization, i.Site, i.Cookie)
+		if err != nil {
+			return nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, method, urlTarget.String(), nil)
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
+		}
+		if i.Segment != "" {
+			req.URL.RawQuery = url.Values{"segment": {i.Segment}}.Encode()
+		}
+		req.Header = h
+		req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
+		if i.Range != "" {
+			req.Header.Set("Range", i.Range)
+		}
+		if i.IfRange != "" {
+			req.Header.Set("If-Range", i.IfRange)
+		}
+		requestid.Propagate(req)
+		res, err := stream.Do(req)
+		if err != nil {
+			return nil, huma.Error503ServiceUnavailable("Cannot open local video")
+		}
+		return &huma.StreamResponse{Body: func(c huma.Context) {
+			defer res.Body.Close()
+			c.SetHeader("Cache-Control", "private, no-store")
+			c.SetHeader("Cross-Origin-Resource-Policy", "same-origin")
+			c.SetHeader("X-Content-Type-Options", "nosniff")
+			if v := res.Header.Get("Content-Range"); v != "" {
+				c.SetHeader("Content-Range", v)
+			}
+			if res.StatusCode != 200 && res.StatusCode != 206 {
+				switch res.StatusCode {
+				case 404, 409, 415, 416:
+					c.SetStatus(res.StatusCode)
+				default:
+					c.SetStatus(503)
+				}
+				return
+			}
+			for _, k := range []string{"Content-Length", "Content-Type", "ETag", "Accept-Ranges", "Last-Modified"} {
+				if v := res.Header.Get(k); v != "" {
+					c.SetHeader(k, v)
+				}
+			}
+			c.SetStatus(res.StatusCode)
+			if method != "HEAD" {
+				_, _ = io.Copy(c.BodyWriter(), res.Body)
+			}
+		}}, nil
+	}
+	previews := acquisitionBase.JoinPath("v1", "playback", "transfers")
+	huma.Register(api, op("playback-buffer", "GET", "transfers/{id}", "Check the verified opening and index pieces of a confirmed Cask transfer"), func(ctx context.Context, i *PlaybackFileInput) (*connectionOutput[acquisition.TransferBuffer], error) {
+		h, err := authorize(ctx, i.Authorization)
+		if err != nil {
+			return nil, err
+		}
+		return requestService[acquisition.TransferBuffer](ctx, client, cfg, previews.JoinPath(i.ID), "GET", nil, h, "Acquisition")
+	})
 	for _, method := range []string{"GET", "HEAD"} {
 		o := op("playback-stream-"+strings.ToLower(method), method, "files/{id}/stream", "Read local video using an access token or same-origin Better Auth session")
 		o.Security = append(o.Security, map[string][]string{"browserSession": {}})
@@ -305,57 +374,15 @@ func registerPlayback(api huma.API, cfg Config, base *url.URL, verifier *auth.Ve
 			"415": {Description: "No video stream"}, "416": {Description: "Unsatisfiable or multiple ranges"},
 		}
 		huma.Register(api, o, func(ctx context.Context, i *playbackStreamInput) (*huma.StreamResponse, error) {
-			h, err := mediaAccess(ctx, i.Authorization, i.Site, i.Cookie)
-			if err != nil {
-				return nil, err
-			}
-			req, err := http.NewRequestWithContext(ctx, method, target.JoinPath("files", i.ID, "stream").String(), nil)
-			if err != nil {
-				return nil, huma.Error503ServiceUnavailable("Catalog unavailable")
-			}
-			if i.Segment != "" {
-				req.URL.RawQuery = url.Values{"segment": {i.Segment}}.Encode()
-			}
-			req.Header = h
-			req.Header.Set("Authorization", "Bearer "+cfg.InternalToken)
-			if i.Range != "" {
-				req.Header.Set("Range", i.Range)
-			}
-			if i.IfRange != "" {
-				req.Header.Set("If-Range", i.IfRange)
-			}
-			requestid.Propagate(req)
-			res, err := stream.Do(req)
-			if err != nil {
-				return nil, huma.Error503ServiceUnavailable("Cannot open local video")
-			}
-			return &huma.StreamResponse{Body: func(c huma.Context) {
-				defer res.Body.Close()
-				c.SetHeader("Cache-Control", "private, no-store")
-				c.SetHeader("Cross-Origin-Resource-Policy", "same-origin")
-				c.SetHeader("X-Content-Type-Options", "nosniff")
-				if v := res.Header.Get("Content-Range"); v != "" {
-					c.SetHeader("Content-Range", v)
-				}
-				if res.StatusCode != 200 && res.StatusCode != 206 {
-					switch res.StatusCode {
-					case 404, 415, 416:
-						c.SetStatus(res.StatusCode)
-					default:
-						c.SetStatus(503)
-					}
-					return
-				}
-				for _, k := range []string{"Content-Length", "Content-Type", "ETag", "Accept-Ranges", "Last-Modified"} {
-					if v := res.Header.Get(k); v != "" {
-						c.SetHeader(k, v)
-					}
-				}
-				c.SetStatus(res.StatusCode)
-				if method != "HEAD" {
-					_, _ = io.Copy(c.BodyWriter(), res.Body)
-				}
-			}}, nil
+			return proxy(ctx, method, target.JoinPath("files", i.ID, "stream"), i)
 		})
+		if method == "GET" {
+			preview := op("playback-transfer-stream", "GET", "transfers/{id}/stream", "Preview verified bytes while downloading a confirmed transfer")
+			preview.Responses = o.Responses
+			preview.Security = o.Security
+			huma.Register(api, preview, func(ctx context.Context, i *PreviewStreamInput) (*huma.StreamResponse, error) {
+				return proxy(ctx, method, previews.JoinPath(i.ID, "stream"), &playbackStreamInput{PlaybackFileInput: i.PlaybackFileInput, Cookie: i.Cookie, Site: i.Site, Range: i.Range, IfRange: i.IfRange})
+			})
+		}
 	}
 }

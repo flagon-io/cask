@@ -122,11 +122,13 @@ async function openPeer(release,id,localAddress,onReady,onMessage,metadata=false
 
 // Announce half the pieces first so the browser can verify partial progress
 // and restart Cask with a live connection. HAVE messages release the rest.
-export async function seed(release){
-  let available=Math.floor(release.count/2),remoteMetadataID;
+export async function seed(release,edgesOnly=false){
+  let available=edgesOnly?16:Math.floor(release.count/2),remoteMetadataID;
+  const tail=edgesOnly?Math.floor((release.data.length-512*1024)/pieceSize):release.count;
+  if(edgesOnly)assert.ok(tail>available);
   const {socket,send}=await openPeer(release,"-CS0001-123456789012","127.0.0.1",send=>{
     const bits=Buffer.alloc(Math.ceil(release.count/8));
-    for(let i=0;i<available;i++)bits[i>>3]|=128>>(i%8);
+    for(let i=0;i<release.count;i++)if(i<available||i>=tail)bits[i>>3]|=128>>(i%8);
     send(5,bits);
     if(release.magnet){
       assert.ok(release.info.length<=16384);
@@ -154,14 +156,14 @@ export async function seed(release){
     assert.equal(msg.length,13);
     const piece=msg.readUInt32BE(1),offset=msg.readUInt32BE(5),size=msg.readUInt32BE(9);
     const start=piece*pieceSize+offset;
-    assert.ok(piece<available&&size>0&&size<=16384&&offset+size<=pieceSize&&start+size<=release.data.length);
+    assert.ok((piece<available||piece>=tail)&&size>0&&size<=16384&&offset+size<=pieceSize&&start+size<=release.data.length);
     send(7,msg.subarray(1,9),release.data.subarray(start,start+size));
     release.bytesSent+=size;
   },release.magnet,release.incoming);
   return {
     finish(){
       assert.ok(!socket.destroyed);
-      while(available<release.count)send(4,word(available++));
+      while(available<tail)send(4,word(available++));
     },
     close(){socket.destroy();},
   };

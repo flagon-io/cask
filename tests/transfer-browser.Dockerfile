@@ -15,6 +15,14 @@ RUN --network=none ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=size=192
 COPY tests/arr-fixture.mjs ./
 COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
+FROM browser AS engine
+COPY --from=cask:test-plugin /torrent /torrent
+USER root
+RUN mkdir -p /state /downloads/cask-torrent && chown node:node /state /downloads/cask-torrent
+USER node
+COPY tools/browser/torrent-peer.mjs tools/browser/engine.mjs ./
+RUN --network=none timeout 180s node engine.mjs --engine
+
 FROM browser AS restricted
 COPY tools/browser/restricted.mjs ./
 RUN --network=none timeout 120s node restricted.mjs && touch /tmp/restricted.ok

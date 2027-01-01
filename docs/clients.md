@@ -4,7 +4,7 @@ Set `CASK_CLIENTS_READ_ONLY=true` on the combined container or the split Acquisi
 
 The setting leaves existing connection grants on disk. Saving a client while the guard is active stores a read-only grant. Before removing the guard, review older connections and pending jobs, since prior grants can become active again. Use separate configuration and read-only mounts for a side-by-side trial.
 
-[Quick start](../README.md#quick-start) · [Indexers](sources.md) · [Deluge](deluge.md) · [Automation](automation.md)
+[Optional Cask Torrent and early playback](torrent.md) · [Quick start](../README.md#quick-start) · [Indexers](sources.md) · [Deluge](deluge.md) · [Automation](automation.md)
 
 - [Endpoints and credentials](#endpoints-and-credentials)
 - [Transfers and torrent history](#transfers-and-torrent-history)

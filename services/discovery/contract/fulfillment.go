@@ -71,6 +71,7 @@ type VideoInspection struct {
 
 // Fulfillment is independent of request approval and never asserts playback.
 type Fulfillment struct {
+	PreviewID   string           `json:"preview_id,omitempty" doc:"Reference to a confirmed engine transfer. Preview requires playback permission and verified pieces."`
 	Inspections *FileInspections `json:"inspections,omitempty" doc:"Administrator-only file and stream results for movie requests and monitored discs."`
 
 	CanChooseVideo   bool     `json:"can_choose_video,omitempty" doc:"An administrator may review competing videos from the confirmed torrent."`

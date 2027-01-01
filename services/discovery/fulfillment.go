@@ -428,6 +428,9 @@ func updateJob(j *fulfillmentJob, status, message string) {
 	if j.StageID == "" {
 		j.StagePercent = 0
 	}
+	if status != "waiting" && status != "submitted" && status != "importing" {
+		j.Display.PreviewID = ""
+	}
 	j.Display.Status = status
 	j.Display.Message = message
 	j.Display.Revision++

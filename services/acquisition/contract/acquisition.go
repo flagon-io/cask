@@ -164,7 +164,15 @@ type AcquisitionSearchResult struct {
 	Sources    []AcquisitionSourceStatus `json:"sources"`
 	ObservedAt string                    `json:"observed_at" format:"date-time"`
 }
+type TransferBuffer struct {
+	Verified  int     `json:"verified" minimum:"0"`
+	Required  int     `json:"required" minimum:"1"`
+	Complete  bool    `json:"complete"`
+	Progress  float64 `json:"progress" minimum:"0" maximum:"1"`
+	Container string  `json:"container"`
+}
 type AcquisitionTransfer struct {
+	Buffer                 *TransferBuffer  `json:"buffer,omitempty" doc:"Initial and trailing pieces verified for an early playback preview."`
 	CanImportDeluge        bool             `json:"can_import_deluge,omitempty" doc:"Deluge reports this transfer complete. An administrator can check for matching Wanted monitors and approved requests."`
 	CanCrossSeed           bool             `json:"can_cross_seed,omitempty"`
 	SeedingGoal            *SeedingProgress `json:"seeding_goal,omitempty"`

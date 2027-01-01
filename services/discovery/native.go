@@ -303,6 +303,7 @@ func (s *Service) finishDispatchLocked(r contract.Request, j fulfillmentJob, out
 	updateJob(&j, out.Status, out.Message)
 	j.Hash = out.Hash
 	j.ClientBinding = out.ClientBinding
+	j.Display.PreviewID = out.PreviewID
 	if out.Status == "submitted" && (j.Rule != nil && j.Rule.CopyToLibrary || j.ReacquireFolder != 0) && out.Hash != "" {
 		if !j.conversion() {
 			j.ImportMode = "copy"
