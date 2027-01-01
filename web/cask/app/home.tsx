@@ -17,6 +17,7 @@ import {
 import { ExploreSkeleton, Rows, SignInSkeleton } from "./skeletons";
 import { LibraryRules } from "./library-rules";
 import { ContinueWatching, ViewingHistory } from "./continue-watching";
+import { WatchProvider } from "./watch-session";
 import { PlaybackAccess } from "./playback";
 import { MediaSignIn } from "./media-sign-in";
 import { PlexButton } from "./plex-button";
@@ -435,6 +436,7 @@ function Library({
     );
   return (
     <PlaybackAccess.Provider value={{allowed: playback, admin}}>
+      <WatchProvider>
       <div className="workspace">
         <Sidebar
           openAccount={openAccount}
@@ -941,6 +943,7 @@ function Library({
           </main>
         )}
       </div>
+      </WatchProvider>
     </PlaybackAccess.Provider>
   );
 }

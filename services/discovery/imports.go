@@ -231,6 +231,9 @@ func (s *Service) saveImport(id string, j *fulfillmentJob, status, message strin
 	updateJob(j, status, message)
 	next := s.state
 	putJob(&next, id, *j)
+	if previous.Display.Status == "importing" && (status == "imported" || status == "monitoring") {
+		next.queuePlaybackLink(previous.Display.PreviewID, j)
+	}
 	if status == "imported" && !j.Independent && previous.MovieSet == nil && !previous.Restoring && previous.ReacquireFolder == 0 {
 		for _, request := range next.Requests {
 			if request.ID == id && request.Status == "approved" && request.Media.Kind == "movie" {
@@ -733,6 +736,7 @@ func (s *Service) processImport(ctx context.Context, conversion bool) (bool, err
 // One local worker bounds disk and CPU usage independently of fulfillment.
 func (s *Service) RunImports(ctx context.Context) {
 	go s.cleanupWorker(ctx)
+	go s.playbackLinkWorker(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); s.importWorker(ctx, true) }()
 	s.importWorker(ctx, false)
