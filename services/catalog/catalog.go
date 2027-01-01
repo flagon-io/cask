@@ -32,6 +32,7 @@ type snapshot struct {
 	at            time.Time
 }
 type Service struct {
+	transferEndpoint    string
 	restricted          *restrictedCatalog
 	videoIndexMu        sync.Mutex
 	videoStreamsMu      sync.Mutex
@@ -265,6 +266,7 @@ func (s *Service) Handler(token string) http.Handler {
 	s.registerPlayback(mux, token)
 	s.registerViewing(mux, token)
 	s.registerTransferProgress(mux, token)
+	s.registerTransferConversion(mux, token)
 	s.registerConnections(mux, token)
 	s.registerAvailability(mux, token)
 	s.registerDelegation(mux, token)

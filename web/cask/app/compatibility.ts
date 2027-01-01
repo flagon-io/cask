@@ -16,6 +16,7 @@ export function conversionFor(format: components["schemas"]["PlaybackFormat"]): 
 // decodable, so a long seek or resume never requires encoding from the start.
 export function streamConverted(
   node: HTMLVideoElement, id: string, format: Conversion, start: number, fail: () => void,
+  sourceType: "files" | "transfers" = "files",
 ) {
   const { duration, length, mime } = format;
   const source = new MediaSource();
@@ -85,7 +86,7 @@ export function streamConverted(
   async function append(index: number, controller: AbortController) {
     const { signal } = controller;
     try {
-      const response = await fetch(`/api/v1/playback/files/${id}/stream?segment=${index}`, {
+      const response = await fetch(`/api/v1/playback/${sourceType}/${id}/stream?segment=${index}`, {
         cache: "no-store", credentials: "same-origin", redirect: "error",
         signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
       });

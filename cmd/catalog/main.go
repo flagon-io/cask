@@ -21,6 +21,9 @@ func main() {
 		log.Fatal(err)
 	}
 	library.WithLibrary(config.MediaStorage().Library)
+	if err := library.ConnectTransferPlayback(config.Env("CASK_ACQUISITION_URL", "http://127.0.0.1:8084")); err != nil {
+		log.Fatal(err)
+	}
 	library.WithCollectionDownloads(config.MediaStorage().Downloads)
 	if err := library.ConfigureRestricted(config.Env("CASK_RESTRICTED_DIR", ""), config.Env("CASK_RESTRICTED_ADMIN", "")); err != nil {
 		log.Fatal(err)
