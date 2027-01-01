@@ -106,6 +106,13 @@ jobs:
           "${vpn[@]}" -f compose.vpn-sources.yml config --no-env-resolution --format json | jq -e '
             .services.vpn.ports == null and .services.vpn.environment.HTTPPROXY == "on" and
             .services.cask.environment.CASK_SOURCE_PROXY == "http://vpn:8888"'
+          "${vpn[@]}" -f compose.pia-wireguard.yml -f compose.vpn-sources.yml config --no-env-resolution --format json | jq -e '
+            .services.vpn.depends_on["pia-wireguard"].condition == "service_completed_successfully" and
+            (.services.vpn.env_file | length) == 0 and .services.vpn.environment.VPN_TYPE == "wireguard" and
+            .services.vpn.environment.VPN_SERVICE_PROVIDER == "custom" and
+            (.services.vpn.volumes | any(.target == "/gluetun/wireguard" and .read_only)) and
+            .services.cask.environment.CASK_SOURCE_PROXY == "http://vpn:8888"'
+      - run: docker build --output=type=cacheonly cmd/pia-wireguard
       - run: docker build -t cask:test-plugin plugins/torrent
       - run: docker build -t cask:local .
       - run: docker build --target engine --output=type=cacheonly -f tests/transfer-browser.Dockerfile .

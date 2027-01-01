@@ -1,0 +1,27 @@
+# After compose.vpn.yml, optionally followed by compose.vpn-sources.yml.
+services:
+  pia-wireguard:
+    build: ./cmd/pia-wireguard
+    env_file: [./.env.vpn]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - pia-wireguard:/profile
+  vpn:
+    env_file: !reset []
+    environment:
+      VPN_SERVICE_PROVIDER: custom
+      VPN_TYPE: wireguard
+    depends_on:
+      pia-wireguard:
+        condition: service_completed_successfully
+    volumes:
+      - type: volume
+        source: pia-wireguard
+        target: /gluetun/wireguard
+        read_only: true
+        volume:
+          nocopy: true
+volumes:
+  pia-wireguard:
