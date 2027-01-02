@@ -239,6 +239,7 @@ func (s *Service) dispatchMovie(ctx context.Context, r contract.Request, j fulfi
 					out.Message = "Cannot verify the original language. Check TMDB or choose another profile."
 					break
 				}
+				attachSeasonCount(&in.Search, episodes)
 				s.attachRuntime(ctx, &in.Search, r.Media, episodes)
 				if j.ReacquireFolder != 0 && j.Published.Library.VacantFolder(s.roots.library) != j.ReacquireFolder {
 					out.Message = "The original folder changed or a video appeared before submission. Check the library."

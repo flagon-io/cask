@@ -266,7 +266,7 @@ func (s *Service) startPackReplacement(ctx context.Context, id string, in contra
 	if !settings.EndpointsAvailable || !settings.CanImport || !compatibleEndpoints(settings.Endpoints, p.job.Rule) || s.sharedOffline(p.job) {
 		return none, failure(409, "Check the indexer, client and library mounts")
 	}
-	missing := s.missingForPack(ctx, contract.Request{Media: media}, p.rows, len(p.rows), time.Now().UTC())
+	missing, _ := s.missingForPack(ctx, contract.Request{Media: media}, p.rows, len(p.rows), time.Now().UTC())
 	if missing == nil || !stall && len(missing) != len(p.rows) {
 		return none, failure(409, "Could not confirm that every failed episode has aired and is still missing. Check the library and retry.")
 	}

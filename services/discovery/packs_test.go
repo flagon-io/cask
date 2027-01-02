@@ -77,7 +77,7 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 			send(acquisition.TransferFile{Status: "ready", Directory: "/downloads", Path: fmt.Sprintf("Show.S01E%02d.mkv", lookup.Episode), Size: 10})
 		case "/v1/movie/preview", "/v1/movie/submit":
 			var in acquisition.MovieDispatch
-			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || in.Search.Episode == 1 {
+			if json.NewDecoder(r.Body).Decode(&in) != nil || !in.Search.SeasonPack || in.Search.SeasonEpisodeCount != 3 || in.Search.Episode == 1 {
 				t.Error("invalid request")
 			}
 			if r.URL.Path == "/v1/movie/preview" {
@@ -131,6 +131,10 @@ func TestPackReusesTransferAfterRestart(t *testing.T) {
 	}
 	stateFile = "subset.json"
 	subset := open()
+	if _, err := subset.previewMonitor(ctx, batch); err != nil || searches.Load() != 1 || submits.Load() != 0 {
+		t.Fatal("preview partial season", err)
+	}
+	searches.Store(0)
 	if result, err := subset.addMonitors(ctx, batch); err != nil || result.Count != 2 {
 		t.Fatal("partial season", result, err)
 	}

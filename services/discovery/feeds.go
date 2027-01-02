@@ -278,6 +278,12 @@ func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 				// A punctuation-normalized list would also wake a range.
 				continue
 			}
+			if span, ok := medianame.SeasonPackLabel(item.Title); ok {
+				// This is only a wakeup. The subsequent search verifies the
+				// full season length and all remaining release labels.
+				key := fmt.Sprintf("%s s%02d ", medianame.TitleWords(span.Prefix), span.Season)
+				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{key, item.Mirror})
+			}
 			if title, num, _, ok := medianame.Absolute(item.Title); ok {
 				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{fmt.Sprintf("absolute:%s:%d:", title, num), item.Mirror})
 			} else if title, first, last, _, ok := medianame.AbsoluteBatch(item.Title); ok {
