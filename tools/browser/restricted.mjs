@@ -10,7 +10,10 @@ const id="01912345-0000-7000-8000-000000000001";
 const root="/data/private/ExampleStudio";
 const title="IsolatedFixture";
 async function auth(page){
-  const {token}=await (await page.request.get(base+"/api/auth/token")).json();
+  const response=await page.request.get(base+"/api/auth/token");
+  assert.equal(response.status(),200,"session must issue a token");
+  const {token}=await response.json();
+  assert.ok(typeof token==="string"&&token.length>0,"missing access token");
   return {Authorization:"Bearer "+token};
 }
 let browser;
@@ -86,7 +89,11 @@ try {
   delete process.env.CASK_RESTRICTED_ADMIN;
   delete process.env.CASK_RESTRICTED_DIR;
   await restart(app,null,null,2);
-  assert.equal((await admin.request.post(search,{headers:await auth(admin),data:{}})).status(),403);
+  const after=await auth(admin);
+  const me=await admin.request.get(api+"me",{headers:after});
+  assert.equal(me.status(),200,"admin must still be signed in after restart");
+  assert.ok((await me.json()).subject===subject,"admin identity changed after restart");
+  assert.equal((await admin.request.post(search,{headers:after,data:{}})).status(),403);
   console.log("PASS: private provider namespaces, denial before opt-in and after revocation, member denial, arrival after restart and no shared search, recommendation, request or notification data");
 }finally{
   shutdown();

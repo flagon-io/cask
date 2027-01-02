@@ -669,7 +669,7 @@ FROM split-fixture AS replacement
 RUN --network=none timeout 330s node transmission.mjs --series --replace-pack && touch /tmp/replacement.ok
 
 # Keep concurrent browser sessions bounded on CI runners.
-FROM scratch AS browser-checks
+FROM scratch AS browser-library-checks
 COPY --from=plex-playback /tmp/plex-playback.ok /
 COPY --from=compatibility /tmp/compatibility.ok /
 COPY --from=restricted /tmp/restricted.ok /
@@ -677,6 +677,8 @@ COPY --from=collections-local /tmp/collections-local.ok /
 COPY --from=local-imports /tmp/local-imports.ok /
 COPY --from=movie-parts /tmp/movie-parts.ok /
 COPY --from=scroll /tmp/scroll.ok /
+
+FROM scratch AS browser-discovery-checks
 COPY --from=metadata /tmp/metadata.ok /
 COPY --from=recovery /tmp/recovery.ok /
 COPY --from=movie-follow /tmp/movie-follow.ok /
@@ -684,6 +686,11 @@ COPY --from=discover /tmp/discover.ok /
 COPY --from=comparison /tmp/comparison.ok /
 COPY --from=collections /tmp/collections.ok /
 COPY --from=continue-series /tmp/continue-series.ok /
+
+# Preserve the aggregate target for local builds.
+FROM scratch AS browser-checks
+COPY --from=browser-library-checks / /
+COPY --from=browser-discovery-checks / /
 
 FROM scratch AS import-checks
 COPY --from=audio-commentary /tmp/audio-commentary.ok /
