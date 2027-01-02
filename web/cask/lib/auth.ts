@@ -1,3 +1,4 @@
+import { emailSignInLimit } from "./sign-in-limit";
 import { mediaAuth, signInServers } from "./media-auth";
 import { Household } from "./household";
 import { plexAuth } from "./plex";
@@ -64,6 +65,7 @@ async function initializeAuth() {
       },
     },
   });
+  const allowEmailAttempt = emailSignInLimit();
   const auth = betterAuth({
     database,
     secret,
@@ -82,6 +84,15 @@ async function initializeAuth() {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/sign-in/email" &&
+          typeof ctx.body?.email === "string" &&
+          !allowEmailAttempt(ctx.body.email)
+        ) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            message: "Too many sign-in attempts. Try again in a minute.",
+          });
+        }
         if (ctx.path !== "/sign-up/email") return;
         if (setupRequired()) {
           if (!validSetupToken(ctx.headers))

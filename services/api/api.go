@@ -28,6 +28,7 @@ type Config struct {
 	DiscoveryURL     string
 	NotificationsURL string
 	AcquisitionURL   string
+	TrustedProxies   string
 	WebURL           string
 	Issuer           string
 	JWKSURL          string
@@ -44,6 +45,7 @@ func ConfigFromEnv() Config {
 		DiscoveryURL:     config.Env("CASK_DISCOVERY_URL", "http://127.0.0.1:8082"),
 		NotificationsURL: config.Env("CASK_NOTIFICATIONS_URL", "http://127.0.0.1:8083"),
 		AcquisitionURL:   config.Env("CASK_ACQUISITION_URL", "http://127.0.0.1:8084"),
+		TrustedProxies:   config.Env("CASK_TRUSTED_PROXIES", ""),
 		WebURL:           web,
 		Issuer:           config.Env("CASK_BASE_URL", "http://localhost:8080"),
 		JWKSURL:          config.Env("CASK_JWKS_URL", web+"/api/auth/jwks"),
@@ -406,10 +408,18 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		if err != nil {
 			return nil, nil, err
 		}
+		nets, err := parseProxyNetworks(cfg.TrustedProxies)
+		if err != nil {
+			return nil, nil, err
+		}
 		proxy := &httputil.ReverseProxy{
 			Rewrite: func(pr *httputil.ProxyRequest) {
 				pr.SetURL(web)
 				pr.SetXForwarded()
+				pr.Out.Header.Del("X-Real-IP")
+				if ip := nets.client(pr.In); ip != "" {
+					pr.Out.Header.Set("X-Forwarded-For", ip)
+				}
 				pr.Out.Host = pr.In.Host
 			},
 		}
@@ -420,8 +430,8 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.DisableKeepAlives = true
 		registration.Transport = transport
-		mux.Handle("POST /api/auth/sign-up/email", &registration)
-		mux.Handle("/", proxy)
+		mux.Handle("POST /api/auth/sign-up/email", webForms(&registration))
+		mux.Handle("/", webForms(proxy))
 	}
 	return requestid.Middleware(mux), hapi, nil
 }

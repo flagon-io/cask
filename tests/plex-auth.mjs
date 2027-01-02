@@ -3,10 +3,18 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { once } from "node:events";
+
+import { emailSignInLimit } from "../web/cask/lib/sign-in-limit.ts";
+
+const allow = emailSignInLimit();
+for (let i = 0; i < 12; i++) assert.ok(allow("viewer@example.test", 0));
+assert.equal(allow(" Viewer@Example.test ", 59_999), false);
+assert.ok(allow("another@example.test", 59_999));
+assert.ok(allow("viewer@example.test", 60_000));
 
 const base = "http://127.0.0.1:39147";
 async function run(mode) {
@@ -15,7 +23,7 @@ async function run(mode) {
     process.execPath,
     [
       "--import",
-      resolve("tests/plex-mock.mjs"),
+      new URL("./plex-mock.mjs", import.meta.url).href,
       "web/cask/.next/standalone/server.js",
     ],
     {
