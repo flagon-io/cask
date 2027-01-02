@@ -11,7 +11,7 @@ import (
 // Keep NxNN narrow so pixel dimensions and one-digit aspect ratios
 // cannot become season and episode numbers.
 var label = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:S([0-9]{1,4})E([0-9]{1,5})|([0-9]{1,2})x([0-9]{2}))`)
-var extra = regexp.MustCompile(`(?i)^[a-z0-9]|^[ ._+-]+(?:e[0-9]|[0-9]{1,4}(?:[^0-9a-z]|$))|\b(?:e[0-9]+|[0-9]+x[0-9]+|sample|complete|pack)\b`)
+var extra = regexp.MustCompile(`(?i)^[a-z0-9]|^[ ._+–—-]+(?:e[0-9]|[0-9]{1,4}(?:[^0-9a-z]|$))|\b(?:e[0-9]+|[0-9]+x[0-9]+|sample|complete|pack)\b`)
 
 // Episode distinguishes an unlabelled file from a compound or ambiguous one.
 // Only a single unambiguous label can be used to identify a download.

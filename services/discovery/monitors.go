@@ -357,12 +357,12 @@ func updateSearchRule(j *fulfillmentJob, media contract.Media, rule acquisition.
 }
 
 func (s *Service) monitorTargets(ctx context.Context, in contract.MonitorInput) ([]monitorRecord, error) {
-	return s.resolveMonitorTargets(ctx, in, nil)
+	return s.resolveMonitorTargets(ctx, in, nil, nil)
 }
 
 // A Sonarr handoff checks the rule and loads the series once for all seasons.
 // Every season then uses the same numbered-episode checks as a manual monitor.
-func (s *Service) resolveMonitorTargets(ctx context.Context, in contract.MonitorInput, batch *sonarrBatch) ([]monitorRecord, error) {
+func (s *Service) resolveMonitorTargets(ctx context.Context, in contract.MonitorInput, batch *sonarrBatch, preview *contract.Season) ([]monitorRecord, error) {
 	if in.DailyMapping != nil && (!in.Daily || in.Combined || in.FollowSeries || in.FollowSeason || len(in.Episodes) == 0) {
 		return nil, failure(400, "Assign parts only to individual daily episodes on one date.")
 	}
@@ -513,6 +513,9 @@ func (s *Service) resolveMonitorTargets(ctx context.Context, in contract.Monitor
 	if err != nil {
 		return nil, err
 	}
+	if preview != nil && in.SeasonPack && len(in.AdditionalSeasons) == 0 {
+		*preview = season
+	}
 	return s.monitorSeasonTargets(ctx, in, media, broadcasts, season)
 }
 
@@ -620,7 +623,8 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 	if in.FollowSeries || in.FollowSeason || in.Kind == "series" && !in.SeasonPack && !in.Combined && len(in.Episodes) != 1 {
 		return contract.MoviePreview{}, failure(400, "Preview one movie or episode at a time")
 	}
-	targets, err := s.monitorTargets(ctx, in)
+	var season contract.Season
+	targets, err := s.resolveMonitorTargets(ctx, in, nil, &season)
 	if err != nil {
 		return contract.MoviePreview{}, err
 	}
@@ -631,7 +635,7 @@ func (s *Service) previewMonitor(ctx context.Context, in contract.MonitorInput) 
 	if !released(m, time.Now()) {
 		return contract.MoviePreview{}, failure(409, "Search is available after the confirmed release date")
 	}
-	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack, nil, 0)
+	preview, _, err := s.matchRule(ctx, contract.Request{ID: "preview", Media: m}, &in.Rule, in.SeasonPack, season.Episodes, 0)
 	return preview, err
 }
 

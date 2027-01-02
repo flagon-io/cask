@@ -26,7 +26,7 @@ var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
 var multiSeasonLabel = regexp.MustCompile(`(?i)[ ._]+(?:S|Seasons?[ ._]+)([0-9]{1,3})(?:[ ._]*[-–—][ ._]*|[ ._]+to[ ._]+)(?:S|Season[ ._]+)?([0-9]{1,3})[ ._]+`)
 var compactSeasonRange = regexp.MustCompile(`(?i)^[ ._]+S[0-9]{1,3}[ ._]*[-–—][ ._]*[0-9]`)
 var packMarker = regexp.MustCompile(`\b(?:complete|pack)\b`)
-var packExtra = regexp.MustCompile(`\b(?:seasons?|to [0-9]+|and [0-9]+|e[0-9]+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
+var packExtra = regexp.MustCompile(`\b(?:seasons?|to [0-9]+|and [0-9]+|(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|specials?|extras?|vol(?:ume)?|part|pt[0-9]*)\b`)
 var episodeExtra = regexp.MustCompile(`\b(?:(?:e[0-9]+)+|[0-9]+x[0-9]+|episodes?|pack|complete|specials?|extras?)\b`)
 
 func batchFirst(q contract.MovieSearch) int {
@@ -79,6 +79,9 @@ func (c savedConnection) indexerQuery(q contract.MovieSearch) string {
 }
 
 func validTarget(q contract.MovieSearch) bool {
+	if n := q.SeasonEpisodeCount; n != 0 && (!q.SeasonPack || q.PackFirstSeason != 0 || q.Absolute != 0 || n < 2 || n > 9999 || q.Episode > n) {
+		return false
+	}
 	if len(q.BoxTitleKeys) > 0 {
 		if len(q.BoxEpisodeCounts) < 2 || len(q.BoxTitleKeys) > 500 {
 			return false
@@ -296,6 +299,18 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	} else if q.SeasonPack {
 		if !ok {
 			suffix, ok = strings.CutPrefix(normalized, fmt.Sprintf("%s %s s%02d ", words(q.Title), q.Year, q.Season))
+		}
+		if !ok {
+			if span, found := medianame.SeasonPackLabel(matchingTitle); found && span.Season == q.Season {
+				// A partial selection still downloads the entire season. Only
+				// the complete provider lineup can authorize a numbered range.
+				if span.Last != 0 && span.Last != q.SeasonEpisodeCount {
+					return candidate{}, "title"
+				}
+				prefix, want := medianame.TitleWords(span.Prefix), medianame.TitleWords(q.Title)
+				ok = prefix == want || prefix == want+" "+q.Year
+				suffix = words(span.Suffix)
+			}
 		}
 		if ok && (packExtra.MatchString(suffix) || numericRange.MatchString(suffix)) {
 			return candidate{}, "format"

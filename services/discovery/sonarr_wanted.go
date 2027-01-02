@@ -153,7 +153,7 @@ func (s *Service) stageSonarrEpisodes(ctx context.Context, in contract.SonarrMon
 		input.FollowSeries = true
 	}
 	batch := &sonarrBatch{scope: q.Subscription, gaps: gaps}
-	rows, err := s.resolveMonitorTargets(ctx, input, batch)
+	rows, err := s.resolveMonitorTargets(ctx, input, batch, nil)
 	if err != nil {
 		return none, err
 	}

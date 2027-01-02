@@ -8,6 +8,10 @@ type PackExclusion struct {
 
 // MovieSearch is constructed by Discovery for a preview or approved job.
 type MovieSearch struct {
+	// Count the complete consecutive season, including unselected episodes.
+	// Zero leaves full-season ranges ineligible.
+	SeasonEpisodeCount int `json:"season_episode_count,omitempty"`
+
 	StreamOnly       bool            `json:"stream_only,omitempty"`
 	OriginalLanguage string          `json:"original_language,omitempty"`
 	WaitedMinutes    int             `json:"waited_minutes,omitempty"`

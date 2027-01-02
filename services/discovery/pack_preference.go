@@ -12,6 +12,24 @@ import (
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
 
+// Use the provider snapshot already checked for air dates, including episodes
+// outside a partial selection. Recompute at submission so a changed lineup
+// can no longer match a previously selected range.
+func attachSeasonCount(q *acquisition.MovieSearch, episodes []contract.Episode) {
+	q.SeasonEpisodeCount = 0
+	if !q.SeasonPack || q.PackFirstSeason != 0 || q.Absolute != 0 || len(episodes) < 2 {
+		return
+	}
+	seen := make([]bool, len(episodes))
+	for _, ep := range episodes {
+		if ep.Number < 1 || ep.Number > len(episodes) || seen[ep.Number-1] {
+			return
+		}
+		seen[ep.Number-1] = true
+	}
+	q.SeasonEpisodeCount = len(episodes)
+}
+
 // A trial is private to a single batch of newly created monitors. Never
 // enroll an existing monitor, even if its quality settings happen to match.
 func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy, total int) (contract.MonitorResult, error) {
@@ -47,19 +65,19 @@ func appendSubscription(st *state, targets []monitorRecord, policy monitorPolicy
 
 // Recheck the entire pack against fresh metadata and inventory. A stale
 // or incomplete response cannot authorize a shared download.
-func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, reviewed int, now time.Time) map[string]bool {
+func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows []monitorRecord, reviewed int, now time.Time) (map[string]bool, []contract.Episode) {
 	if len(rows) == 0 || reviewed != 0 && reviewed != len(rows) || s.catalog == nil {
-		return nil
+		return nil, nil
 	}
 	season, err := s.season(ctx, r.Media.TMDBID, r.Media.SeasonNumber)
 	if err != nil || len(r.Media.BatchEpisodes) > 0 && s.verifyAbsoluteOrder(ctx, r.Media, season) != nil || r.Media.AbsolutePackEnd > 0 && !matchesAbsoluteSeason(r.Media, season) || reviewed == 0 && len(season.Episodes) != len(rows) {
-		return nil
+		return nil, nil
 	}
 	aired := map[packCoordinates]bool{}
 	if r.Media.PackSpan != nil {
 		bundle, err := s.bundle(ctx, r.Media, season, now)
 		if err != nil {
-			return nil
+			return nil, nil
 		}
 		for key := range bundle.rows {
 			aired[key] = true
@@ -70,7 +88,7 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 				continue
 			}
 			if aired[packCoordinates{season.Number, ep.Number}] || ep.AirDate == "" || ep.AirDate > now.UTC().Format(time.DateOnly) {
-				return nil
+				return nil, nil
 			}
 			aired[packCoordinates{season.Number, ep.Number}] = true
 		}
@@ -82,28 +100,31 @@ func (s *Service) missingForPack(ctx context.Context, r contract.Request, rows [
 		var query catalog.AvailabilityQuery
 		for _, m := range batch {
 			if !aired[packCoordinates{m.Media.SeasonNumber, m.Media.EpisodeNumber}] {
-				return nil
+				return nil, nil
 			}
 			query.Items = append(query.Items, mediaIdentity(m.Media))
 		}
 		var out catalog.AvailabilityResult
 		if s.catalog.callDelegation(ctx, s.catalog.delegationClient, &target, "POST", query, &out) != nil || len(out.Items) != len(batch) {
-			return nil
+			return nil, nil
 		}
 		for i, v := range out.Items {
 			if v.MediaIdentity != query.Items[i] || batch[i].Media.UseLinkedSeries && v.LinkedSeriesID != s.linkedFolderID(batch[i].Media) {
-				return nil
+				return nil, nil
 			}
 			switch v.State {
 			case "no_match":
 				missing[batch[i].ID] = true
 			case "on_server":
 			default:
-				return nil
+				return nil, nil
 			}
 		}
 	}
-	return missing
+	if r.Media.PackSpan != nil {
+		return missing, nil
+	}
+	return missing, season.Episodes
 }
 
 // Only the normal fulfillment worker may submit a release. Commit a single
@@ -143,13 +164,14 @@ func (s *Service) trySeasonPack(ctx context.Context, r contract.Request, j fulfi
 	var selection acquisition.MovieSelection
 	var missing map[string]bool
 	if len(rows) == len(revisions) {
-		missing = s.missingForPack(ctx, r, rows, j.PackTrialSize, now)
+		var episodes []contract.Episode
+		missing, episodes = s.missingForPack(ctx, r, rows, j.PackTrialSize, now)
 		for _, id := range available {
 			delete(missing, id)
 		}
 		if missing[r.ID] && len(missing) > 1 {
 			var err error
-			preview, selection, err = s.matchRule(ctx, r, j.Rule, true, nil, j.waitedMinutes(now))
+			preview, selection, err = s.matchRule(ctx, r, j.Rule, true, episodes, j.waitedMinutes(now))
 			if err != nil {
 				if hold, ok := err.(queryHold); ok {
 					retry = hold.until

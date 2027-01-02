@@ -181,6 +181,7 @@ func (s *Service) matchSearch(ctx context.Context, r contract.Request, q acquisi
 	if err := s.attachOriginalLanguage(ctx, &q, r.Media); err != nil {
 		return preview, selection, err
 	}
+	attachSeasonCount(&q, episodes)
 	s.attachRuntime(ctx, &q, r.Media, episodes)
 	if s.catalog == nil || s.acquisition == nil {
 		return preview, selection, failure(503, "Could not reach the selected source")
