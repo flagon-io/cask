@@ -5,6 +5,7 @@ import { siGithub } from "simple-icons";
 import preview from "../../public/discover.jpg";
 import mark from "./icon.svg";
 import { Commands, Navigation, Showcase } from "./showcase";
+import { ThemeMenu } from "./theme";
 
 const year = new Date().getUTCFullYear();
 const repo = "https://github.com/flagon-io/cask";
@@ -26,7 +27,7 @@ const questions = [
   ["Can I keep my existing *arr stack?", "Yes. The companion setup starts with an empty library. You can add read-only media mounts, connect your existing services and compare results before handing over any workflow.", "coexistence"],
   ["Can I watch while a download is running?", "The optional torrent engine supports early playback for eligible single-video releases. Start time depends on available peers, file format and your server. External download clients and season packs still need to finish importing.", "torrent"],
   ["Does Cask include movies or shows?", "No. Bring your own media and use sources you have permission to access. You can play local files without connecting an indexer or download client.", "sources"],
-  ["Is it ready to replace my whole setup?", "Cask is in early alpha. Keep your current setup running while you test playback, imports, storage rules and backup recovery on a separate sample library.", "readiness"],
+  ["Is it ready to replace my whole setup?", "No. Cask is still in development and changing quickly. Keep your current setup running while you test playback, imports, storage rules and backup recovery on a separate sample library.", "readiness"],
 ];
 
 function Brand() {
@@ -37,19 +38,22 @@ export default function Home() {
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <header id="top">
+      <header>
         <div className="wrap bar">
-          <div className="identity"><Brand/><span>Alpha</span></div>
+          <Brand/>
           <Navigation>
             <a href="#features">Features</a>
             <a href="#install">Installation</a>
             <a href="#faq">FAQ</a>
             <a href={repo + "#readme"}>Docs <ArrowUpRight size={15}/></a>
           </Navigation>
-          <a className="github" href={repo}>
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path fill="currentColor" d={siGithub.path}/></svg>
-            GitHub
-          </a>
+          <div className="tools">
+            <a className="tool" href={repo} aria-label="Cask on GitHub">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden><path fill="currentColor" d={siGithub.path}/></svg>
+            </a>
+            <ThemeMenu/>
+            <a className="primary start" href="#install">Get started</a>
+          </div>
         </div>
       </header>
       <main id="main">
@@ -79,7 +83,7 @@ export default function Home() {
           <div>
             <p className="eyebrow">Installation</p>
             <h2>Try Cask alongside your stack.</h2>
-            <p>From an empty folder, use Git and Docker Compose to start a separate instance with an empty library on your computer. Keep your existing services running while Cask is in alpha.</p>
+            <p>From an empty folder, use Git and Docker Compose to start a separate instance with an empty library on your computer. Keep your existing services running while Cask is in development.</p>
             <a className="more" href={docs + "companion.md"}>Read the companion guide <ArrowUpRight size={17}/></a>
           </div>
           <div>

@@ -5,7 +5,7 @@ Cask is a self-hosted media manager. It can [play local media](docs/playback.md)
 Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Search and downloads from external sources are currently limited to movies and TV.
 
 > [!WARNING]
-> **Cask is in early alpha and is not ready for use.** Keep your existing stack running. Try Cask in a disposable directory with sample media on a trusted local network. Check the [replacement audit](docs/replacement.md) before relying on any workflow.
+> **Cask is in heavy development and is not ready for use.** Keep your existing stack running. Try Cask in a disposable directory with sample media on a trusted local network. Check the [replacement audit](docs/replacement.md) before relying on any workflow.
 
 ![Cask Discover showing a featured movie, streaming filters and trending titles](docs/images/cask-discover.jpg)
 

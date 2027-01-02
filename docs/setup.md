@@ -10,7 +10,7 @@
 
 ## Start with Docker Compose
 
-During early alpha, edge images are published manually. Build from source for changes since the last published preview.
+While Cask is in development, edge images are published manually. Build from source for changes since the last published preview.
 
 Use the included [published-image Compose file](../compose.image.yml):
 
