@@ -73,7 +73,7 @@ func TestPIA(t *testing.T) {
 	if e != nil || base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()) != pub {
 		t.Fatal("wrong public key registered")
 	}
-	if _, e := provision(t.Context(), "user", "test secret", "wrong", api, connect); e == nil {
+	if _, e := provision(t.Context(), "user", "test secret", "wrong", api, connect); e == nil || failureStage(e) != "region" {
 		t.Fatal("region fallback")
 	}
 	if _, e := provision(t.Context(), "user", "test secret", "nl", stub(func(r *http.Request) (*http.Response, error) {
@@ -83,7 +83,7 @@ func TestPIA(t *testing.T) {
 		res, _ := reply(302, "test secret")
 		res.Header.Set("Location", "https://untrusted.invalid")
 		return res, nil
-	}), connect); e == nil || strings.Contains(e.Error(), "secret") {
+	}), connect); e == nil || failureStage(e) != "login" || strings.Contains(e.Error(), "secret") {
 		t.Fatal("redirect or leaked credentials")
 	}
 }

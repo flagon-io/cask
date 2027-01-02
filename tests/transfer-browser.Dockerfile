@@ -18,6 +18,7 @@ COPY tools/browser/select.mjs tools/browser/transfer-setup.mjs ./
 
 FROM browser AS vpn-settings
 COPY --from=cask:managed-vpn /gateway /gateway
+COPY --from=cask:managed-vpn /vpn-locations.json /vpn-locations.json
 COPY --from=cask:managed-peer-guard /peer-guard /torrent /
 USER root
 RUN mkdir -p /settings /state /downloads/cask-torrent && chown node:node /settings /state /downloads/cask-torrent

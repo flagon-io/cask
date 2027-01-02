@@ -8973,6 +8973,12 @@ export interface components {
             /** Format: int64 */
             revision: number;
         };
+        VPNLocations: {
+            countries?: string[] | null;
+            protocol: string;
+            provider: string;
+            regions?: string[] | null;
+        };
         VPNProvider: {
             id: string;
             label: string;
@@ -9018,6 +9024,7 @@ export interface components {
             exit_ip?: string;
             /** @enum {string} */
             kill_switch?: "blocked" | "exposed" | "inconclusive";
+            locations?: components["schemas"]["VPNLocations"][] | null;
             managed: boolean;
             message?: string;
             /** @enum {string} */
@@ -31353,7 +31360,10 @@ export interface operations {
     };
     "get-vpn": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Include bundled provider location suggestions for initial setup. */
+                locations?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

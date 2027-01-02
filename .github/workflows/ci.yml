@@ -151,7 +151,9 @@ jobs:
           docker build -t cask:managed-vpn -f deploy/docker/vpn.Dockerfile .
           docker build -t cask:managed-peer-guard -f deploy/docker/peer-guard.Dockerfile .
           if [ -c /dev/net/tun ]; then
-            docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn < tests/vpn-startup.sh
+            for pair in custom:wireguard custom:openvpn pia:wireguard pia:openvpn protonvpn:wireguard; do
+              docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
+            done
           fi
       - run: docker build -t cask:test-plugin plugins/torrent
       - run: docker build -t cask:local .

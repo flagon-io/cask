@@ -62,7 +62,17 @@ func (s *VPNSave) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// VPNLocations contains display hints from the gateway image, never credentials
+// or server addresses. Omitted on ordinary health polls.
+type VPNLocations struct {
+	Provider  string   `json:"provider"`
+	Protocol  string   `json:"protocol"`
+	Countries []string `json:"countries,omitempty"`
+	Regions   []string `json:"regions,omitempty"`
+}
+
 type VPNStatus struct {
+	Locations []VPNLocations `json:"locations,omitempty"`
 	Settings
 	Managed    bool          `json:"managed"`
 	Providers  []VPNProvider `json:"providers,omitempty"`

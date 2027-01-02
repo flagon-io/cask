@@ -1,6 +1,7 @@
 package vpn
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -33,7 +34,7 @@ func endpointIP(ctx context.Context, host string) (string, error) {
 	}
 	ips, err := bootstrapDNS.LookupNetIP(ctx, "ip4", host)
 	if err != nil || len(ips) == 0 || !validHost(ips[0].String()) {
-		return "", unavailable
+		return "", setupFailure("Cannot resolve a public IPv4 address for the VPN endpoint. Check the profile hostname and gateway DNS.")
 	}
 	return ips[0].String(), nil
 }
@@ -84,8 +85,10 @@ func configuration(ctx context.Context, in contract.VPNSave) (map[string]string,
 	if in.Provider == "pia" {
 		cmd := exec.CommandContext(ctx, "/pia-wireguard")
 		cmd.Env = []string{"CASK_MANAGED_PIA=true", "VPN_SERVICE_PROVIDER=pia", "VPN_TYPE=wireguard", "PIA_USER=" + in.Username, "PIA_PASS=" + in.Password, "SERVER_REGIONS=" + in.Region}
+		var stage bytes.Buffer
+		cmd.Stdout = &stage
 		if provisionPIA(ctx, cmd) != nil {
-			return nil, unavailable
+			return nil, piaFailure(stage.String())
 		}
 		data, err := os.ReadFile("/profile/wg0.conf")
 		_ = os.Remove("/profile/wg0.conf")
@@ -109,6 +112,33 @@ func configuration(ctx context.Context, in contract.VPNSave) (map[string]string,
 		env[key] = value
 	}
 	return env, nil
+}
+
+type setupFailure string
+
+func (e setupFailure) Error() string { return string(e) }
+
+func piaFailure(stage string) error {
+	switch stage {
+	case "directory":
+		return setupFailure("Cannot reach the PIA region directory. Check gateway DNS and outbound HTTPS.")
+	case "region":
+		return setupFailure("PIA has no WireGuard server for this region. Check the region name or ID.")
+	case "login":
+		return setupFailure("Could not sign in to PIA. Check your account credentials and HTTPS connection.")
+	case "registration":
+		return setupFailure("PIA WireGuard registration failed. Check outbound TCP port 1337 or choose another region.")
+	default:
+		return unavailable
+	}
+}
+
+func setupMessage(err error) string {
+	msg := "Cannot prepare VPN. Check profile, region and credentials."
+	if failure, ok := err.(setupFailure); ok {
+		msg = failure.Error()
+	}
+	return msg + " Protected routes are blocked. Retrying automatically."
 }
 
 type process struct {
@@ -256,7 +286,7 @@ func (s *Service) Run(ctx context.Context) {
 			var err error
 			p, err = launch(ctx, current)
 			if err != nil {
-				s.publish(epoch, "blocked", "", "", "Cannot prepare VPN. Check profile, region and credentials. Retrying automatically.")
+				s.publish(epoch, "blocked", "", "", setupMessage(err))
 				retry = time.Now().Add(60*time.Second + time.Duration(rand.IntN(10))*time.Second)
 			}
 		}
