@@ -14,18 +14,24 @@ import (
 )
 
 func TestRSSMetainfoSelection(t *testing.T) {
-	t.Run("public", func(t *testing.T) { checkRSSMetainfoSelection(t, false) })
-	t.Run("private", func(t *testing.T) { checkRSSMetainfoSelection(t, true) })
+	for _, kind := range []string{"torrent_rss", "torznab"} {
+		t.Run(kind+"/public", func(t *testing.T) { checkRSSMetainfoSelection(t, kind, false) })
+		t.Run(kind+"/private", func(t *testing.T) { checkRSSMetainfoSelection(t, kind, true) })
+	}
 }
-func checkRSSMetainfoSelection(t *testing.T, private bool) {
+func checkRSSMetainfoSelection(t *testing.T, kind string, private bool) {
 	origin := "https://tracker.example"
 	const title = "The.Movie.2026.1080p.WEB"
 	var reads, version, count atomic.Int32
 	count.Store(1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.RequestURI() == "/recent?apikey=private-token" {
+		if r.URL.Path == "/recent" && r.URL.Query().Get("apikey") == "private-token" {
 			fmt.Fprint(w, "<rss><channel>")
 			for i := range count.Load() {
+				if kind == "torznab" {
+					fmt.Fprintf(w, `<item><guid>result-%d</guid><title>%s</title><enclosure type="application/x-bittorrent" url="/download/%d?signature=signed"/><attr name="size" value="321"/><attr name="seeders" value="7"/></item>`, i, title, i)
+					continue
+				}
 				fmt.Fprintf(w, `<item><title>%s</title><enclosure url="/%d.torrent?signature=signed"/><size>321</size><seeds>7</seeds></item>`, title, i)
 			}
 			fmt.Fprint(w, "</channel></rss>")
@@ -56,9 +62,11 @@ func checkRSSMetainfoSelection(t *testing.T, private bool) {
 	setup := func(limit int, inspect bool) *Service {
 		s, _ := Open("")
 		id, _ := ident.NewV7()
-		config := contract.AcquisitionConnectionConfig{Kind: "torrent_rss", Name: "Direct", Enabled: true, URL: server.URL + "/recent", Secret: "private-token", HourlyQueries: limit}
+		config := contract.AcquisitionConnectionConfig{Kind: kind, Name: "Direct", Enabled: true, URL: server.URL + "/recent", Secret: "private-token", HourlyQueries: limit}
 		if private {
 			config.PrivateTrackerOrigin = &origin
+		}
+		if private || kind == "torznab" {
 			config.InspectPrivateEnclosures = &inspect
 		}
 		if _, err := s.Put(id, contract.AcquisitionConnectionWrite{AcquisitionConnectionConfig: config}); err != nil {
@@ -66,11 +74,11 @@ func checkRSSMetainfoSelection(t *testing.T, private bool) {
 		}
 		return s
 	}
-	if private {
+	if private || kind == "torznab" {
 		disabled := setup(0, false)
 		out, _, _ := disabled.searchReleases(t.Context(), contract.MovieSearch{RequestID: "test", Title: "The Movie", Year: "2026", Quality: "1080p"}, "")
 		if len(out.Items) != 0 || reads.Load() != 0 {
-			t.Fatal("private file fetched without permission")
+			t.Fatal("file fetched without permission")
 		}
 	}
 	s := setup(0, true)
@@ -93,8 +101,13 @@ func checkRSSMetainfoSelection(t *testing.T, private bool) {
 		t.Fatal("exposed enclosure")
 	}
 	selected := out.Items[0].ID
-	version.Store(1)
 	out, targets, _ := s.searchReleases(t.Context(), q, selected)
+	target := targets[selected]
+	if len(out.Items) != 1 || out.Items[0].ID != selected || !target.viaFile || target.torrentURL == "" || len(target.hash) != 40 || target.size != 321 || reads.Load() != 2 {
+		t.Fatal("unchanged file did not survive the dispatch recheck")
+	}
+	version.Store(1)
+	out, targets, _ = s.searchReleases(t.Context(), q, selected)
 	if len(out.Items) != 1 || out.Items[0].ID == selected || targets[selected].torrentURL != "" {
 		t.Fatal("swapped metainfo retained selection")
 	}

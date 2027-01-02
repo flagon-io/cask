@@ -151,6 +151,9 @@ try{
   await choose(page.getByLabel("Type",{exact:true}),"torznab");
   assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"60");
   assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"10");
+  const inspectTorznab=page.getByLabel("Inspect Torznab torrents without a listed hash");
+  assert.equal(await inspectTorznab.isChecked(),false);
+  await inspectTorznab.check();
   await page.getByLabel("Hourly query limit").fill("25");
   const definition={version:1,kind:"torznab",name:"Movie source",url:"https://provider.example/api",tags:["cinema"]};
   await page.getByLabel("API key",{exact:true}).fill("discarded-draft-key");
@@ -166,6 +169,7 @@ try{
   await input.fill(JSON.stringify(definition));
   await applyDefinition.click();
   assert.equal(await page.getByLabel("Endpoint URL").inputValue(),definition.url);
+  assert.equal(await inspectTorznab.isChecked(),false);
   assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"25");
   assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"10");
   await page.getByLabel("Hourly query limit").fill("0");

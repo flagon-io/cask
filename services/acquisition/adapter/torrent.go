@@ -272,10 +272,12 @@ func verifyTorrentForSource(data []byte, hash string, size int64, c Connection) 
 	return checkTorrent(data, hash, size, c, "")
 }
 
-// ResolveRSSHash reads metainfo only for an eligible RSS listing that already
+// ResolveRSSHash reads metainfo only for an eligible RSS or Torznab listing that already
 // matches the search. Dispatch must independently verify the pinned hash.
 func (s *indexerAdapter) ResolveRSSHash(ctx context.Context, c Connection, r Release) (string, error) {
-	if s.definition.ID != TorrentRSS || (c.PrivateTrackerOrigin != "" && !c.InspectPrivateEnclosures) || r.InfoHash != "" || r.Title == "" || r.SizeBytes == nil {
+	allowed := s.definition.ID == TorrentRSS && (c.PrivateTrackerOrigin == "" || c.InspectPrivateEnclosures) ||
+		s.definition.ID == "torznab" && c.InspectPrivateEnclosures
+	if !allowed || r.InfoHash != "" || r.Title == "" || r.SizeBytes == nil {
 		return "", errUpstream
 	}
 	data, err := s.fetchRelease(ctx, c, r.TorrentURL, "application/x-bittorrent, application/octet-stream")

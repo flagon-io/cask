@@ -19,7 +19,7 @@ const MaxSearchPages = 100
 type AcquisitionConnectionConfig struct {
 	SourceTags                 []string `json:"source_tags,omitzero" maxItems:"8" uniqueItems:"true" doc:"Local indexer tags for manual search. Each uses 1 to 32 lowercase letters, digits, hyphens or underscores. Omit to retain on edit, send an empty list to clear."`
 	RSSHistoryDays             *int     `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Direct RSS only. Allow manual and scheduled searches to use past listings for this many days. Zero disables history. Changing the source clears saved listings."`
-	InspectPrivateEnclosures   *bool    `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
+	InspectPrivateEnclosures   *bool    `json:"inspect_private_enclosures,omitempty" doc:"Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            *int     `json:"archive_limit_gib,omitempty" minimum:"0" maximum:"128" doc:"Deluge only. Maximum GiB per video extracted from ZIP or RAR. Zero disables extraction. Omit to retain the previous setting."`
 	ReadOnlyDeluge             *bool    `json:"read_only_deluge,omitempty" doc:"Allow observation, reviewed imports and explicitly watched requests only. Blocks new downloads and cross-seeding. Omit to retain the current setting."`
 	ProtectSeeding             *bool    `json:"protect_seeding,omitempty" doc:"Deluge only. Disable ratio stops and removals on newly submitted torrents. Omit to retain the previous setting."`
@@ -69,7 +69,7 @@ type SourceHealth struct {
 type AcquisitionConnection struct {
 	SourceTags                 []string      `json:"source_tags,omitempty" maxItems:"8" uniqueItems:"true" doc:"Local tags for manual indexer searches."`
 	RSSHistoryDays             int           `json:"rss_history_days,omitempty" minimum:"0" maximum:"30" doc:"Configured search history for a direct RSS source, in days."`
-	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests."`
+	InspectPrivateEnclosures   bool          `json:"inspect_private_enclosures,omitempty" doc:"Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests."`
 	ArchiveLimitGiB            int           `json:"archive_limit_gib,omitempty" doc:"Maximum extracted video size in GiB for Deluge. Disabled by default."`
 	ReadOnlyDeluge             bool          `json:"read_only_deluge,omitempty" doc:"Allow observation, reviewed imports and explicitly watched requests only."`
 	ProtectSeeding             bool          `json:"protect_seeding,omitempty" doc:"Disable ratio stops and removals when creating Deluge torrents."`

@@ -397,7 +397,7 @@
             "type": "string"
           },
           "inspect_private_enclosures": {
-            "description": "Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests.",
+            "description": "Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests.",
             "type": "boolean"
           },
           "interactive_reserve": {
@@ -636,7 +636,7 @@
             "type": "integer"
           },
           "inspect_private_enclosures": {
-            "description": "Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests.",
+            "description": "Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests.",
             "type": "boolean"
           },
           "interactive_reserve": {
