@@ -50,7 +50,18 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
-      - run: go test -race ./...
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run race tests and verify the workflow examples
+        run: |
+          results="$RUNNER_TEMP/cask-go.jsonl"
+          if ! go test -race -json ./... > "$results"; then
+            jq -r 'select(.Output != null) | .Output' "$results"
+            exit 1
+          fi
+          node tools/readiness.mjs --go-results < "$results"
       - name: Verify failed conversions and retention on a bounded filesystem
         run: docker build --output=type=cacheonly -f tests/retention.Dockerfile .
       - name: Verify isolated NZBGet transfers and restart recovery

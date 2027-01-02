@@ -1,5 +1,6 @@
 // Validate the two repository checklists without contacting any service.
 import assert from "node:assert/strict";
+import { createInterface } from "node:readline";
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -42,28 +43,48 @@ function table(text, header, columns) {
 
 const audit = document("replacement.md");
 const readiness = document("readiness.md");
-const workflows = table(audit, "Reference workflow", 4);
+const workflows = table(audit, "Reference workflow", 6);
 const viewing = table(readiness, "Viewer task", 3);
 const trials = table(readiness, "Workflow", 3);
 const counts = { Full: 0, Partial: 0, Missing: 0 };
 const references = new Map();
 
-for (const [name, status, evidence] of workflows) {
+const examples = new Map();
+for (const [name, status, evidence, , example, trial] of workflows) {
   const label = status.replaceAll("**", "");
   assert.ok(Object.hasOwn(counts,label), "Unknown status for " + name);
   counts[label]++;
   const tests = Array.from(evidence.matchAll(local), ([,link])=>pathFor(link))
     .filter(file=>file.endsWith("_test.go") || /^tools\/browser\/.+\.mjs$/.test(file) || file.startsWith("tests/"));
-  references.set(name, [...new Set(tests)]);
-  if (label !== "Full") continue;
-  assert.ok(tests.length,
-    "Full workflow needs a direct test reference for " + name);
+  const match = example.match(/^\[(Test\w+)\]\(([^)]+_test\.go)\)$/);
+  assert.ok(match, "Missing named test for " + name);
+  const [,test,link] = match;
+  const file = pathFor(link);
+  assert.ok(file.startsWith("services/") &&
+    readFileSync(resolve(root,file),"utf8").split("\n").some(line=>line.startsWith("func "+test+"(")),
+    "Missing "+test+" in "+file);
+  const key = "github.com/flagon-io/cask/"+file.slice(0,file.lastIndexOf("/"))+"/"+test;
+  assert.ok(!examples.has(key), "Duplicate CI example "+test);
+  examples.set(key,name);
+  references.set(name, [...new Set([file,...tests])]);
+  const verified = /^\[Verified\]\([^)]+\)$/.test(trial);
+  assert.ok(verified || trial==="Unverified", "Unknown household trial status for "+name);
+  assert.ok(label!=="Full" || verified, "Full coverage needs household evidence for "+name);
 }
 const totals = Object.entries(counts).map(([key,n])=>n+" "+key).join(" · ");
 assert.ok(audit.includes("**"+workflows.length+" workflows** · "+totals), "Update the capability audit totals to "+totals);
 assert.equal(trials.length, workflows.length, "Update the household trial table for the current workflow count");
 
-if (process.argv.includes("--report")) {
+if (process.argv.includes("--go-results")) {
+  const remaining = new Map(examples);
+  for await (const line of createInterface({input:process.stdin, crlfDelay:Infinity})) {
+    const event = JSON.parse(line);
+    if (event.Action==="pass" && event.Test)
+      remaining.delete(event.Package+"/"+event.Test);
+  }
+  assert.equal(remaining.size,0,"No passing result for "+[...remaining.keys()].join(", "));
+  console.log("Confirmed "+examples.size+" named examples in Go test results. Household trials are separate.");
+} else if (process.argv.includes("--report")) {
   const sha = execFileSync("git", ["rev-parse","HEAD"], { cwd:root, encoding:"utf8" }).trim();
   const rootURL = "https://github.com/flagon-io/cask/blob/"+sha+"/";
   const base = rootURL+"docs/";
