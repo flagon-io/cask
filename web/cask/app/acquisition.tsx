@@ -30,6 +30,18 @@ type Probe = S["AcquisitionProbe"];
 type SearchResult = S["AcquisitionSearchResult"];
 type Overview = S["AcquisitionTransferOverview"];
 type Adapter = S["AcquisitionAdapter"];
+
+function sourceBudget(adapter: Adapter, previous?: Config) {
+  if (!adapter.capabilities.includes("search")) {
+    return { hourly_queries: undefined, interactive_reserve: undefined, feed_hourly_limit: undefined };
+  }
+  if (previous) {
+    const { hourly_queries, interactive_reserve, feed_hourly_limit } = previous;
+    return { hourly_queries, interactive_reserve, feed_hourly_limit };
+  }
+  return { hourly_queries: 60, interactive_reserve: 10 };
+}
+
 const authLabels: Record<string,string> = {none:"None",cookie:"Session cookie",api_key:"API key",password:"Password",username_password:"Username and password"};
 function authenticationMode(adapter:Adapter,connection?:Connection) {
   if(connection?.has_rss_cookie&&adapter.authentication.includes("cookie"))return "cookie";
@@ -60,7 +72,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps,locked}: {locked:boolea
   const tags=tagText.trim() ? tagText.split(",").map(tag=>tag.trim().toLowerCase()) : [];
   const validTags=tags.length<=8 && new Set(tags).size===tags.length && tags.every(tag=>/^[a-z0-9][a-z0-9_-]{0,31}$/.test(tag));
   const initialAdapter=adapters.find(a=>a.id===existing?.kind)??adapters[0];
-  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,read_only_deluge:existing.read_only_deluge??false,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,feed_hourly_limit:existing.feed_hourly_limit,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,rss_history_days:existing.rss_history_days??0,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true});
+  const [body,setBody]=useState<Config>(existing?{name:existing.name,kind:existing.kind,url:existing.url,is_enabled:existing.is_enabled,username:existing.username,allow_submissions:existing.allow_submissions,archive_limit_gib:existing.archive_limit_gib??0,read_only_deluge:existing.read_only_deluge??false,protect_seeding:existing.protect_seeding??false,remote_download_root:existing.remote_download_root,download_subfolder:existing.download_subfolder,movie_folder:existing.movie_folder,series_folder:existing.series_folder,flaresolverr_url:existing.flaresolverr_url,priority:existing.priority,hourly_queries:existing.hourly_queries,feed_hourly_limit:existing.feed_hourly_limit,interactive_reserve:existing.interactive_reserve,movie_category:existing.movie_category,series_category:existing.series_category,additional_movie_categories:existing.additional_movie_categories,additional_series_categories:existing.additional_series_categories,episode_query:existing.episode_query,resume_feed:existing.resume_feed,private_tracker_origin:existing.private_tracker_origin,rss_history_days:existing.rss_history_days??0,inspect_private_enclosures:existing.inspect_private_enclosures??false,search_pages:existing.search_pages,feed_pages:existing.feed_pages}:{name:"",kind:initialAdapter.id,url:"",is_enabled:true,...sourceBudget(initialAdapter)});
   const adapter=adapters.find(a=>a.id===body.kind)??initialAdapter;
   const [mode,setMode]=useState(()=>authenticationMode(initialAdapter,existing));
   const [busy,setBusy]=useState(false);
@@ -80,7 +92,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps,locked}: {locked:boolea
     if(!next)return;
     const nextMode=authenticationMode(next);
     setMode(nextMode);
-    setBody({...body,kind,archive_limit_gib:undefined,read_only_deluge:false,protect_seeding:false,rss_history_days:undefined,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,hourly_queries:undefined,feed_hourly_limit:undefined,interactive_reserve:undefined,movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
+    setBody({...body,kind,archive_limit_gib:undefined,read_only_deluge:false,protect_seeding:false,rss_history_days:undefined,inspect_private_enclosures:false,private_tracker_origin:existing?.private_tracker_origin?'':undefined,movie_folder:undefined,series_folder:undefined,remote_download_root:undefined,download_subfolder:undefined,allow_submissions:undefined,flaresolverr_url:undefined,priority:undefined,...sourceBudget(next,source?body:undefined),movie_category:undefined,series_category:undefined,additional_movie_categories:undefined,additional_series_categories:undefined,episode_query:undefined,resume_feed:undefined,search_pages:undefined,feed_pages:undefined,secret:"",username:"",clear_secret:nextMode==="none"&&!!existing});
   }
   const [detecting,setDetecting]=useState(false);
   const [detection,setDetection]=useState("");
@@ -162,7 +174,7 @@ function Editor({existing,adapters,onSaved,onCancel,caps,locked}: {locked:boolea
         setDetection("");
         setError("");
         setTagText(draft.source_tags?.join(", ") ?? "");
-        setBody(draft);
+        setBody({...draft,...sourceBudget(next,body)});
       }}/>}
       <Label>Name<Input value={body.name} required maxLength={100} onChange={e=>setBody({...body,name:e.target.value})}/></Label>
       <Label>Type<SelectField aria-label="Type" value={body.kind} onValueChange={next=>changeAdapter(next)}>{adapters.map(a=><SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectField></Label>

@@ -149,6 +149,9 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"download client form fits mobile viewport");
   await page.getByRole("button",{name:"Add search source",exact:true}).click();
   await choose(page.getByLabel("Type",{exact:true}),"torznab");
+  assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"60");
+  assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"10");
+  await page.getByLabel("Hourly query limit").fill("25");
   const definition={version:1,kind:"torznab",name:"Movie source",url:"https://provider.example/api",tags:["cinema"]};
   await page.getByLabel("API key",{exact:true}).fill("discarded-draft-key");
   await page.getByText("Use a provider definition",{exact:true}).click();
@@ -163,6 +166,10 @@ try{
   await input.fill(JSON.stringify(definition));
   await applyDefinition.click();
   assert.equal(await page.getByLabel("Endpoint URL").inputValue(),definition.url);
+  assert.equal(await page.getByLabel("Hourly query limit").inputValue(),"25");
+  assert.equal(await page.getByLabel("Reserve for manual searches").inputValue(),"10");
+  await page.getByLabel("Hourly query limit").fill("0");
+  assert.equal(await page.getByLabel("Reserve for manual searches").count(),0);
   assert.equal(await page.getByLabel("Name",{exact:true}).inputValue(),definition.name);
   assert.equal(await page.getByLabel("API key",{exact:true}).inputValue(),"");
   assert.equal(await page.getByLabel("Indexer tags",{exact:true}).inputValue(),"cinema");
