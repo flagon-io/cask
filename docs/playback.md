@@ -21,6 +21,8 @@ Open **Settings → Automation → Server viewing → View analytics** as an adm
 
 ### Resume and permissions
 
+During a seek, Cask keeps the last playable position until the browser has data at the destination. Pausing while a torrent piece or converted segment is missing should leave your resume point at the earlier frame. If the peer returns while the read is pending, playback can continue. A longer outage may require a retry.
+
 **Continue watching** shows up to 12 recently watched local titles on the first page of **Library** when no filters are active. Select a card to resume or start the next consecutive episode or movie part. Each Cask account has its own history. Completed movies and files removed from the index disappear from the row.
 
 Owners and configured admins can play local files. For a member, include their account ID in both `CASK_CATALOG_VIEWERS` and `CASK_PLAYBACK_VIEWERS` (comma-separated) and recreate the container. This grants access to all indexed local videos. Keep playback access empty if members should only see metadata.

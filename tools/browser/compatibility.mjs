@@ -84,8 +84,25 @@ try {
   await film.evaluate(v=>{v.currentTime=7.6});
   await running(8.4);
   console.log("PASS: independent local sign-in, incompatible MKV playback across segments and member denial");
-  await film.evaluate(v=>{v.currentTime=42});
+  // Hold back the seek target until the user has paused. The progress
+  // write must record the last available frame instead of the empty gap.
+  const held=Promise.withResolvers();
+  await owner.route(/\/stream\?segment=5(?:&|$)/,async route=>{
+    await held.promise;
+    await route.continue();
+  },{times:1});
+  const pauseWrite=owner.waitForResponse(r=>r.url().endsWith("/progress") && r.request().method()==="PUT");
+  try {
+    await film.evaluate(v=>{v.currentTime=42;v.pause()});
+    const saved=await (await pauseWrite).json();
+    assert.ok(saved.seconds>0 && saved.seconds<42,"saved a pending local seek at "+saved.seconds);
+    assert.ok(await film.evaluate(v=>v.seeking));
+  } finally {
+    held.resolve();
+  }
+  await film.evaluate(v=>v.play());
   await running(42.5);
+  console.log("PASS: pausing during a missing segment kept the last playable position");
   await button(player,"Close player").click();
   await player.waitFor({state:"detached"});
   await button(owner,"Close details").click();

@@ -3,6 +3,14 @@ import type { components } from "@/lib/generated/api";
 export type OutputOptions = { audio?:number; quality?:"720p"|"480p"|"360p" };
 export type Conversion = { duration: number; length: number; mime: string; tracks: NonNullable<components["schemas"]["PlaybackFormat"]["audio_tracks"]> };
 
+// During a seek currentTime jumps to the destination before any frame is
+// available there. Keep the last playable position through a stall or retry.
+export function playablePosition(node: HTMLVideoElement, previous: number): number {
+  if (node.seeking || node.readyState < node.HAVE_CURRENT_DATA || node.error || !Number.isFinite(node.currentTime))
+    return previous;
+  return node.currentTime;
+}
+
 export function conversionFor(format: components["schemas"]["PlaybackFormat"]): Conversion | undefined {
   const duration = format.duration_seconds;
   const length = format.segment_seconds;
