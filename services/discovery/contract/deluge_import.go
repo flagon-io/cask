@@ -34,7 +34,7 @@ type DelugeImportOption struct {
 	Key                string   `json:"key" pattern:"^[a-f0-9]{64}$"`
 	Title              string   `json:"title"`
 	Name               string   `json:"name"`
-	Quality            string   `json:"quality" enum:"720p,1080p,2160p"`
+	Quality            string   `json:"quality" enum:"480p,576p,720p,1080p,2160p"`
 	Size               int64    `json:"size"`
 }
 
@@ -52,7 +52,7 @@ type DelugeAssignmentTarget struct {
 }
 
 type DelugeAssignmentGroup struct {
-	Quality string                   `json:"quality" enum:"720p,1080p,2160p"`
+	Quality string                   `json:"quality" enum:"480p,576p,720p,1080p,2160p"`
 	Files   []DelugeAssignmentFile   `json:"files" nullable:"false"`
 	Targets []DelugeAssignmentTarget `json:"targets" nullable:"false"`
 }

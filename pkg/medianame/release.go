@@ -11,7 +11,7 @@ import (
 const sourceLabel = `(?:blu[ .-]?ray|web[ .-]?dl|web[ .-]?rip|hdtv|remux)`
 const audioLabel = `(?:aac|ac3|eac3|dd(?:p|\+)?|dts(?:[ .-]?hd(?:[ .-]?ma)?|[ .-]?x)?|true[ .-]?hd|flac|opus)(?:[ ._-]?[1257]\.[01])?`
 const techLabel = `(?:` + sourceLabel + `|` + audioLabel + `|[xh][ .]?26[45]|avc|hevc|av1|vp9|hdr10\+?|hdr|sdr|dv|dovi|dolby[ .-]?vision|(?:10|8)[ .-]?bit|proper|repack|atmos)`
-const resolutionLabel = `(?:` + sourceLabel + `[ ._-])?(720p|1080p|2160p)(?:[ ._-](?:proper|repack))?`
+const resolutionLabel = `(?:` + sourceLabel + `[ ._-])?(480p|576p|720p|1080p|2160p)(?:[ ._-](?:proper|repack))?`
 
 var bracketRelease = regexp.MustCompile(`(?i) ?\[` + resolutionLabel + `\](?: ?\[` + techLabel + `(?:[ ._-]` + techLabel + `)*\])*(?:-([a-z][a-z0-9]{1,24}))?$`)
 var plainRelease = regexp.MustCompile(`(?i)(?:[ ._]| - )` + resolutionLabel + `(?:[ ._]` + techLabel + `)*(?:-([a-z][a-z0-9]{1,24}))?$`)

@@ -16,6 +16,19 @@ import (
 	"github.com/flagon-io/cask/services/discovery/processing"
 )
 
+// Keep PAL and NTSC at the same upgrade level. They can both move to HD.
+func higherResolution(current, target string) bool {
+	switch current {
+	case "480p", "576p":
+		return target == "720p" || target == "1080p" || target == "2160p"
+	case "720p":
+		return target == "1080p" || target == "2160p"
+	case "1080p":
+		return target == "2160p"
+	}
+	return false
+}
+
 const backupLimit = 20
 const backupsFull = "Versions is full. Review old backups in Versions before resuming upgrades."
 
@@ -467,7 +480,7 @@ func (s *Service) inspectLocal(ctx context.Context, id string, m contract.Media,
 		return contract.FileVersion{}, active, "The resolution in the filename differs from the video stream. Check the file before approving an upgrade."
 	}
 	if err == processing.ErrQuality {
-		return contract.FileVersion{}, active, "Cannot verify a single 720p, 1080p or 2160p video stream."
+		return contract.FileVersion{}, active, "Cannot verify a single 480p, 576p, 720p, 1080p or 2160p video stream."
 	}
 	if err != nil || j.Published != nil && !j.Published.Library.Identifies(local.File) {
 		return contract.FileVersion{}, active, "Expected one matching local file in a tagged folder or a linked movie or series location. Check the filename and other versions."
@@ -536,7 +549,7 @@ func (st *state) adoptVersion(id string, j *fulfillmentJob, active installedRele
 			}
 			target = "2160p"
 		}
-		if !(active.Quality == "720p" && (target == "1080p" || target == "2160p") || active.Quality == "1080p" && target == "2160p") {
+		if !higherResolution(active.Quality, target) {
 			return failure(409, "Choose a higher resolution than the current file.")
 		}
 		rule.Quality, rule.Fallback, rule.LastChoice = target, active.Quality, ""
@@ -602,7 +615,7 @@ func (s *Service) importStreams(ctx context.Context, id string) (contract.Import
 	p := j.Published.Library
 	local, err := p.InspectStreams(ctx, s.roots.library)
 	if err == processing.ErrQuality {
-		return out, failure(409, "Could not identify a single 720p, 1080p or 2160p stream. Check the format and ffprobe installation.")
+		return out, failure(409, "Could not identify a single 480p, 576p, 720p, 1080p or 2160p stream. Check the format and ffprobe installation.")
 	}
 	if err != nil {
 		return out, failure(409, "Could not verify the imported file. Run a file check.")

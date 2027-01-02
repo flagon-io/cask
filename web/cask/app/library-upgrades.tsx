@@ -1,4 +1,6 @@
 "use client";
+
+import { upgradeResolutions } from "./resolutions";
 import { useScoreBaselines } from "./score-baseline";
 
 import { useEffect, useRef, useState } from "react";
@@ -534,7 +536,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                     if (!row.file || row.problem || value === "skip") continue;
                     if (value === "recover") {
                       next[videoKey(row)] = value;
-                    } else if (row.file.quality === "720p") next[videoKey(row)] = value as Target;
+                    } else if (row.file.quality === "720p" || (value === "2160p" && upgradeResolutions(row.file.quality).includes(value))) next[videoKey(row)] = value as Target;
                     else if (row.file.quality === "1080p" && value !== "1080p") next[videoKey(row)] = "2160p";
                   }
                   setTargets(next);
@@ -587,10 +589,7 @@ function UpgradePanel({ close }: { close: () => void }) {
                       }}
                     >
                       <SelectItem value="skip">Skip</SelectItem>
-                      {row.file.quality === "720p" && (
-                        <SelectItem value="1080p">1080p</SelectItem>
-                      )}
-                      {row.file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                      {upgradeResolutions(row.file.quality).map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
                       <SelectItem value="score">Better score at {row.file.quality}</SelectItem>
                       <SelectItem value="recover">Recover if missing ({row.file.quality})</SelectItem>
                     {row.file.quality === "720p" && (

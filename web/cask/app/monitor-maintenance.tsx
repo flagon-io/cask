@@ -1,4 +1,6 @@
 "use client";
+
+import { upgradeResolutions } from "./resolutions";
 import { useScoreBaselines } from "./score-baseline";
 
 import { sonarrScope } from "./sonarr-scope";
@@ -1316,7 +1318,7 @@ function BatchUpgrades({
       if (origin) choices.push({ ...base, target: "source_order", installed_source: origin });
     } else if (target === "score") {
       choices.push({ ...base, target, baseline: baselines.baseline(file, rule, base.upgrade_score) });
-    } else if (file.quality !== "2160p" && (target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
+    } else if (file.quality !== "2160p" && (target === "720p" || target === "1080p" || target === "2160p" || target === "2160p_via_1080p")) {
       choices.push({ ...base, target });
     }
   }
@@ -1445,10 +1447,7 @@ function BatchUpgrades({
                     onValueChange={(v) => select(id, v)}
                   >
                     <SelectItem value="">Skip</SelectItem>
-                    {file.quality === "720p" && (
-                      <SelectItem value="1080p">1080p</SelectItem>
-                    )}
-                    {file.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                    {upgradeResolutions(file.quality).map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
                     <SelectItem value="score">Better score at {file.quality}</SelectItem>
                     {file.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>

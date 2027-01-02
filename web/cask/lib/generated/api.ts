@@ -4075,7 +4075,7 @@ export interface components {
         DelugeAssignmentGroup: {
             files: components["schemas"]["DelugeAssignmentFile"][];
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             targets: components["schemas"]["DelugeAssignmentTarget"][];
         };
         DelugeAssignmentTarget: {
@@ -4177,7 +4177,7 @@ export interface components {
             /** @description Ordered movie filenames. Approving this choice imports every listed part together. */
             parts?: string[] | null;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** @description Creates one monitor for a reviewed video within an approved request. */
             requested_episode?: boolean;
             /** Format: int64 */
@@ -5268,7 +5268,7 @@ export interface components {
              * @description Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order" | "recover";
+            target: "720p" | "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order" | "recover";
             /** Format: int64 */
             tmdb_id: number;
             /** @description Required for episodes. Select an exact local video from the title's playback list. */
@@ -6227,7 +6227,7 @@ export interface components {
             priority?: number;
             protocol?: string;
             /** @enum {string} */
-            quality?: "720p" | "1080p" | "2160p";
+            quality?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /**
              * Format: int64
              * @description Position in the source and resolution order, starting at one.
@@ -6497,7 +6497,7 @@ export interface components {
              * @description Second choice when no eligible preferred release exists
              * @enum {string}
              */
-            fallback?: "720p" | "1080p" | "2160p";
+            fallback?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
@@ -6506,7 +6506,7 @@ export interface components {
              * @description Third choice, requires a distinct fallback
              * @enum {string}
              */
-            last_choice?: "720p" | "1080p" | "2160p";
+            last_choice?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
             /**
@@ -6526,7 +6526,7 @@ export interface components {
             /** @description Apply the custom score once if any phrase matches. */
             prefer_labels?: string;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /**
              * Format: int64
              * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
@@ -6625,7 +6625,7 @@ export interface components {
             /** Format: int64 */
             client_revision: number;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             release_id: string;
         };
         MovieWatch: {
@@ -7138,7 +7138,7 @@ export interface components {
              * @description Second choice when no eligible preferred release exists
              * @enum {string}
              */
-            fallback?: "720p" | "1080p" | "2160p";
+            fallback?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
@@ -7147,7 +7147,7 @@ export interface components {
              * @description Third choice, requires a distinct fallback
              * @enum {string}
              */
-            last_choice?: "720p" | "1080p" | "2160p";
+            last_choice?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
             /**
@@ -7167,7 +7167,7 @@ export interface components {
             /** @description Apply the custom score once if any phrase matches. */
             prefer_labels?: string;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /**
              * Format: int64
              * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
@@ -7311,7 +7311,7 @@ export interface components {
              * @description Second choice when no eligible preferred release exists
              * @enum {string}
              */
-            fallback?: "720p" | "1080p" | "2160p";
+            fallback?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** @description Named custom formats evaluated before the minimum score. More than eight rules must fit in 48 KiB of encoded format data. */
             formats?: components["schemas"]["FormatRule"][] | null;
             /** @description Require any comma-separated language label after the title. */
@@ -7320,7 +7320,7 @@ export interface components {
              * @description Third choice, requires a distinct fallback
              * @enum {string}
              */
-            last_choice?: "720p" | "1080p" | "2160p";
+            last_choice?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** Format: int64 */
             max_gib: number;
             /**
@@ -7341,7 +7341,7 @@ export interface components {
             /** @description Apply the custom score once if any phrase matches. */
             prefer_labels?: string;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /**
              * Format: int64
              * @description Stop upgrading at this source tier or better, subject to the score target. Defaults to the first tier.
@@ -8939,7 +8939,7 @@ export interface components {
              * @description Choose a higher resolution, a preferred source group or a better score at the current resolution.
              * @enum {string}
              */
-            target: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
+            target: "720p" | "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
             /**
              * Format: int64
              * @description Keep searching until the cutoff and this score are reached. A positive target is required with score.
@@ -9070,7 +9070,7 @@ export interface components {
              * @description Choose a higher resolution, a preferred source group or a better score at the current resolution.
              * @enum {string}
              */
-            target?: "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
+            target?: "720p" | "1080p" | "2160p" | "2160p_via_1080p" | "score" | "source_order";
             /**
              * Format: int64
              * @description Keep searching until the cutoff and this score are reached. A positive target is required with score.
@@ -9296,7 +9296,7 @@ export interface components {
             /** @description Ordered movie filenames. Approving this choice imports every listed part together. */
             parts?: string[] | null;
             /** @enum {string} */
-            quality: "720p" | "1080p" | "2160p";
+            quality: "480p" | "576p" | "720p" | "1080p" | "2160p";
             /** @description Creates one monitor for a reviewed video within an approved request. */
             requested_episode?: boolean;
             /** Format: int64 */
@@ -28590,7 +28590,7 @@ export interface operations {
     "list-movie-releases": {
         parameters: {
             query?: {
-                quality?: "720p" | "1080p" | "2160p";
+                quality?: "480p" | "576p" | "720p" | "1080p" | "2160p";
             };
             header?: never;
             path: {

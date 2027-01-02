@@ -33,7 +33,7 @@ type LibraryUpgradeChoice struct {
 	UpgradeScore    int            `json:"upgrade_score,omitempty" minimum:"0" maximum:"750000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
 	LibraryMovie
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$"`
-	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,score,source_order,recover" doc:"Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file."`
+	Target    string `json:"target" enum:"720p,1080p,2160p,2160p_via_1080p,score,source_order,recover" doc:"Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file."`
 }
 type LibraryUpgradeBatch struct {
 	Targets []LibraryUpgradeChoice `json:"targets" minItems:"1" maxItems:"12" nullable:"false"`

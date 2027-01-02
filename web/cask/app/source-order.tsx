@@ -5,8 +5,8 @@ import { Label } from "@/components/ui/label";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import type { Limits } from "./quality-fields";
 
-const formats = (["1080p", "2160p", "720p"] as const).flatMap(res =>
-  ["WEBDL", "WEBRip", "Bluray", "HDTV", ...(res === "720p" ? [] : ["Remux"])]
+const formats = (["1080p", "2160p", "720p", "480p", "576p"] as const).flatMap(res =>
+  ["WEBDL", "WEBRip", "Bluray", "HDTV", ...(res === "1080p" || res === "2160p" ? ["Remux"] : [])]
     .map(source => source + "-" + res));
 
 export function groupName(group: string) {
@@ -30,7 +30,9 @@ export function SourceOrder({ value, edit }: {
 }) {
   const tiers = value.quality_tiers ?? [];
   const cutoff = tiers[(value.quality_cutoff ?? 1) - 1];
-  const remaining = formats.filter(f => !tiers.some(t => t.split(",").includes(f)));
+  const used = new Set(tiers.flatMap(t => t.split(",")));
+  const active = new Set(Array.from(used, f => f.split("-")[1]));
+  const remaining = formats.filter(f => !used.has(f) && (active.size < 3 || active.has(f.split("-")[1])));
 
   function apply(next: string[], target = cutoff) {
     if (!next.length) {
@@ -50,7 +52,7 @@ export function SourceOrder({ value, edit }: {
 
   return <details className="source-order">
     <summary>{tiers.length ? "Edit sources and upgrade cutoff" : "Choose sources by resolution"}</summary>
-    <p>List the best group first. Only listed releases qualify. Scores break ties within each group. A plain WEB label requires WEB-DL and WEBRip in the same group.</p>
+    <p>List the best group first. Choose up to three resolutions. Only listed releases qualify. Scores break ties within each group. A plain WEB label requires WEB-DL and WEBRip in the same group.</p>
     {tiers.map((tier, i) => <div key={tier} className="profile-actions">
       <strong>{i + 1}.</strong>
       {tier.split(",").map(f => <Button key={f} type="button" variant="secondary"

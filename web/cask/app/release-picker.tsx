@@ -1,4 +1,6 @@
 "use client";
+
+import { resolutions } from "./resolutions";
 import { Panel } from "@/components/ui/panel";
 import { SelectField, SelectItem } from "@/components/ui/select";
 import { ReleaseRejections } from "./release-rejections";
@@ -89,7 +91,7 @@ export function ReleasePicker({item, close, replacement}: {item: Request; replac
     {replacement && <p className="notice">Queue a new transfer and automatically import it into the original folder using the saved settings. {replacement.processing.mode === "copy" ? `A change from .${replacement.library_extension} requires separate approval after download.` : "Cask will convert the result to MKV."} The video must match the selected resolution and have a main audio track.</p>}
     <div className="form-grid">
       <Label>Resolution<SelectField disabled={busy} value={quality} onValueChange={next => setQuality(next as Quality)}>
-        {(item.request_quality==="4k"?["2160p"]:item.request_quality==="standard"?["720p","1080p"]:["720p","1080p","2160p"]).map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
+        {(item.request_quality==="4k"?["2160p"]:item.request_quality==="standard"?["720p","1080p"]:resolutions).map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
       </SelectField></Label>
       <Label>Download client<SelectField disabled={busy || !client} value={destination} onValueChange={next => {setRelease("");setDestination(next)}}>
         {options?.clients.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}

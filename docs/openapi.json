@@ -3350,6 +3350,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -3645,6 +3647,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -6529,6 +6533,7 @@
           "target": {
             "description": "Use score with reviewed labels at the current resolution. Use recover to watch for loss at the verified resolution with Deluge. Use source_order with a preferred source order and a confirmed current source. The intermediate 1080p option requires a 720p file.",
             "enum": [
+              "720p",
               "1080p",
               "2160p",
               "2160p_via_1080p",
@@ -8925,6 +8930,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -9620,6 +9627,8 @@
           "fallback": {
             "description": "Second choice when no eligible preferred release exists",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -9645,6 +9654,8 @@
           "last_choice": {
             "description": "Third choice, requires a distinct fallback",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -9690,6 +9701,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -9871,6 +9884,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11327,6 +11342,8 @@
           "fallback": {
             "description": "Second choice when no eligible preferred release exists",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11352,6 +11369,8 @@
           "last_choice": {
             "description": "Third choice, requires a distinct fallback",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11397,6 +11416,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11716,6 +11737,8 @@
           "fallback": {
             "description": "Second choice when no eligible preferred release exists",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11741,6 +11764,8 @@
           "last_choice": {
             "description": "Third choice, requires a distinct fallback",
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -11791,6 +11816,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -16158,6 +16185,7 @@
           "target": {
             "description": "Choose a higher resolution, a preferred source group or a better score at the current resolution.",
             "enum": [
+              "720p",
               "1080p",
               "2160p",
               "2160p_via_1080p",
@@ -16549,6 +16577,7 @@
           "target": {
             "description": "Choose a higher resolution, a preferred source group or a better score at the current resolution.",
             "enum": [
+              "720p",
               "1080p",
               "2160p",
               "2160p_via_1080p",
@@ -17144,6 +17173,8 @@
           },
           "quality": {
             "enum": [
+              "480p",
+              "576p",
               "720p",
               "1080p",
               "2160p"
@@ -43209,6 +43240,8 @@
             "schema": {
               "default": "1080p",
               "enum": [
+                "480p",
+                "576p",
                 "720p",
                 "1080p",
                 "2160p"

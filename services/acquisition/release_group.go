@@ -6,7 +6,7 @@ import (
 )
 
 var (
-	groupQuality    = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:720|1080|2160)p(?:$|[^\pL\pN])`)
+	groupQuality    = regexp.MustCompile(`(?i)(?:^|[^\pL\pN])(?:480|576|720|1080|2160)p(?:$|[^\pL\pN])`)
 	groupDecoration = regexp.MustCompile(`(?i)(?:\.(?:torrent|nzb|mkv|mp4|m4v|avi|webm|ts|m2ts)|[ ._]*\[(?:[a-f0-9]{8}|ettv|eztv|rartv|rarbg|tgx|torrentgalaxy)\]|-(?:obfuscated|scrambled|postbot|nzbgeek))+$`)
 	dottedGroup     = regexp.MustCompile(`(?i)^(?:\pL\.)+\pL$|^yts\.(?:mx|ag|lt)$`)
 	groupName       = regexp.MustCompile(`^[\pL\pN]+(?:[._ -][\pL\pN]+)*$`)

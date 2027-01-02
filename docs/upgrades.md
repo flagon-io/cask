@@ -85,6 +85,8 @@ The original video stays in Versions. Switching back restores the video under th
 
 **Upgrade a movie directly under the movies root.** Match a file such as `Movies/Film (2023).mkv` or `movies/Film (2023).mkv` in Library. Choose **Upgrade file** on its monitor and confirm the review says the movie will stay directly in the movies root. Cask keeps the same filename stem during upgrade, restore and rollback. Use one video per title and year. A second file with the same name and another extension or a conflicting title folder can block review.
 
+For SD files, Cask recognizes common 480-line and 576-line frame sizes. A stream flagged as interlaced requires review. Cask keeps cropped 1280-wide HD releases in the 720p group. A verified 480p or 576p file can target 720p, 1080p or 2160p. Neither SD format automatically replaces the other.
+
 Select a higher target resolution and explicitly grant Cask control of that file. This replaces the monitor’s resolution order with the selected target and the detected baseline, keeping the other release filters. For a 720p movie or episode, choose **2160p, accept 1080p while waiting** to allow an intermediate upgrade. Cask can still go straight to 2160p. Choosing plain **2160p** skips 1080p. The search stops on reaching the target. A changed original, manager conflict or mismatched replacement resolution stops the upgrade. This workflow does not take over a Sonarr or Radarr record.
 
 ## Upgrade several files and manage backups

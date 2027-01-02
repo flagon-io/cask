@@ -286,7 +286,7 @@ func (s *Service) planLocalImports(ctx context.Context, in contract.LocalImportS
 		}
 		quality := src.quality(ctx, s.roots.downloads)
 		if quality == "" {
-			return none, nil, failure(409, fmt.Sprintf("Selection %d needs readable videos at one resolution (720p, 1080p or 2160p).", i+1))
+			return none, nil, failure(409, fmt.Sprintf("Selection %d needs readable videos at one resolution (480p, 576p, 720p, 1080p or 2160p).", i+1))
 		}
 		p := localPlan{Media: m, Choice: c, intakeSource: src, Identity: ep.identity(m), Quality: quality, Roots: s.intakeRoots()}
 		for _, old := range st.LocalImports {

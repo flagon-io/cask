@@ -38,6 +38,9 @@ func (p managerQuality) order(source string) (contract.ManagerQualityOrder, bool
 	if out.Name == "" || len(out.Name) > 128 || len(p.Items) == 0 || len(p.Items) > 128 {
 		return out, false
 	}
+	// Profiles expose a preferred resolution and two fallbacks. Keep
+	// later tiers of those resolutions, and report any others as omitted.
+	included := map[string]bool{}
 	for i := len(p.Items) - 1; i >= 0; i-- {
 		item := p.Items[i]
 		if !item.Allowed {
@@ -48,7 +51,8 @@ func (p managerQuality) order(source string) (contract.ManagerQualityOrder, bool
 		}
 		var group []string
 		add := func(name string) {
-			if key, _ := medianame.QualityKey(name); key != "" {
+			if key, res := medianame.QualityKey(name); key != "" && (included[res] || len(included) < 3) {
+				included[res] = true
 				group = append(group, key)
 			} else {
 				out.Unsupported++

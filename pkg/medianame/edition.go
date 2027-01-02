@@ -134,7 +134,7 @@ func LibraryEdition(name string) string {
 
 // Servers can prepend or append a short technical description to an
 // edition name. Strip only one complete, recognized description.
-const versionFormat = `(?:720p|1080p|2160p|4k|uhd)(?: (?:hevc|avc|h264|h265|hdr10|hdr|sdr|dv|av1)){0,3}`
+const versionFormat = `(?:480p|576p|720p|1080p|2160p|4k|uhd)(?: (?:hevc|avc|h264|h265|hdr10|hdr|sdr|dv|av1)){0,3}`
 
 var versionPrefix = regexp.MustCompile(`^` + versionFormat + ` `)
 var versionSuffix = regexp.MustCompile(` ` + versionFormat + `$`)
