@@ -75,11 +75,13 @@ On a Linux Docker host with TUN support, run from the repository root. This chec
 ```sh
 docker build -t cask:managed-vpn -f deploy/docker/vpn.Dockerfile .
 for pair in custom:wireguard custom:openvpn pia:wireguard pia:openvpn protonvpn:wireguard; do
-  docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
+  docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun \
+    --sysctl net.ipv6.conf.all.disable_ipv6=0 --sysctl net.ipv6.conf.default.disable_ipv6=0 \
+    -e CASK_TEST_IPV6=true --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
 done
 ```
 
-The PIA WireGuard case verifies that an unavailable directory blocks all protected routes. Other cases start the tunnel interface or OpenVPN process with synthetic credentials, verify the firewall default and check all four route decisions. These checks cannot verify an account, live exit IP, DNS path or successful peer traffic.
+The PIA WireGuard case verifies that an unavailable directory blocks all protected routes. Other cases start the tunnel interface or OpenVPN process with synthetic credentials, verify the firewall default and check all four route decisions. With the IPv6 test enabled, an off-subnet packet must increment the IPv6 firewall drop counter on the simulated uplink. These checks cannot verify an account, live exit IP, DNS path or successful peer traffic.
 
 ### Test a transfer through an isolated tunnel
 

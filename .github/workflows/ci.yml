@@ -152,7 +152,9 @@ jobs:
           docker build -t cask:managed-peer-guard -f deploy/docker/peer-guard.Dockerfile .
           if [ -c /dev/net/tun ]; then
             for pair in custom:wireguard custom:openvpn pia:wireguard pia:openvpn protonvpn:wireguard; do
-              docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
+              docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun \
+                --sysctl net.ipv6.conf.all.disable_ipv6=0 --sysctl net.ipv6.conf.default.disable_ipv6=0 \
+                -e CASK_TEST_IPV6=true --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
             done
             sh tests/vpn-lab/run.sh
           fi

@@ -7,6 +7,11 @@ ip link add eth0 type dummy
 ip addr add 192.0.2.2/24 dev eth0
 ip link set eth0 up
 ip route add default via 192.0.2.1
+if [ "${CASK_TEST_IPV6:-}" = true ]; then
+  ip -6 addr add 2001:db8:1::2/64 dev eth0 nodad
+  ip -6 route add default via 2001:db8:1::1 dev eth0
+  ip -6 route get 2001:db8:3::1 | grep -q 'dev eth0'
+fi
 mkdir -p /settings /profile
 umask 077
 export CASK_VPN_TOKEN="$(head -c 32 /dev/urandom | base64)"
@@ -55,6 +60,18 @@ assert_blocked() {
     wget -SO- --header="Authorization: Bearer $CASK_VPN_TOKEN" "http://127.0.0.1:8094/v1/routes/$scope" 2>&1 | grep -q '503'
   done
 }
+# A missing route or broken ping would also look like a failed connection.
+# Require the actual IPv6 output policy drop counter to increase.
+ipv6_drops() {
+  ip6tables -nvxL OUTPUT | awk 'NR==1 && $4=="DROP" {print $5}'
+}
+check_ipv6() {
+  before=$(ipv6_drops)
+  if ping -6 -I eth0 -c1 -W1 2001:db8:3::1 >/dev/null 2>&1; then exit 1; fi
+  after=$(ipv6_drops)
+  test "$after" -gt "$before"
+  echo "PASS off-subnet IPv6 packet dropped"
+}
 started() {
   if [ "$proto" = openvpn ]; then
     pidof openvpn2.6 >/dev/null || pidof openvpn >/dev/null
@@ -80,6 +97,7 @@ check() {
       [ "$(pidof gluetun-entrypoint)" != "${previous:-}" ] || { sleep 1; continue; }
       wget -qO- --header="Authorization: Bearer $CASK_VPN_TOKEN" --header="X-Cask-Admin: true" http://127.0.0.1:8094/v1/vpn | grep -q '"managed":true'
       assert_blocked
+      if [ "${CASK_TEST_IPV6:-}" = true ]; then check_ipv6; fi
       return
     fi
     sleep 1
