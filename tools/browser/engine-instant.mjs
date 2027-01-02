@@ -36,6 +36,7 @@ async function play(item,clicked,retained=false){
   assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal((await readdir("/state")).filter(f=>f.endsWith(".torrent")).length,retained?1:0);
   const src=await member.locator("video").evaluate(v=>v.currentSrc);
+  if(temporaryEpisode)await recoverPeer(item,src);
   await member.keyboard.press("Escape");
   await member.locator("video").waitFor({state:"detached"});
   peer.close();
@@ -71,6 +72,61 @@ try{
   server.close();
   await browser?.close();
   shutdown();
+}
+
+// Disconnect the only peer, then seek past the opening into the missing
+// middle. The video and a second authorized range read must both recover.
+async function recoverPeer(item,src){
+  const player=member.locator("video");
+  const node=await player.elementHandle();
+  // Wait for a real position update even on a heavily loaded runner.
+  await node.evaluate(v=>new Promise(resolve=>v.addEventListener("timeupdate",()=>resolve(),{once:true})));
+  const account=await auth(member);
+  const offset=Math.floor(video.length/2);
+  const size=4096;
+  assert.ok(offset>1024*1024 && offset+size<video.length-576*1024);
+  peer.close();
+  const target=await node.evaluate(v=>{
+    const t=v.duration/2;
+    for(let i=0;i<v.buffered.length;i++){
+      if(t>=v.buffered.start(i)&&t<v.buffered.end(i))throw Error("Seek target already buffered");
+    }
+    v.currentTime=t;
+    return t;
+  });
+  await member.getByText("Waiting for verified pieces…",{exact:true}).waitFor();
+  const progress=src.replace(/stream$/,"progress");
+  const paused=member.waitForResponse(r=>r.url()===progress && r.request().method()==="PUT");
+  await node.evaluate(v=>v.pause());
+  const response=await paused;
+  assert.ok(response.ok());
+  const saved=(await response.json()).seconds;
+  assert.ok(saved>0 && saved<target,"unplayed seek target saved as watched at "+saved+"s");
+  await node.evaluate(v=>{void v.play()});
+  await member.getByText("Looking for peers",{exact:true}).waitFor({timeout:18000});
+  let released=false;
+  const range=fetch(src,{headers:{...account,Range:"bytes="+offset+"-"+(offset+size-1)},signal:AbortSignal.timeout(22000)})
+    .then(async res=>{
+      assert.equal(res.status,206);
+      const chunks=[];
+      for await(const chunk of res.body){
+        assert.ok(released,"received bytes from a missing piece");
+        chunks.push(chunk);
+      }
+      assert.ok(Buffer.concat(chunks).equals(video.subarray(offset,offset+size)));
+    });
+  assert.equal(await Promise.race([range.then(()=>true),member.waitForTimeout(800).then(()=>false)]),false,
+    "missing range returned before any peer supplied it");
+  assert.ok(await node.evaluate(v=>v.seeking || v.readyState<3));
+  peer=await seed(item,true);
+  released=true;
+  peer.finish();
+  await range;
+  await member.waitForFunction(({v,t})=>v.isConnected && !v.seeking && v.currentTime>t+0.3,
+    {v:node,t:target},{timeout:22000});
+  assert.equal(await player.evaluate(v=>v.currentSrc),src);
+  assert.equal(item.fetches,1);
+  console.log("PASS: peer loss blocked the missing middle, verified exact bytes and resumed the same episode after reconnect");
 }
 
 async function watchEpisode(){

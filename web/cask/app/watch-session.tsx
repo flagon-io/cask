@@ -8,7 +8,7 @@ import { Progress } from "@/components/ui/progress";
 import { authenticatedApiClient } from "@/lib/api-client";
 import type { components } from "@/lib/generated/api";
 import { PlaybackOptions } from "./playback-options";
-import { conversionFor, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
+import { conversionFor, playablePosition, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
 import { DirectPlay, PlaybackAccess, playbackTime } from "./playback";
 
 type BufferState = components["schemas"]["TransferBuffer"];
@@ -260,7 +260,7 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
   function save(node:HTMLVideoElement|null) {
     if(!node || !started.current || !Number.isFinite(node.duration) || node.duration<=0)return writes.current;
     const duration=node.duration, completed=node.ended;
-    const seconds=completed?duration:Math.min(node.currentTime,duration);
+    const seconds=completed?duration:Math.min(playablePosition(node,position.current),duration);
     if(!Number.isFinite(seconds)||seconds<=0)return writes.current;
     position.current=seconds;
     last.current=Date.now();
@@ -294,7 +294,7 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
     if(node && !failure){
       node.pause();
       void save(node);
-      if(node.readyState && Number.isFinite(node.currentTime))position.current=node.currentTime;
+      position.current=playablePosition(node,position.current);
     }
     started.current=false;
     setOptions(next);
@@ -317,10 +317,11 @@ function StreamingVideo({id,temporary,matroska,privateView,finish}:{id:string;te
       onWaiting={()=>note("Waiting for verified pieces…")}
       onTimeUpdate={e=>{
         const node=e.currentTarget;
-        if(started.current && !node.seeking && node.currentTime>0)position.current=node.currentTime;
+        if(started.current)position.current=playablePosition(node,position.current);
         if(!node.paused && Date.now()-last.current>=10000)void save(node);
       }}
       onPause={e=>{void save(e.currentTarget);}}
+      onSeeked={e=>{if(e.currentTarget.paused)void save(e.currentTarget);}}
       onEnded={e=>{void save(e.currentTarget);note("Finished");}}
       onError={()=>{fail(true);note("The stream stopped or this browser cannot decode the video. Retry or use server conversion after import.");}}/>
     {transcode && <PlaybackOptions conversion={transcode} value={options} change={next=>restart(false,next)} original={false}/>}

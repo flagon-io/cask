@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/select";
 import { PlayerChoices, Players } from "./player-choices";
 import { PlaybackOptions } from "./playback-options";
-import { conversionFor, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
+import { conversionFor, playablePosition, streamConverted, type Conversion, type OutputOptions } from "./compatibility";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 
@@ -532,7 +532,7 @@ function Player({
     const node=video.current;
     if(node && !failure){
       resumePlayback.current=!node.paused;
-      if(node.readyState && Number.isFinite(node.currentTime))position.current=node.currentTime;
+      position.current=playablePosition(node,position.current);
       node.pause();
       void save(node);
     }
@@ -564,11 +564,12 @@ function Player({
       stopped.current ||
       !started.current ||
       !Number.isFinite(duration) ||
-      duration <= 0 ||
-      (!done && node.currentTime === 0)
+      duration <= 0
     )
       return writes.current;
-    const seconds = done ? duration : Math.min(node.currentTime, duration);
+    const seconds = done ? duration : Math.min(playablePosition(node, position.current), duration);
+    if (seconds <= 0) return writes.current;
+    position.current = seconds;
     last.current = Date.now();
     writes.current = writes.current
       .then(async () => {
@@ -738,7 +739,7 @@ function Player({
               setCount(undefined);
             }}
             onTimeUpdate={(e) => {
-              if (started.current && e.currentTarget.currentTime > 0) position.current = e.currentTarget.currentTime;
+              if (started.current) position.current = playablePosition(e.currentTarget, position.current);
               if (!e.currentTarget.paused && Date.now() - last.current >= 10000)
                 void save(e.currentTarget);
             }}
