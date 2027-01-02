@@ -75,6 +75,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             web/cask/package-lock.json
+            web/www/package-lock.json
             tools/openapi/package-lock.json
       - run: npm ci --prefix tools/openapi
       - run: npm run --prefix tools/openapi generate
@@ -82,6 +83,18 @@ jobs:
       - run: npm ci --prefix web/cask
       - run: npm run --prefix web/cask typecheck
       - run: npm run --prefix web/cask build
+      - name: Build the independent public website
+        working-directory: web/www
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+      - name: Check desktop and mobile public website without media services
+        run: |
+          npm ci --prefix tools/browser
+          npm run --prefix tools/browser install-chromium -- --with-deps
+          node tools/browser/www.mjs
       - name: Verify Plex-first setup and household access
         run: node tests/plex-auth.mjs
 

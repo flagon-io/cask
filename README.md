@@ -13,6 +13,8 @@ Cask also catalogs local music, ebooks, audiobooks, magazines, and comics. Searc
 
 Cask runs in one container without Radarr, Sonarr, Seerr, or a separate playback server. [Watch local files in your browser](docs/playback.md) using direct play or on-demand conversion. You can also [run it alongside Plex and your existing managers](docs/companion.md) with a separate configuration and read-only media, or [try a disposable comparison](docs/coexistence.md#first-side-by-side-trial).
 
+The [public website](web/www/README.md) for `cask.flagon.io` runs separately from the household app in `web/cask`.
+
 ## Quick start
 
 You need Docker with the Compose plugin. Save [compose.image.yml](https://raw.githubusercontent.com/flagon-io/cask/main/compose.image.yml) in an empty directory, open a terminal there, and start the published edge image.
