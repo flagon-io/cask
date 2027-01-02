@@ -380,12 +380,14 @@ func (j *fulfillmentJob) waitForFallback(now time.Time, minutes int) {
 // The counter is persisted, so a restart cannot trigger a full backlog scan.
 func searchInterval(j fulfillmentJob) time.Duration {
 	switch {
-	case j.Installed != nil || j.Searches < 48:
+	case j.Installed != nil || j.Searches < 4:
 		return 30 * time.Minute
-	case j.Searches < 120:
+	case j.Searches < 10:
 		return 2 * time.Hour
+	case j.Searches < 18:
+		return 12 * time.Hour
 	default:
-		return 6 * time.Hour
+		return 24 * time.Hour
 	}
 }
 

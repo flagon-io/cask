@@ -453,7 +453,7 @@ func TestContinuousSearchAfterLongOutage(t *testing.T) {
 	}
 	s = open()
 	j = s.state.Jobs[r.ID]
-	if j.Display.Status != "monitoring" || j.Searches != 336 || j.SearchFailures != 0 || j.NextAttempt.Sub(now) < 6*time.Hour || j.NextAttempt.Sub(now) >= 6*time.Hour+90*time.Second {
+	if j.Display.Status != "monitoring" || j.Searches != 336 || j.SearchFailures != 0 || j.NextAttempt.Sub(now) < 24*time.Hour || j.NextAttempt.Sub(now) >= 24*time.Hour+90*time.Second {
 		t.Fatalf("lost monitor: %+v", j)
 	}
 	if err := s.searchOne(t.Context(), j.NextAttempt.Add(-time.Second)); err != nil || calls.Load() != 1 {
