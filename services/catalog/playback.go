@@ -104,7 +104,7 @@ func (s *Service) registerPlayback(mux *http.ServeMux, token string) {
 				http.Error(w, "Forbidden", 403)
 				return
 			}
-			data, err := s.inventory(r.Context())
+			data, err := s.playbackInventory(r)
 			if err != nil {
 				http.Error(w, "Library unavailable", 503)
 				return

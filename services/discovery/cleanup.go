@@ -30,6 +30,9 @@ type cleanupState struct {
 	Interrupted string                   `json:"interrupted,omitempty"`
 }
 
+// Requests predate the UUIDv7 monitor format. Both can own a publication.
+var cleanupRequestID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 var keepKey = regexp.MustCompile(`^(movie|series)-[1-9][0-9]{0,9}$`)
 
 func validCleanup(p contract.RetentionPolicy) bool {
@@ -60,7 +63,7 @@ func (c cleanupState) valid() bool {
 		return false
 	}
 	for _, p := range c.Pending {
-		if !ident.ValidV7(p.ID) || p.File.Sample == "" || p.Revision < 1 {
+		if (!ident.ValidV7(p.ID) && !cleanupRequestID.MatchString(p.ID)) || p.File.Sample == "" || p.Revision < 1 {
 			return false
 		}
 	}

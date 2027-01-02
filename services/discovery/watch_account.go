@@ -32,8 +32,8 @@ type watchApproval struct {
 	busy          bool
 }
 
-func (s *Service) validWatchAccounts() bool {
-	for owner, c := range s.state.Accounts {
+func (st state) validWatchAccounts() bool {
+	for owner, c := range st.Accounts {
 		if owner == "" || len(owner) > 256 || !ident.ValidV7(c.ID) || c.Base == "" || !watchAccountID.MatchString(c.AccountID) || !validToken(c.Token) || c.Token == "" || len(c.Items) > 2*maxAccountListSize || c.Next.IsZero() {
 			return false
 		}

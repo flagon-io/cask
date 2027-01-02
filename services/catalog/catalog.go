@@ -94,7 +94,7 @@ func (s *Service) inventory(ctx context.Context) (snapshot, error) {
 }
 
 func (s *Service) refresh(cfg Config, generation, publications uint64) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	fresh := s.scanFiles(ctx, cfg, make(map[string]*localVideo))
 	if err := s.matchRenamedSubtitles(ctx, fresh); err != nil && ctx.Err() == nil {
@@ -134,7 +134,7 @@ func (s *Service) pageFor(ctx context.Context, filter contract.Filter, subject s
 }
 func (s *Service) pageWindow(ctx context.Context, filter contract.Filter, subject string, pager *paging.Pager) (contract.Inventory, error) {
 	scan := s.videoSummary.Load()
-	data, err := s.inventory(ctx)
+	data, err := s.browseInventory(ctx)
 	if err != nil {
 		return contract.Inventory{}, err
 	}
@@ -291,13 +291,15 @@ func (s *Service) scanFiles(ctx context.Context, cfg Config, files map[string]*l
 		source contract.Source
 		items  []contract.Item
 	}
+	remote, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	results := make([]result, len(cfg.Sources))
 	var wg sync.WaitGroup
 	for i, source := range cfg.Sources {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			items, err := inventoryFromSource(ctx, s.client, source)
+			items, err := inventoryFromSource(remote, s.client, source)
 			status := contract.Source{ID: source.ID, Name: source.Name, Kind: source.Kind, Status: "connected", Records: len(items)}
 			if err != nil {
 				status.Status = "unavailable"
@@ -306,19 +308,28 @@ func (s *Service) scanFiles(ctx context.Context, cfg Config, files map[string]*l
 			results[i] = result{status, items}
 		}()
 	}
-	wg.Wait()
-	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}, at: time.Now().UTC()}
+	fresh := snapshot{sources: make([]contract.Source, 0, len(results)), items: []contract.Item{}}
 	if s.library != "" {
 		src, local := indexLibrary(ctx, s.library, files)
-		if src.Status == "connected" {
+		if src.Status == "connected" || len(local) > 0 {
 			s.applyMatches(local, files)
 			fresh.files = files
+		} else if files != nil {
+			// Only browse/playback may reuse the last snapshot. Authoritative
+			// scans pass nil and must never use cached ownership evidence.
+			local, fresh.files = s.lastLocal()
+			if len(local) > 0 {
+				src.Records = len(local)
+				src.Message = "Showing the last library scan. Check the mount and permissions."
+			}
 		}
 		if len(local) > 0 || src.Status != "connected" {
 			fresh.sources = append(fresh.sources, src)
 		}
 		fresh.items = append(fresh.items, local...)
 	}
+	wg.Wait()
+	fresh.at = time.Now().UTC()
 	for _, r := range results {
 		fresh.sources = append(fresh.sources, r.source)
 		fresh.items = append(fresh.items, r.items...)

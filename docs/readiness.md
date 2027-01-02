@@ -2,9 +2,9 @@
 
 **Keep the existing stack running during a parallel trial.** Cask can serve its own indexed movies and episodes to a browser with a local account. A working Plex server is optional for this path. A title found only in a connected server's inventory still needs that server or a local file.
 
-The [workflow audit](replacement.md#capability-audit) scores 24 defined workflows in isolation. Each row below describes a separate reason a household might still depend on its current tools. A passing container test covers the fixture and configuration used in that test. It cannot establish provider uptime, throughput or data safety on an unfamiliar mount.
+The [workflow audit](replacement.md#capability-audit) lists 24 reference workflows with a named CI example and a separate household trial status. Each row below describes a separate reason a household might still depend on its current tools. A passing container test covers the fixture and configuration used in that test. It cannot establish provider uptime, throughput or data safety on an unfamiliar mount.
 
-Run `node tools/readiness.mjs` from the repository root to check the documented totals and local evidence links. Run `node tools/readiness.mjs --report` to print a Markdown worksheet for the checked-out commit. Save it in a new file under `.private/` for a trial. Every independent result starts unverified. Fill in the result, supporting observation and remaining gap for each task. A link check does not execute the tests.
+Run `node tools/readiness.mjs` from the repository root to check the documented totals and local evidence links. Run `node tools/readiness.mjs --report` to print a Markdown worksheet for the checked-out commit. Save it in a new file under `.private/` for a trial. Every independent result starts unverified. Fill in the result, supporting observation and remaining gap for each task. A link check does not execute the tests. The Go CI job checks that each named example has a passing result in the Linux race suite. Skipped tests do not count. One example covers only part of each workflow.
 
 ## Prove the viewing experience first
 
