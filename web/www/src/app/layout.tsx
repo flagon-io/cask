@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
+import { ThemeScript } from "./theme";
 
 const title = "Cask — Self-hosted media server";
 const description = "Organize your library, handle household requests and stream movies and shows in your browser. Run Cask on your own server.";
@@ -24,6 +25,18 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description, images: [card] },
 };
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbfbfc" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0c0e" },
+  ],
+};
+
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <html lang="en"><body>{children}</body></html>;
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <head><ThemeScript/></head>
+      <body>{children}</body>
+    </html>
+  );
 }

@@ -70,6 +70,30 @@ try {
         assert.ok(existsSync(href.split("/blob/main/")[1]),href);
       await page.getByRole("button",{name:"Next highlight"}).click();
     }
+    assert.ok(await page.getByText("In development",{exact:true}).isVisible());
+    assert.ok(await page.locator("header").getByRole("link",{name:"Cask on GitHub"}).isVisible());
+    const background = ()=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
+    const [light,dark] = ["rgb(251, 251, 252)","rgb(11, 12, 14)"];
+    assert.equal(await background(),light);
+    await page.emulateMedia({colorScheme:"dark"});
+    assert.equal(await background(),dark);
+    for (const [name,system,color] of [["Light","dark",light],["Dark","light",dark]]) {
+      await page.emulateMedia({colorScheme:system});
+      await page.getByRole("button",{name:/^Theme:/}).click();
+      await page.getByRole("menuitemradio",{name}).click();
+      assert.equal(await background(),color);
+      await page.reload({waitUntil:"networkidle"});
+      assert.equal(await background(),color);
+      assert.deepEqual(await page.locator("h1").evaluate(h=>[getComputedStyle(h).color,getComputedStyle(h.closest(".hero")).backgroundColor]),["rgb(250, 249, 246)",dark]);
+      await page.getByRole("button",{name:"Theme: "+name.toLowerCase()}).waitFor();
+      if (process.env.WWW_SCREENSHOTS) {
+        await page.evaluate(()=>Promise.all([...document.images].map(img=>{img.loading="eager";return img.decode()})));
+        await page.screenshot({path:`${process.env.WWW_SCREENSHOTS}/${name.toLowerCase()}-${width}.png`,fullPage:true});
+      }
+    }
+    await page.getByRole("button",{name:/^Theme:/}).click();
+    await page.getByRole("menuitemradio",{name:"System"}).click();
+    assert.equal(await background(),light);
     if (width<=830) await page.getByRole("button",{name:"Open menu"}).click();
     await page.getByRole("link",{name:"Installation",exact:true}).click();
     assert.equal(page.url(),base+"/#install");

@@ -9,7 +9,7 @@ const scenes = [
     image: "horizon",
     title: "Your media.",
     accent: "Your rules.",
-    description: "Cask is a self-hosted media server. Organize your library, manage requests and stream movies and shows straight from your browser.",
+    description: "Cask is an open source, self-hosted media server. Organize your library, manage requests and stream movies and shows straight from your browser.",
     guide: "playback",
     link: "Explore playback",
   },
@@ -66,7 +66,7 @@ export function Showcase({ docs }: { docs: string }) {
       </div>
       <div className="wrap stage">
         <div className="intro">
-          <p className="eyebrow">Open source media server</p>
+          <p className="stageTag">In development</p>
           <div aria-live="polite" aria-atomic="true">
             <h1>{scene.title}<br/><span>{scene.accent}</span></h1>
             <p className="lead">{scene.description}</p>

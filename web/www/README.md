@@ -38,7 +38,7 @@ Point the public hostname at this service only. Keep the household app, its API 
 
 ## Browser checks
 
-After building, install the browser tools at the repository root using [the repository's Node version](../../.nvmrc). Run the website test from the root with the site's Node 24 runtime. It checks social metadata, the PNG dimensions, Flagon links, four viewport widths, local assets, guide links, slide controls, mobile navigation, the installation snippet and FAQ. The test uses an isolated clipboard and blocks outbound browser requests.
+After building, install the browser tools at the repository root using [the repository's Node version](../../.nvmrc). Run the website test from the root with the site's Node 24 runtime. It checks social metadata, the PNG dimensions, Flagon links, four viewport widths, local assets, guide links, slide controls, mobile navigation, light and dark themes, the installation snippet and FAQ. The test uses an isolated clipboard and blocks outbound browser requests.
 
 ```sh
 nvm use
