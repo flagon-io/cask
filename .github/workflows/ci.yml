@@ -270,7 +270,9 @@ jobs:
         run: node tests/companion.mjs
       - name: Verify isolated browser workflows
         if: matrix.deployment == 'browser'
-        run: docker build --target browser-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+        run: |
+          docker build --target browser-library-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
+          docker build --target browser-discovery-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
       - name: Verify episode ordering and same-day broadcasts
         if: matrix.deployment == 'browser'
         run: docker build --target episode-checks --output=type=cacheonly -f tests/transfer-browser.Dockerfile .
