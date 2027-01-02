@@ -1,7 +1,7 @@
 // Run after building web/www. Only the public site starts, with no media services.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 
@@ -18,6 +18,35 @@ try {
   }
   assert.equal(server.exitCode, null);
   browser = await chromium.launch();
+
+  // Crawlers must get a complete preview from the server without hydration.
+  const crawler = await browser.newPage({javaScriptEnabled:false, userAgent:"Twitterbot/1.0"});
+  await crawler.route("**/*", route => new URL(route.request().url()).origin === base
+    ? route.continue() : route.abort());
+  await crawler.goto(base);
+  const meta = key => crawler.locator(`head meta[${key.startsWith("og:") ? "property" : "name"}="${key}"]`).getAttribute("content",{timeout:3000});
+  assert.equal(await meta("publisher"), "Flagon, Inc.");
+  assert.equal(new URL(await meta("og:url")).href, "https://cask.flagon.io/");
+  assert.equal(await meta("og:site_name"), "Cask");
+  assert.equal(await meta("twitter:card"), "summary_large_image");
+  for (const prefix of ["og", "twitter"]) {
+    assert.equal(await meta(prefix+":title"), await crawler.title());
+    assert.equal(await meta(prefix+":description"), await meta("description"));
+    assert.equal(await meta(prefix+":image"), "https://cask.flagon.io/share.png");
+    assert.match(await meta(prefix+":image:alt"), /Cask/);
+  }
+  const card = await fetch(base + "/share.png");
+  assert.ok(card.ok);
+  assert.equal(card.headers.get("content-type"), "image/png");
+  assert.equal(await meta("og:image:type"), "image/png");
+  const png = Buffer.from(await card.arrayBuffer());
+  assert.equal(png.subarray(0,8).toString("hex"), "89504e470d0a1a0a");
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)], [1200,630]);
+  assert.equal(await meta("og:image:width"), "1200");
+  assert.equal(await meta("og:image:height"), "630");
+  if (process.env.WWW_SCREENSHOTS) writeFileSync(process.env.WWW_SCREENSHOTS+"/share-card.png",png);
+  await crawler.close();
+  console.log("PASS: social metadata and share card");
   for (const width of [1440, 390, 768, 320]) {
     const page = await browser.newPage({viewport: {width, height: 940}, reducedMotion:"reduce"});
     const errors = [];
@@ -50,6 +79,15 @@ try {
     assert.equal(await page.evaluate(()=>window.copied),await page.locator("code").textContent());
     await page.locator("summary").first().click();
     assert.equal(await page.locator("details[open]").count(),1);
+    const footer = page.locator("footer");
+    for (const [name,path] of [["Flagon, Inc.",""],["Terms","terms"],["Privacy","privacy"],["Contact","contact"]]) {
+      const link = footer.getByRole("link",{name});
+      assert.ok(await link.isVisible(),name);
+      assert.equal(await link.getAttribute("href"),"https://www.flagon.io/"+path);
+    }
+    assert.ok(await footer.locator('img[src="/flagon-mark.svg"]').isVisible());
+    if (process.env.WWW_SCREENSHOTS)
+      await footer.screenshot({path:process.env.WWW_SCREENSHOTS+"/footer-"+width+".png"});
     assert.deepEqual(errors,[]);
     await page.close();
     console.log("PASS: public site at",width);

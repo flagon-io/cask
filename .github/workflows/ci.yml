@@ -75,7 +75,6 @@ jobs:
           cache: npm
           cache-dependency-path: |
             web/cask/package-lock.json
-            web/www/package-lock.json
             tools/openapi/package-lock.json
       - name: Check workflow counts and evidence links
         run: node tools/readiness.mjs
@@ -85,6 +84,15 @@ jobs:
       - run: npm ci --prefix web/cask
       - run: npm run --prefix web/cask typecheck
       - run: npm run --prefix web/cask build
+      - run: npm ci --prefix tools/browser
+      - run: npm run --prefix tools/browser install-chromium -- --with-deps
+      - name: Verify Plex-first setup and household access
+        run: node tests/plex-auth.mjs
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: web/www/.nvmrc
+          cache: npm
+          cache-dependency-path: web/www/package-lock.json
       - name: Build the independent public website
         working-directory: web/www
         run: |
@@ -93,12 +101,7 @@ jobs:
           npm run typecheck
           npm run build
       - name: Check desktop and mobile public website without media services
-        run: |
-          npm ci --prefix tools/browser
-          npm run --prefix tools/browser install-chromium -- --with-deps
-          node tools/browser/www.mjs
-      - name: Verify Plex-first setup and household access
-        run: node tests/plex-auth.mjs
+        run: node tools/browser/www.mjs
 
   # Start at most seven full browser and Deluge fixtures at once per runner.
   torrent:

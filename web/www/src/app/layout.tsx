@@ -5,16 +5,23 @@ import "./globals.css";
 const title = "Cask — Self-hosted media server";
 const description = "Organize your library, handle household requests and stream movies and shows in your browser. Run Cask on your own server.";
 
+const card = {
+  url: "/share.png", width: 1200, height: 630, type: "image/png",
+  alt: "Cask — Your media. Your rules. An astronaut looks out over a sunlit valley.",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://cask.flagon.io"),
   title,
   description,
+  applicationName: "Cask",
+  publisher: "Flagon, Inc.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website", siteName: "Cask", title, description, url: "/",
-    images: [{ url: "/horizon.webp", width: 1881, height: 836, alt: "An astronaut overlooking a sunlit valley" }],
+    images: [card],
   },
-  twitter: { card: "summary_large_image" },
+  twitter: { card: "summary_large_image", title, description, images: [card] },
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {

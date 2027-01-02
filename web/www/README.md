@@ -4,9 +4,10 @@ This is the independent Next.js App Router site for `https://cask.flagon.io`. Th
 
 ## Development
 
-Use the Node version in [the repository root](../../.nvmrc). From `web/www` run the following commands.
+Use Node 24 as pinned in [this site's .nvmrc](.nvmrc). The Docker build, production container and website CI use the same version. From `web/www` run the following commands.
 
 ```sh
+nvm use
 npm ci
 npm run dev
 ```
@@ -19,6 +20,8 @@ npm run typecheck
 npm run build
 npm start
 ```
+
+Oxlint checks React and Next.js code. TypeScript 7 checks the application and generated route types. The build renders `/share.png` locally from the hero and barrel icon for Open Graph and X. Flagon's mark is served locally and its corporate links open on www.flagon.io.
 
 The build includes `public` and `.next/static` in `.next/standalone`. Run `node server.js` from that directory on a compatible host. The production server uses `PORT` (default 3000) and `HOSTNAME`.
 
@@ -35,10 +38,12 @@ Point the public hostname at this service only. Keep the household app, its API 
 
 ## Browser checks
 
-After building, run these commands at the repository root. Chromium tests four viewport widths, local assets, guide links, slide controls, mobile navigation, the installation snippet and FAQ. The test uses an isolated clipboard and blocks outbound browser requests.
+After building, install the browser tools at the repository root using [the repository's Node version](../../.nvmrc). Run the website test from the root with the site's Node 24 runtime. It checks social metadata, the PNG dimensions, Flagon links, four viewport widths, local assets, guide links, slide controls, mobile navigation, the installation snippet and FAQ. The test uses an isolated clipboard and blocks outbound browser requests.
 
 ```sh
+nvm use
 npm ci --prefix tools/browser
 npm run --prefix tools/browser install-chromium
+nvm use "$(cat web/www/.nvmrc)"
 node tools/browser/www.mjs
 ```
