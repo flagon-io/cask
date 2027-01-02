@@ -76,6 +76,8 @@ jobs:
           cache-dependency-path: |
             web/cask/package-lock.json
             tools/openapi/package-lock.json
+      - name: Check workflow counts and evidence links
+        run: node tools/readiness.mjs
       - run: npm ci --prefix tools/openapi
       - run: npm run --prefix tools/openapi generate
       - run: git diff --exit-code -- web/cask/lib/generated
