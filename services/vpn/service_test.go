@@ -20,6 +20,17 @@ var wgProfile = "[Interface]\nAddress=10.0.0.2/32,fc00::1/128\nPrivateKey=" + ke
 
 const ovpn = "client\ndev tun\nproto udp\nremote example.com 1194\nremote-cert-tls server\n<ca>\n-----BEGIN CERTIFICATE-----\nY2E=\n-----END CERTIFICATE-----\n</ca>\nauth-user-pass\n"
 
+func TestProtectedRoutesRecheckExit(t *testing.T) {
+	for _, r := range []contract.VPNRoutes{{Torrents: "vpn"}, {Sources: true}, {Feeds: true}, {Metadata: true}} {
+		if exitInterval(r) != 24*time.Second {
+			t.Errorf("missing round-trip checks for %+v", r)
+		}
+	}
+	if exitInterval(contract.VPNRoutes{Torrents: "direct"}) != 2*time.Minute {
+		t.Fatal("direct routes should retain the original interval")
+	}
+}
+
 func custom() contract.VPNSave {
 	return contract.VPNSave{Settings: contract.Settings{Provider: "custom", Protocol: "wireguard", Routes: contract.VPNRoutes{Torrents: "vpn", Sources: true, Metadata: true}}, Replace: true, Profile: wgProfile}
 }

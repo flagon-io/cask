@@ -255,6 +255,16 @@ func (s *Service) publish(epoch uint64, state, ip, kill, message string) {
 	}
 }
 
+// Gluetun can still report healthy when the return path is broken. An
+// incoming packet or a local health response cannot prove round-trip access.
+// Bound the interval between tunnel-bound HTTPS checks for protected routes.
+func exitInterval(routes contract.VPNRoutes) time.Duration {
+	if routes.Torrents == "vpn" || routes.Sources || routes.Feeds || routes.Metadata {
+		return 24 * time.Second
+	}
+	return 2 * time.Minute
+}
+
 func (s *Service) Run(ctx context.Context) {
 	var p *process
 	var epoch uint64
@@ -299,7 +309,7 @@ func (s *Service) Run(ctx context.Context) {
 				verified = time.Time{}
 			default:
 				kill := ""
-				if test || time.Since(verified) > 2*time.Minute {
+				if test || time.Since(verified) >= exitInterval(current.Routes) {
 					ip, kill = verify(ctx, test || verified.IsZero())
 					if ip != "" {
 						verified = time.Now()

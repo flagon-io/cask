@@ -1,0 +1,65 @@
+# Disposable network with no Internet uplink, published ports or host mounts.
+services:
+  lab:
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/setup/ready"]
+      interval: 1s
+      timeout: 2s
+      retries: 15
+    environment:
+      PROTOCOL: ${LAB_PROTOCOL:-wireguard}
+      CASK_VPN_TOKEN: "isolated-fixture-control-only-no-real-credentials"
+    build:
+      context: ../..
+      dockerfile: tests/vpn-lab/lab.Dockerfile
+    cap_add: [NET_ADMIN]
+    networks:
+      default:
+        ipv4_address: 198.51.100.7
+    volumes:
+      - setup:/setup
+      - state:/state
+  vpn:
+    depends_on:
+      lab:
+        condition: service_healthy
+    build:
+      context: ../..
+      dockerfile: tests/vpn-lab/gateway.Dockerfile
+      args:
+        GATEWAY: ${LAB_GATEWAY:-cask:managed-vpn}
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    networks:
+      default:
+        ipv4_address: 198.51.100.8
+    environment: &control
+      CASK_VPN_TOKEN: "isolated-fixture-control-only-no-real-credentials"
+    volumes:
+      - setup:/setup:ro
+    tmpfs: [/settings, /profile, /gluetun]
+  worker:
+    image: ${LAB_WORKER:-cask:managed-peer-guard}
+    network_mode: service:vpn
+    cap_drop: [ALL]
+    user: "1000:1000"
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /downloads/cask-torrent:uid=1000,gid=1000
+    volumes:
+      - state:/state
+    environment:
+      <<: *control
+      CASK_PEER_MODE: vpn
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24
+volumes:
+  setup:
+  state:
