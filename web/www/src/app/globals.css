@@ -62,8 +62,11 @@ footer a:hover,summary:hover { color:var(--accent) }
 .stageTag { width:max-content; padding:6px 11px; border:1px solid #ff9b5059; border-radius:7px; background:#0d0e1199; color:#ffc598; font-size:12px; font-weight:600 }
 .eyebrow { color:var(--accent); font-size:12px; font-weight:670; letter-spacing:.155em; text-transform:uppercase; display:flex; gap:12px; align-items:center }
 .eyebrow::before { content:""; width:28px; height:2px; background:currentColor }
-h1 { margin:26px 0 24px -0.045em; letter-spacing:-.054em; word-spacing:.022em; font-size:clamp(72px,6.9vw,114px); font-weight:730; line-height:.985 }
-h1 span { color:var(--amber) }
+.slides { display:grid }
+.slides>div { grid-area:1/1 }
+.slides>[aria-hidden=true] { visibility:hidden }
+.headline { margin:26px 0 24px -0.045em; letter-spacing:-.054em; word-spacing:.022em; font-size:clamp(72px,6.9vw,114px); font-weight:730; line-height:.985 }
+.headline span { color:var(--amber) }
 .lead { font-size:clamp(17px,1.31vw,21px); color:#d0cfd0; line-height:1.61; max-width:27em; letter-spacing:-.015em; text-wrap:pretty }
 .actions { margin-top:34px; gap:14px; flex-wrap:wrap }
 .actions a { height:52px; padding:0 23px; border-radius:10px; font-size:15px; font-weight:590; gap:11px }
@@ -103,6 +106,9 @@ h1 span { color:var(--amber) }
 .terminal button { padding:6px }
 .terminal button:hover { color:white }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; user-select:all; padding:23px 20px; font:14px/2 ui-monospace,monospace }
+.terminal .program { color:#ffb27a }
+.terminal .flag { color:#8fbfe0 }
+.terminal .path { color:#a8cf9b }
 .split p.note { font-size:14px; margin-top:17px }
 .note a,details a { display:inline }
 #faq { align-items:start }
@@ -142,7 +148,7 @@ footer .company:hover { color:light-dark(#0f766e,#64dbc5) }
   .intro { width:62% }
   .scenery img { object-position:69% center }
   .scenery::after { background:linear-gradient(0deg,var(--bg),transparent 25%),linear-gradient(90deg,#08090bd9 0%,#08090b96 47%,transparent 79%) }
-  h1 { font-size:8.5vw }
+  .headline { font-size:8.5vw }
   .split { grid-template-columns:1fr; gap:32px; padding:56px 0 }
 }
 @media (max-width:700px) {
@@ -156,7 +162,7 @@ footer .company:hover { color:light-dark(#0f766e,#64dbc5) }
   .steps button { width:22px }
   .intro { width:100% }
   .eyebrow { font-size:10px }
-  h1 { margin:18px 0; font-size:clamp(49px,13.6vw,78px) }
+  .headline { margin:18px 0; font-size:clamp(49px,13.6vw,78px) }
   .lead { font-size:16px }
   .actions { gap:9px; margin-top:25px }
   .intro .actions a { padding:0 14px; font-size:13px; height:47px; gap:7px }
@@ -174,7 +180,17 @@ footer .company:hover { color:light-dark(#0f766e,#64dbc5) }
 }
 @media (prefers-reduced-motion:no-preference) {
   html { scroll-behavior:smooth }
+  .hero[data-playing=true] .steps button[aria-current=true]::after {
+    background:linear-gradient(var(--amber),var(--amber)) 0/0 100% no-repeat #ffffff50;
+    animation:progress 8s linear forwards;
+  }
+  .hero:has(:focus-visible:not(.play)) .steps button::after { animation-play-state:paused !important }
 }
 @media (prefers-reduced-motion:reduce) {
   * { transition:none !important }
+  .play { display:none }
+}
+@keyframes progress { to { background-size:100% 100% } }
+@media (hover:hover) {
+  .stage:has(.intro :hover,.sceneControls>:hover:not(.play)) .steps button::after { animation-play-state:paused !important }
 }

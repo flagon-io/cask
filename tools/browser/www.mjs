@@ -47,6 +47,35 @@ try {
   if (process.env.WWW_SCREENSHOTS) writeFileSync(process.env.WWW_SCREENSHOTS+"/share-card.png",png);
   await crawler.close();
   console.log("PASS: social metadata and share card");
+  for (const width of [1440, 390, 320]) {
+    const page = await browser.newPage({viewport:{width,height:940},reducedMotion:"no-preference"});
+    page.setDefaultTimeout(5000);
+    await page.goto(base, {waitUntil:"networkidle"});
+    await page.mouse.move(0,0);
+    const title = page.locator("h1");
+    const height = ()=>page.locator(".hero").evaluate(hero=>hero.offsetHeight);
+    const finish = ()=>page.evaluate(()=>{
+      const bars = document.getAnimations().filter(a=>a.animationName==="progress");
+      bars.forEach(a=>a.finish());
+      return bars.length;
+    });
+    const initial = await height();
+    for (const heading of ["Press play.","Keep what","Your media."]) {
+      assert.equal(await finish(),1);
+      await title.filter({hasText:heading}).waitFor();
+      assert.equal(await height(),initial);
+    }
+    await page.getByRole("button",{name:"Pause highlights"}).click();
+    assert.equal(await finish(),0);
+    await page.getByRole("button",{name:"Play highlights"}).click();
+    assert.equal(await finish(),1);
+    await title.filter({hasText:"Press play."}).waitFor();
+    await page.getByRole("button",{name:"Next highlight"}).click();
+    await title.filter({hasText:"Keep what"}).waitFor();
+    assert.equal(await finish(),0);
+    await page.close();
+    console.log("PASS: highlights rotate and pause at",width);
+  }
   for (const width of [1440, 390, 768, 320]) {
     const page = await browser.newPage({viewport: {width, height: 940}, reducedMotion:"reduce"});
     const errors = [];
