@@ -10,6 +10,12 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "locations" {
+		if err := writeLocations(os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	token := os.Getenv("CASK_VPN_TOKEN")
 	if len(token) < 32 || len(token) > 256 || strings.ContainsAny(token, " \r\n\t") {
 		log.Fatal("Configure a private CASK_VPN_TOKEN with 32 to 256 characters.")

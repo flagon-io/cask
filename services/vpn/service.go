@@ -20,6 +20,7 @@ type Service struct {
 	path         string
 	saved        contract.VPNSave
 	status       contract.VPNStatus
+	locations    []contract.VPNLocations
 	wake         chan struct{}
 	epoch        uint64
 	healthyUntil time.Time
@@ -28,6 +29,13 @@ type Service struct {
 func Open(path string) (*Service, error) {
 	s := &Service{path: path, wake: make(chan struct{}, 1)}
 	s.status = contract.VPNStatus{Managed: true, State: "setup", Providers: Providers, Settings: contract.Settings{Provider: "pia", Protocol: "wireguard", Routes: contract.VPNRoutes{Torrents: "paused"}}}
+	// Bare installations and older images can still use manual entry.
+	if data, err := os.ReadFile("/vpn-locations.json"); err == nil {
+		var groups []contract.VPNLocations
+		if json.Unmarshal(data, &groups) == nil {
+			s.locations = groups
+		}
+	}
 	b, e := os.ReadFile(path)
 	if errors.Is(e, os.ErrNotExist) {
 		return s, nil
@@ -202,6 +210,9 @@ func (s *Service) Handler(token string) http.Handler {
 			}
 		}
 		status := s.status
+		if r.Method == http.MethodGet && r.URL.Query().Get("locations") == "true" {
+			status.Locations = s.locations
+		}
 		if status.State == "connected" && !s.ready() {
 			status.State = "blocked"
 			status.ExitIP = ""

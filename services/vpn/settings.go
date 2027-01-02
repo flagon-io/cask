@@ -32,9 +32,14 @@ var Providers = []contract.VPNProvider{
 
 var selection = regexp.MustCompile(`^[\p{L}0-9 ._()'-]{0,100}$`)
 
+// ValidLocation accepts a single nonempty provider filter for setup suggestions.
+func ValidLocation(name string) bool { return name != "" && selection.MatchString(name) }
+
 func prepare(old, in contract.VPNSave) (contract.VPNSave, error) {
 	in.Provider = strings.ToLower(strings.TrimSpace(in.Provider))
-	if in.Provider == "private internet access" {
+	in.Protocol = strings.ToLower(strings.TrimSpace(in.Protocol))
+	in.Country, in.Region, in.Server = strings.TrimSpace(in.Country), strings.TrimSpace(in.Region), strings.TrimSpace(in.Server)
+	if in.Provider == "private internet access" || in.Provider == "privateinternetaccess" {
 		in.Provider = "pia"
 	}
 	i := slices.IndexFunc(Providers, func(p contract.VPNProvider) bool { return p.ID == in.Provider })
@@ -69,6 +74,7 @@ func prepare(old, in contract.VPNSave) (contract.VPNSave, error) {
 			return in, errors.New("Invalid VPN credential.")
 		}
 	}
+	in.Profile = strings.TrimPrefix(in.Profile, "\uFEFF")
 	if len(in.Profile) > 65536 || strings.ContainsRune(in.Profile, 0) {
 		return in, errors.New("Use a profile up to 64 KiB.")
 	}

@@ -10,19 +10,76 @@ ip route add default via 192.0.2.1
 mkdir -p /settings /profile
 umask 077
 export CASK_VPN_TOKEN="$(head -c 32 /dev/urandom | base64)"
+provider=${1:-custom}
+proto=${2:-wireguard}
+if [ "$provider/$proto" = custom/wireguard ]; then
 cat >/settings/gateway.json <<'JSON'
 {"revision":1,"provider":"custom","protocol":"wireguard","routes":{"torrents":"vpn","sources":true,"feeds":true,"metadata":true},"profile":"[Interface]\nAddress=10.0.0.2/32\nPrivateKey=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=\n[Peer]\nPublicKey=IB8eHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgE=\nAllowedIPs=0.0.0.0/0\nEndpoint=198.51.100.7:51820\n"}
 JSON
+else
+  # Fake credentials on a networkless gateway. Use the same settings and
+  # start path as a restored installation. Never contact a real provider.
+  case "$provider" in
+    ''|*[!a-z]*) exit 1 ;;
+  esac
+  case "$proto" in
+    openvpn) credentials='"username":"fixture","password":"fixture"' ;;
+    wireguard)
+      credentials='"private_key":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA="'
+      case "$provider" in
+        pia) credentials='"username":"fixture","password":"fixture","region":"Netherlands"' ;;
+        nordvpn|protonvpn) ;;
+        *) credentials="$credentials,"'"address":"10.0.0.2/32"' ;;
+      esac
+      if [ "$provider" = airvpn ]; then
+        credentials="$credentials,"'"preshared_key":"IB8eHRwbGhkYFxYVFBMSERAPDg0MCwoJCAcGBQQDAgE="'
+      fi ;;
+    *) exit 1 ;;
+  esac
+  if [ "$provider/$proto" = pia/openvpn ]; then
+    credentials="$credentials,"'"region":"Netherlands"'
+  fi
+  if [ "$provider/$proto" = custom/openvpn ]; then
+    ca=$(awk '{printf "%s\\n",$0} /END CERTIFICATE/{exit}' /etc/ssl/certs/ca-certificates.crt)
+    credentials="$credentials,"'"profile":"client\ndev tun\nproto udp\nremote 198.51.100.7 1194\nremote-cert-tls server\nauth-user-pass\n<ca>\n'"$ca"'</ca>\n"'
+  fi
+  cat >/settings/gateway.json <<JSON
+{"revision":1,"provider":"$provider","protocol":"$proto","routes":{"torrents":"vpn","sources":true,"feeds":true,"metadata":true},$credentials}
+JSON
+fi
 /gateway &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
+assert_blocked() {
+  for scope in torrents sources feeds metadata; do
+    wget -SO- --header="Authorization: Bearer $CASK_VPN_TOKEN" "http://127.0.0.1:8094/v1/routes/$scope" 2>&1 | grep -q '503'
+  done
+}
+started() {
+  if [ "$proto" = openvpn ]; then
+    pidof openvpn2.6 >/dev/null || pidof openvpn >/dev/null
+  else
+    ip link show tun0 >/dev/null 2>&1
+  fi
+}
+if [ "$provider/$proto" = pia/wireguard ]; then
+  for n in $(seq 1 30); do
+    if wget -qO- --header="Authorization: Bearer $CASK_VPN_TOKEN" --header="X-Cask-Admin: true" http://127.0.0.1:8094/v1/vpn | grep -q 'PIA region directory'; then
+      assert_blocked
+      echo "PASS offline PIA WireGuard directory failure blocks all protected routes"
+      exit 0
+    fi
+    sleep 1
+  done
+  exit 1
+fi
 check() {
   for n in $(seq 1 30); do
     kill -0 "$pid"
-    if ip link show tun0 >/dev/null 2>&1 && iptables -S OUTPUT | grep -q '^-P OUTPUT DROP'; then
+    if started && iptables -S OUTPUT | grep -q '^-P OUTPUT DROP'; then
       [ "$(pidof gluetun-entrypoint)" != "${previous:-}" ] || { sleep 1; continue; }
       wget -qO- --header="Authorization: Bearer $CASK_VPN_TOKEN" --header="X-Cask-Admin: true" http://127.0.0.1:8094/v1/vpn | grep -q '"managed":true'
-      wget -SO- --header="Authorization: Bearer $CASK_VPN_TOKEN" http://127.0.0.1:8094/v1/routes/torrents 2>&1 | grep -q '503'
+      assert_blocked
       return
     fi
     sleep 1
@@ -31,8 +88,9 @@ check() {
   exit 1
 }
 check
+echo "PASS offline $provider $proto initialization, firewall and all protected routes blocked"
+if [ "$provider/$proto" != custom/wireguard ]; then exit 0; fi
 previous=$(pidof gluetun-entrypoint)
-echo "PASS offline WireGuard initialization, firewall and suspended torrent route"
 wget -qO- --header="Authorization: Bearer $CASK_VPN_TOKEN" --header="X-Cask-Admin: true" \
   --header="Content-Type: application/json" --post-data='{"revision":1,"action":"reconnect"}' \
   http://127.0.0.1:8094/v1/vpn/check | grep -q '"state":"connecting"'

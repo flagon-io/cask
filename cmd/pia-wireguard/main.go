@@ -106,6 +106,29 @@ func gateway(s server) http.RoundTripper {
 	}
 }
 
+var (
+	errDirectory = errors.New("PIA region list unavailable")
+	errRegion    = errors.New("no PIA WireGuard server for selected region")
+	errLogin     = errors.New("PIA login failed")
+	errRegister  = errors.New("could not register a WireGuard key with PIA")
+)
+
+// The managed gateway accepts only these fixed stage codes. Never forward
+// provider responses, account details or registration URLs.
+func failureStage(err error) string {
+	switch err {
+	case errDirectory:
+		return "directory"
+	case errRegion:
+		return "region"
+	case errLogin:
+		return "login"
+	case errRegister:
+		return "registration"
+	}
+	return "setup"
+}
+
 func provision(ctx context.Context, user, password, region string, transport http.RoundTripper, connect func(server) http.RoundTripper) ([]byte, error) {
 	if user == "" || password == "" || region == "" {
 		return nil, errors.New("set PIA_USER, PIA_PASS and one SERVER_REGIONS value")
@@ -114,11 +137,11 @@ func provision(ctx context.Context, user, password, region string, transport htt
 	var d directory
 	request, _ := http.NewRequestWithContext(ctx, "GET", serversURL, nil)
 	if !fetch(client, request, &d) {
-		return nil, errors.New("PIA region list unavailable")
+		return nil, errDirectory
 	}
 	choices := d.region(region)
 	if len(choices) == 0 {
-		return nil, errors.New("no PIA WireGuard server for selected region")
+		return nil, errRegion
 	}
 	var form bytes.Buffer
 	fields := multipart.NewWriter(&form)
@@ -129,7 +152,7 @@ func provision(ctx context.Context, user, password, region string, transport htt
 	request.Header.Set("Content-Type", fields.FormDataContentType())
 	var auth struct{ Token string }
 	if !fetch(client, request, &auth) || auth.Token == "" || len(auth.Token) > 4096 {
-		return nil, errors.New("PIA login failed")
+		return nil, errLogin
 	}
 	private, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -153,7 +176,7 @@ func provision(ctx context.Context, user, password, region string, transport htt
 			}
 		}
 	}
-	return nil, errors.New("could not register a WireGuard key with PIA")
+	return nil, errRegister
 }
 
 func randByte() byte { var n [1]byte; rand.Read(n[:]); return n[0] }
@@ -176,13 +199,18 @@ func save(dir string, data []byte) error {
 }
 
 func main() {
-	if !strings.EqualFold(os.Getenv("VPN_SERVICE_PROVIDER"), "pia") && !strings.EqualFold(os.Getenv("VPN_SERVICE_PROVIDER"), "private internet access") || !strings.EqualFold(os.Getenv("VPN_TYPE"), "wireguard") {
+	provider := strings.ToLower(strings.TrimSpace(os.Getenv("VPN_SERVICE_PROVIDER")))
+	if (provider != "pia" && provider != "private internet access" && provider != "privateinternetaccess") || !strings.EqualFold(strings.TrimSpace(os.Getenv("VPN_TYPE")), "wireguard") {
 		log.Fatal("PIA WireGuard overlay requires VPN_SERVICE_PROVIDER=PIA and VPN_TYPE=wireguard")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
 	data, err := provision(ctx, os.Getenv("PIA_USER"), os.Getenv("PIA_PASS"), strings.TrimSpace(os.Getenv("SERVER_REGIONS")), &http.Transport{DisableKeepAlives: true, DialContext: bootstrap.DialContext}, gateway)
 	if err != nil {
+		if os.Getenv("CASK_MANAGED_PIA") == "true" {
+			fmt.Print(failureStage(err))
+			os.Exit(1)
+		}
 		log.Fatal(err)
 	}
 	if save("/profile", data) != nil {

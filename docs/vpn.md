@@ -25,7 +25,8 @@ docker compose -f compose.yml -f compose.vpn-managed.yml up -d --build
 ```
 
 4. Open **Settings → VPN & routing** as an administrator. Until the first save, all four managed routes are blocked. Select a provider and protocol or choose **Custom provider**. Choose **Require VPN** for Cask Torrent and check any additional services that should use the tunnel. Unchecked services use direct connections after saving. Leave peer traffic paused if you only need the proxy.
-5. Save and wait for **Connected**, an exit IP and a blocked direct connection test. Once the worker has started, read its token locally and add **Cask Torrent (optional)** at `http://torrent:8091` in **Sources & clients**. Use this same endpoint for both routes. Cask selects the active worker internally.
+5. **Protect all four routes** selects peers, indexers, direct torrent feeds and TMDB together. For peers only, choose **Require VPN** for Cask Torrent and leave all three service boxes clear. The connection panel reports the last saved routing policy. Check each line after saving.
+6. Save and wait for **Connected**, an exit IP and a blocked direct connection test. Once the worker has started, read its token locally and add **Cask Torrent (optional)** at `http://torrent:8091` in **Sources & clients**. Use this same endpoint for both routes. Cask selects the active worker internally.
 
 ```sh
 docker compose -f compose.yml -f compose.vpn-managed.yml exec torrent /torrent show-token
@@ -33,9 +34,22 @@ docker compose -f compose.yml -f compose.vpn-managed.yml exec torrent /torrent s
 
 ### Pick a provider
 
-- For PIA WireGuard, supply the account login and one region such as `Netherlands`. Cask registers a key directly with PIA before bringing up the tunnel. PIA OpenVPN uses service credentials. The provider ID accepts `PIA` in any case.
+Start typing in **Country** or **Region** to see suggestions from the gateway image. Setup reads the directory locally without sending searches or credentials to a provider. Names can change. You can type a newer name or a PIA WireGuard region ID even if it is absent from the list.
+
+- For PIA WireGuard, supply your account login and one region such as `Netherlands`. The suggested names come from Gluetun’s PIA OpenVPN list. During connection Cask checks the [PIA directory](https://github.com/pia-foss/manual-connections) for WireGuard servers in the chosen region and registers a key there. It never substitutes a different region. For [PIA OpenVPN](https://github.com/qdm12/gluetun-wiki/blob/main/setup/providers/private-internet-access.md), enter service credentials and optionally a region. The managed provider ID accepts `PIA`, `Private Internet Access` or `PrivateInternetAccess` in any case.
 - For other WireGuard presets, enter the provider-issued private key and IPv4 address with prefix. NordVPN and Proton VPN have address defaults. AirVPN requires the preshared key. For OpenVPN presets use the provider's manual connection credentials. Country, region and hostname are optional filters. Leave them empty for automatic selection. Availability depends on your plan and [Gluetun's provider settings](https://github.com/qdm12/gluetun-wiki/tree/main/setup/providers).
 - For an unlisted service, export a standalone client profile. Select **Custom provider**, choose the protocol, then upload the file or paste its contents. Use a trusted provider. Custom hostnames are resolved before the tunnel starts. The gateway stores the profile and credentials in a private file in the `gateway-settings` volume. They are unencrypted on disk and omitted from API responses. Use **Replace saved credentials** to rotate the whole set.
+
+### If PIA WireGuard stays blocked
+
+| Status | What to check |
+| --- | --- |
+| Cannot reach the PIA region directory | Check DNS and outbound HTTPS from the gateway before tunnel startup. |
+| No WireGuard server for this region | Verify the spelling or use a current PIA region ID. |
+| Could not sign in | Verify the account credentials and HTTPS connectivity. Replace both saved login fields together. |
+| Registration failed | Check outbound TCP 1337 to the selected region or try a different PIA region. |
+
+Protected routes remain unavailable during retries. A failed login or registration never changes the route to direct. Changing the provider or protocol clears credential inputs. Switching between PIA protocols retains the region, so check it before saving.
 
 ### Compatible custom profiles
 
@@ -60,8 +74,12 @@ On a Linux Docker host with TUN support, run from the repository root. This chec
 
 ```sh
 docker build -t cask:managed-vpn -f deploy/docker/vpn.Dockerfile .
-docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn < tests/vpn-startup.sh
+for pair in custom:wireguard custom:openvpn pia:wireguard pia:openvpn protonvpn:wireguard; do
+  docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
+done
 ```
+
+The PIA WireGuard case verifies that an unavailable directory blocks all protected routes. Other cases start the tunnel interface or OpenVPN process with synthetic credentials, verify the firewall default and check all four route decisions. These checks cannot verify an account, live exit IP, DNS path or successful peer traffic.
 
 ## Choose a provider for static Compose
 

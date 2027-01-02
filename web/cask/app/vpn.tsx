@@ -20,6 +20,13 @@ const choices = [
   ["metadata","TMDB","Server requests for movie and series metadata"],
 ] as const;
 
+function routeLabel(protectedRoute: boolean, status: Status, offline: boolean) {
+  if (offline) return "Unknown";
+  if (!status.revision) return "Paused";
+  if (!protectedRoute) return "Direct";
+  return status.state === "connected" ? "VPN route active" : "Blocked";
+}
+
 function edit(current: Status): Draft {
   const {revision,provider,protocol,country,region,server,routes}=current;
   return {revision,provider,protocol,country,region,server,routes,replace:revision===0};
@@ -40,6 +47,7 @@ function External() {
 
 export default function VPN() {
   const [status,setStatus]=useState<Status>();
+  const [locations,setLocations]=useState<Status["locations"]>();
   const [form,setForm]=useState<Draft>();
   const [busy,setBusy]=useState(false);
   const [error,warn]=useState("");
@@ -50,15 +58,17 @@ export default function VPN() {
     const controller=new AbortController();
     const {signal}=controller;
     let timer:ReturnType<typeof setTimeout>;
+    let wantLocations=true;
     async function read(){
       const before=version.current;
       try {
         if(document.hidden)return;
         const api=await authenticatedApiClient();
-        const {data}=await api.GET("/api/v1/vpn",{cache:"no-store",signal});
+        const {data}=await api.GET("/api/v1/vpn",{cache:"no-store",signal,params:{query:wantLocations?{locations:true}:{}}});
         if(!data)throw Error();
         if(!signal.aborted && version.current===before){
           setStatus(data);
+          if(wantLocations){setLocations(data.locations);wantLocations=false;}
           setForm(old=>old??edit(data));
           setOffline(false);
         }
@@ -90,6 +100,8 @@ export default function VPN() {
   const wg=form?.protocol==="wireguard";
   const pia=provider?.id==="pia"&&wg;
   const custom=provider?.id==="custom";
+  const hints=locations?.find(g=>g.provider===form?.provider && g.protocol===form?.protocol);
+  const isPIA=provider?.id==="pia";
   const login=!wg||pia;
   const stale=status?.revision!==form?.revision;
   function change(patch:Partial<Draft>){
@@ -98,7 +110,7 @@ export default function VPN() {
   function select(id:string,protocol?:Protocol){
     if(!form)return;
     const target=status?.providers?.find(p=>p.id===id);
-    setForm({revision:form.revision,routes:form.routes,provider:id,protocol:protocol??(target?.wireguard?"wireguard":"openvpn"),replace:true});
+    setForm({revision:form.revision,routes:form.routes,provider:id,region:id==="pia"&&form.provider===id?form.region:undefined,protocol:protocol??(target?.wireguard?"wireguard":"openvpn"),replace:true});
     setSaved(false);warn("");
   }
   async function readFile(file:File | undefined){
@@ -107,9 +119,12 @@ export default function VPN() {
     setBusy(true);
     try{
       const profile=await file.text();
-      const protocol=/^\s*\[interface\]/im.test(profile)?"wireguard":/\.ovpn$/i.test(file.name)?"openvpn":form?.protocol;
-      change({profile,protocol,...(protocol!==form?.protocol?{username:undefined,password:undefined}:{})});
+      profileText(profile);
     }catch{warn("Unable to read this file.");}finally{setBusy(false);}
+  }
+  function profileText(profile:string) {
+    const protocol=/^\s*\[interface\]/im.test(profile)?"wireguard":/^\s*client\s*$/im.test(profile)?"openvpn":form?.protocol;
+    change({profile,protocol,...(protocol!==form?.protocol?{username:undefined,password:undefined}:{})});
   }
   const connected=!offline && status?.state==="connected";
   const Icon=connected?ShieldCheck:ShieldAlert;
@@ -126,9 +141,10 @@ export default function VPN() {
         <div className="vpn-facts">
           <div><small>Verified exit IP</small><strong>{connected?status.exit_ip:"Unavailable"}</strong></div>
           <div><small>Direct connection test</small><strong>{offline?"Unknown":status.kill_switch==="blocked"?"Blocked by firewall":status.kill_switch==="exposed"?"Direct connection succeeded":status.kill_switch==="inconclusive"?"Inconclusive":"Awaiting test"}</strong></div>
-          <div><small>Cask Torrent</small><strong>{status.routes.torrents==="direct"?"Direct":status.routes.torrents==="vpn"&&connected?"VPN route active":"Paused"}</strong></div>
+          <div><small>Cask Torrent</small><strong>{offline?"Unknown":status.routes.torrents==="paused"?"Paused":routeLabel(status.routes.torrents==="vpn",status,offline)}</strong></div>
+          {choices.map(([key,name])=><div key={key}><small>{name}</small><strong>{routeLabel(status.routes[key],status,offline)}</strong></div>)}
         </div>
-        {status.message&&<p>{status.message}</p>}
+        {!offline&&status.message&&<p>{status.message}</p>}
         {status.checked&&<small>Last check {new Date(status.checked).toLocaleString()}</small>}
         {status.revision>0&&<div className="actions">
           <Button variant="secondary" disabled={!connected||busy||stale} onClick={()=>void submit("test")}>Test kill switch</Button>
@@ -150,10 +166,12 @@ export default function VPN() {
             {!custom&&<small>Choose Custom provider to use an exported configuration from any compatible service.</small>}
             {pia&&<p className="muted">Cask registers a new WireGuard key with PIA when the gateway connects. Registration contacts PIA before the tunnel starts.</p>}
             {!custom&&<>
-              {!pia&&<Label>Country<Input placeholder="Any country" value={form.country??""} onChange={e=>change({country:e.target.value})}/></Label>}
-              <Label>Region<Input placeholder={pia?"Netherlands":"Any region"} required={pia} value={form.region??""} onChange={e=>change({region:e.target.value})}/></Label>
+              {!pia&&(!hints || !!hints.countries?.length || !!form.country)&&<Label>Country<Input list="vpn-countries" placeholder="Any country" value={form.country??""} onChange={e=>change({country:e.target.value})}/></Label>}
+              {(!hints || isPIA || !!hints.regions?.length || !!form.region)&&<Label>Region<Input list="vpn-regions" placeholder={pia?"Netherlands":"Any region"} required={pia} value={form.region??""} onChange={e=>change({region:e.target.value})}/></Label>}
+              <datalist id="vpn-countries">{hints?.countries?.map(v=><option key={v} value={v}/>)}</datalist>
+              <datalist id="vpn-regions">{hints?.regions?.map(v=><option key={v} value={v}/>)}</datalist>
               {!pia&&<Label>Server hostname<Input placeholder="Automatic" value={form.server??""} onChange={e=>change({server:e.target.value})}/></Label>}
-              <small>{pia?"Enter a PIA region name or ID.":"Use your provider’s exact location names. Leave filters blank for automatic selection."}</small>
+              <small>{pia?"Enter one PIA region name or ID. WireGuard availability is checked with PIA when connecting.":"Leave location filters blank for automatic selection."} {hints&&"Suggestions come from the bundled server list. You can also type a location."}</small>
             </>}
             {status.revision>0&&form.provider===status.provider&&form.protocol===status.protocol&&
               <label className="monitor-check"><input type="checkbox" checked={!!form.replace} onChange={e=>change({replace:e.target.checked,username:undefined,password:undefined,address:undefined,private_key:undefined,preshared_key:undefined,profile:undefined})}/>Replace saved credentials</label>}
@@ -162,15 +180,15 @@ export default function VPN() {
                 <Label>Import WireGuard (.conf) or OpenVPN (.ovpn)
                   <input type="file" key={form.protocol} accept=".conf,.ovpn" onChange={e=>void readFile(e.target.files?.[0])}/>
                 </Label>
-                <Label>Or paste profile<textarea aria-label="VPN profile" required spellCheck={false} value={form.profile??""} onChange={e=>change({profile:e.target.value})} rows={5}/></Label>
+                <Label>Or paste profile<textarea aria-label="VPN profile" required spellCheck={false} value={form.profile??""} onChange={e=>profileText(e.target.value)} rows={5}/></Label>
                 <small>{wg?"Use one peer and a full IPv4 tunnel. Gateway DNS replaces profile DNS.":"Use one remote with an inline CA and server certificate verification. Supply login details below if required."} Scripts and external files are unsupported.</small>
               </>}
               {login?<><Label>VPN username<Input required={!custom} value={form.username??""} onChange={e=>change({username:e.target.value})}/></Label>
                 <Label>VPN password<Input type="password" autoComplete="new-password" required={!custom} value={form.password??""} onChange={e=>change({password:e.target.value})}/></Label>
-                <small>Use the credentials your provider issues for this protocol.</small></>:
+                <small>{pia?"Use your PIA account username and password.":isPIA?"Use your PIA OpenVPN credentials.":"Use the manual OpenVPN credentials issued by your provider."}</small></>:
                 !custom&&<>
                   <Label>WireGuard private key<Input required autoComplete="new-password" type="password" value={form.private_key??""} onChange={e=>change({private_key:e.target.value})}/></Label>
-                  <Label>Tunnel IPv4 address<Input placeholder="10.0.0.2/32" required={!["protonvpn","nordvpn"].includes(form.provider)} value={form.address??""} onChange={e=>change({address:e.target.value})}/></Label>
+                  <Label>Tunnel IPv4 address<Input placeholder={["protonvpn","nordvpn"].includes(form.provider)?"Automatic":"10.0.0.2/32"} required={!["protonvpn","nordvpn"].includes(form.provider)} value={form.address??""} onChange={e=>change({address:e.target.value})}/></Label>
                   <Label>Preshared key {form.provider==="airvpn"?"(required)":"(optional)"}<Input type="password" autoComplete="new-password" required={form.provider==="airvpn"} value={form.preshared_key??""} onChange={e=>change({preshared_key:e.target.value})}/></Label>
                 </>}
               <small>Credentials and imported profiles are stored in the gateway’s private volume. Saved secrets cannot be viewed here.</small>
@@ -186,6 +204,7 @@ export default function VPN() {
             {form.routes.torrents==="direct"&&status.routes.torrents!=="direct"&&<label className="monitor-check">
               <input type="checkbox" required checked={!!form.confirm_direct} onChange={e=>change({confirm_direct:e.target.checked})}/>I understand peers can see my public IP address.</label>}
             <h3>Require VPN for</h3>
+            <Button type="button" variant="secondary" onClick={()=>change({routes:{torrents:"vpn",sources:true,feeds:true,metadata:true},confirm_direct:false})}>Protect all four routes</Button>
             {choices.map(([key,name,help])=><label className="vpn-choice" key={key}>
               <input type="checkbox" checked={form.routes[key]} onChange={e=>change({routes:{...form.routes,[key]:e.target.checked}})}/>
               <span><strong>{name}</strong><small>{help}</small></span>

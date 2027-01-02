@@ -56,6 +56,33 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
+func TestVPNSetup(t *testing.T) {
+	for _, provider := range []string{"PiA", "PrivateInternetAccess", "PRIVATE INTERNET ACCESS"} {
+		in := contract.VPNSave{Settings: contract.Settings{Provider: provider, Protocol: " WireGuard ", Region: " Netherlands ", Routes: contract.VPNRoutes{Torrents: "vpn"}}, Replace: true, Username: "user", Password: "fixture"}
+		got, err := prepare(contract.VPNSave{}, in)
+		if err != nil || got.Provider != "pia" || got.Region != "Netherlands" || got.Protocol != "wireguard" {
+			t.Fatal(provider, err)
+		}
+	}
+	for _, stage := range []string{"directory", "region", "login", "registration", "secret-value"} {
+		msg := setupMessage(piaFailure(stage))
+		if strings.Contains(msg, "secret-value") || !strings.Contains(msg, "blocked") || (stage != "secret-value") != strings.Contains(msg, "PIA") {
+			t.Fatal("unsafe or incorrect status", stage)
+		}
+	}
+	in := custom()
+	in.Profile = "\ufeff" + strings.ReplaceAll(in.Profile, "\n", "\r\n")
+	if _, err := prepare(contract.VPNSave{}, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openVPN(strings.Replace(ovpn, "dev tun", "dev  tun", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openVPN(ovpn + "proto tcp"); err == nil {
+		t.Fatal("ambiguous protocol")
+	}
+}
+
 func TestProviderCredentials(t *testing.T) {
 	for _, p := range Providers {
 		if p.ID == "custom" {
@@ -134,6 +161,11 @@ func TestManagedGateway(t *testing.T) {
 		}
 	}
 	const api = "/v1/vpn"
+	s.locations = []contract.VPNLocations{{Provider: "pia", Protocol: "wireguard", Regions: []string{"Netherlands"}}}
+	check("GET", api+"?locations=true", nil, 403, true, false)
+	if !strings.Contains(check("GET", api+"?locations=true", nil, 200, true, true), "Netherlands") || strings.Contains(check("GET", api, nil, 200, true, true), "Netherlands") {
+		t.Fatal("directory should only be returned when requested")
+	}
 	check("GET", api, nil, 401, false, true)
 	check("GET", api, nil, 403, true, false)
 	check("PUT", api, custom(), 403, true, false)

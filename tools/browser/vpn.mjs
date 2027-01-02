@@ -61,6 +61,27 @@ try {
     assert.ok(!(await response.text()).includes(key));
     return response.status();
   };
+  await owner.locator('#vpn-regions option[value="Netherlands"]').waitFor({state:"attached"});
+  const region=owner.getByLabel("Region",{exact:true});
+  await region.fill("Netherlands");
+  await owner.getByLabel("VPN username").fill("fixture");
+  await owner.getByLabel("VPN password").fill(key);
+  await button(owner,"Protect all four routes").click();
+  for(const label of [/Indexers/,/Torrent RSS/,/TMDB/]){
+    assert.ok(await owner.getByRole("checkbox",{name:label}).isChecked());
+  }
+  assert.equal(await save(),200);
+  await owner.getByText("Protection unavailable",{exact:true}).waitFor();
+  assert.equal(await owner.locator(".vpn-facts strong").filter({hasText:/^Blocked$/}).count(),4);
+  await worker(false);
+  await choose(select("VPN protocol"),"openvpn");
+  assert.equal(await region.inputValue(),"Netherlands");
+  assert.equal(await owner.getByLabel("VPN password").inputValue(),"");
+  await choose(select("VPN provider"),"protonvpn");
+  await owner.locator('#vpn-countries option[value="Netherlands"]').waitFor({state:"attached"});
+  assert.equal(await region.count(),0);
+  await owner.getByRole("checkbox",{name:/Torrent RSS/}).uncheck();
+  await owner.getByRole("checkbox",{name:/TMDB/}).uncheck();
   await choose(select("VPN provider"),"expressvpn");
   await owner.getByLabel("VPN username").waitFor();
   await choose(select("VPN provider"),"custom");
@@ -83,6 +104,7 @@ try {
   const current=await settings.json();
   assert.deepEqual(current.routes,{torrents:"vpn",sources:true,feeds:false,metadata:false});
   assert.equal(current.provider,"custom");
+  assert.equal(current.locations,undefined);
   assert.equal(current.protocol,"wireguard");
   await worker(false);
   await choose(select("Cask Torrent route"),"direct");

@@ -14,6 +14,11 @@ import (
 	"github.com/flagon-io/cask/services/vpn/contract"
 )
 
+type vpnRead struct {
+	IdentityInput
+	Locations bool `query:"locations" doc:"Include bundled provider location suggestions for initial setup."`
+}
+
 type vpnWrite struct {
 	IdentityInput
 	RawBody []byte `contentType:"application/json"`
@@ -54,8 +59,12 @@ func registerVPN(api huma.API, cfg Config, v *auth.Verifier, c *http.Client) {
 		gateway.InternalToken = os.Getenv("CASK_VPN_TOKEN")
 		return requestService[contract.VPNStatus](ctx, c, gateway, target, method, body, http.Header{"X-Cask-Admin": {"true"}}, "VPN")
 	}
-	huma.Register(api, op("get-vpn", "GET", "", "Get managed VPN status and available providers"), func(ctx context.Context, i *IdentityInput) (*connectionOutput[contract.VPNStatus], error) {
-		return call(ctx, i.Authorization, "GET", "", nil)
+	huma.Register(api, op("get-vpn", "GET", "", "Get managed VPN status and available providers"), func(ctx context.Context, i *vpnRead) (*connectionOutput[contract.VPNStatus], error) {
+		suffix := ""
+		if i.Locations {
+			suffix = "?locations=true"
+		}
+		return call(ctx, i.Authorization, "GET", suffix, nil)
 	})
 	huma.Register(api, op("save-vpn", "PUT", "", "Configure the VPN gateway and protected traffic"), func(ctx context.Context, i *vpnWrite) (*connectionOutput[contract.VPNStatus], error) {
 		return call(ctx, i.Authorization, "PUT", "", i.RawBody)

@@ -142,13 +142,17 @@ func openVPN(raw string) (string, error) {
 			}
 		}
 		k := parts[0]
+		line = strings.Join(parts, " ")
 		switch k {
 		case "remote":
+			if len(parts) == 4 && parts[3] != "udp" && parts[3] != "tcp" && parts[3] != "tcp-client" {
+				return "", errors.New("Use TCP or UDP on the OpenVPN remote.")
+			}
 			if seen[k] || len(parts) < 3 || len(parts) > 4 || !validHost(parts[1]) || !validPort(parts[2]) {
 				return "", errors.New("Use one public remote server with a port.")
 			}
 		case "proto":
-			if len(parts) != 2 || parts[1] != "tcp" && parts[1] != "tcp-client" && parts[1] != "udp" {
+			if seen[k] || len(parts) != 2 || parts[1] != "tcp" && parts[1] != "tcp-client" && parts[1] != "udp" {
 				return "", errors.New("Choose TCP or UDP for OpenVPN.")
 			}
 		case "remote-cert-tls":

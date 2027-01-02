@@ -16288,6 +16288,40 @@
         ],
         "type": "object"
       },
+      "VPNLocations": {
+        "additionalProperties": false,
+        "properties": {
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "protocol"
+        ],
+        "type": "object"
+      },
       "VPNProvider": {
         "additionalProperties": false,
         "properties": {
@@ -16439,6 +16473,15 @@
               "inconclusive"
             ],
             "type": "string"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/VPNLocations"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "managed": {
             "type": "boolean"
@@ -46814,6 +46857,18 @@
     "/api/v1/vpn": {
       "get": {
         "operationId": "get-vpn",
+        "parameters": [
+          {
+            "description": "Include bundled provider location suggestions for initial setup.",
+            "explode": false,
+            "in": "query",
+            "name": "locations",
+            "schema": {
+              "description": "Include bundled provider location suggestions for initial setup.",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
