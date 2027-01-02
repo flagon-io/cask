@@ -93,7 +93,7 @@ func (v torrentVideo) identified() bool {
 		return exact
 	}
 	title := medianame.Words(v.target.MovieTitle)
-	stem := medianame.Words(strings.TrimSuffix(base, path.Ext(base)))
+	stem := medianame.Words(medianame.AlignTitle(strings.TrimSuffix(base, path.Ext(base)), v.target.MovieTitle))
 	return title != "" && v.target.MovieYear != "" && strings.HasPrefix(stem+" ", title+" "+v.target.MovieYear+" ")
 }
 

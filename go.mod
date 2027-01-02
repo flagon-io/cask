@@ -8,6 +8,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/nwaples/rardecode/v2 v2.4.7
 	golang.org/x/sys v0.51.0
+	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.64.0
 )
 

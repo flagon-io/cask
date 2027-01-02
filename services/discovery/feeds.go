@@ -193,7 +193,16 @@ func (s *Service) readFeed(ctx context.Context, scope feedScope, cursor feedCurs
 // Use the same release prefixes as native acquisition, including optional
 // series years. Only the normal preview can authorize a quality match.
 func feedPrefixes(m contract.Media, pack bool) []string {
-	title := medianame.Words(indexerTitle(m))
+	raw := indexerTitle(m)
+	folded := medianame.TitleWords(raw)
+	prefixes := feedTitlePrefixes(m, pack, folded)
+	if original := medianame.Words(raw); original != folded {
+		prefixes = append(prefixes, feedTitlePrefixes(m, pack, original)...)
+	}
+	return prefixes
+}
+
+func feedTitlePrefixes(m contract.Media, pack bool, title string) []string {
 	if m.Kind == "movie" {
 		return []string{title + " " + m.Year + " "}
 	}
@@ -275,7 +284,11 @@ func indexFeed(items []acquisition.FeedNotice, kind string) feedTitles {
 				out[item.TMDBID] = append(out[item.TMDBID], feedTitle{fmt.Sprintf("batch:%s:%d:%d:", title, first, last), item.Mirror})
 			}
 		}
-		out[item.TMDBID] = append(out[item.TMDBID], feedTitle{normalize(item.Title), item.Mirror})
+		original := normalize(item.Title)
+		out[item.TMDBID] = append(out[item.TMDBID], feedTitle{original, item.Mirror})
+		if folded := normalize(medianame.TitleWords(item.Title)); folded != original {
+			out[item.TMDBID] = append(out[item.TMDBID], feedTitle{folded, item.Mirror})
+		}
 	}
 	for _, titles := range out {
 		slices.SortFunc(titles, func(a, b feedTitle) int { return strings.Compare(a.title, b.title) })

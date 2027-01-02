@@ -74,5 +74,5 @@ func SeasonList(title string) (prefix string, seasons []int, suffix string) {
 	if !ValidSeasonList(seasons) {
 		return "", nil, ""
 	}
-	return Words(title[:m[0]]), seasons, Words(title[m[1]:])
+	return TitleWords(title[:m[0]]), seasons, Words(title[m[1]:])
 }

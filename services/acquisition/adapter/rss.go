@@ -58,10 +58,17 @@ func (s *indexerAdapter) rssPage(ctx context.Context, c Connection, query string
 // previously observed entries by the acquisition service.
 func FilterRSS(items []Release, query string, limit, offset int) SearchPage {
 	search := medianame.Words(query)
+	folded := medianame.TitleWords(query)
 	matches := make([]Release, 0, min(limit, len(items)))
 	for _, item := range items {
-		if query != "" && (search == "" || !strings.Contains(" "+medianame.Words(item.Title)+" ", " "+search+" ")) {
-			continue
+		if query != "" {
+			if search == "" || folded == "" {
+				continue
+			}
+			if !strings.Contains(" "+medianame.Words(item.Title)+" ", " "+search+" ") &&
+				!strings.Contains(" "+medianame.TitleWords(item.Title)+" ", " "+folded+" ") {
+				continue
+			}
 		}
 		matches = append(matches, item)
 	}

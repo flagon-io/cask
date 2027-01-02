@@ -76,7 +76,7 @@ func EditionFile(name, title, year, id string) bool {
 	if title == "" || year == "" || strings.ContainsAny(name, "/\\") {
 		return false
 	}
-	stem := Words(strings.TrimSuffix(name, path.Ext(name)))
+	stem := Words(AlignTitle(strings.TrimSuffix(name, path.Ext(name)), title))
 	suffix, ok := strings.CutPrefix(stem, Words(title)+" "+year+" ")
 	return ok && MatchesEdition(suffix, id)
 }
