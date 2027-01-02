@@ -16,6 +16,12 @@ Open **Settings → System health** as an administrator. Review unavailable libr
 
 **Refresh** reads the services again. Source checks show recorded results and do not issue test searches. A service that cannot respond appears separately so you can still inspect the others. **Check storage** runs the existing temporary file checks on demand and reports available space. Manage the storage reserve in **Automation**.
 
+### Reverse proxy and sign-in
+
+For direct connections leave `CASK_TRUSTED_PROXIES` empty. When using a controlled reverse proxy, list its exact network addresses as comma-separated CIDRs, for example `192.0.2.10/32,2001:db8::10/128`. Configure each listed proxy to overwrite the client header or append the observed peer to `X-Forwarded-For`. Restrict the gateway port to your proxy. Avoid trusting a shared network where other machines can reach the gateway. Restart the gateway after changing this setting.
+
+Better Auth applies its client limits to the first untrusted address walking back from the gateway. Each web process also allows up to 12 email sign-in attempts per account per minute across addresses. Web forms accept up to 64 KiB and have a ten-second read deadline. Public API operations have their own limits.
+
 ## Recover a failed download
 
 Open **Wanted → Job history** as an administrator to trace a movie or episode across searches, transfers and imports. Search by title, episode code, release or error. **Failures and interruptions only** includes client outages, stalled transfers, blocked jobs and failed imports, even when the original download later succeeded. Repeated polls during one outage produce a single entry. Removing a monitor leaves its recent history intact.
