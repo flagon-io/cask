@@ -20,6 +20,12 @@ Keep the **whole directory**, including generated secrets. Split Compose mounts 
 
 On first playback access after an update, Catalog adds the `imported_subtitles` table to the existing SQLite database. It leaves playback history intact. Embedded tracks and separate files on the media share stay in their original locations. Cask does not copy them into its database. Catalog adds a SQLite table named `subtitle_downloads` to record successful provider selections in the same transaction as the imported cues. It stores video, selection and track IDs. Removing an imported track deletes the stored copy for that video and its associated receipt. Imports for replaced or removed videos remain in the database and are hidden until the same file identity returns.
 
+## Discovery startup and recovery
+
+Before every image change, take the [complete stopped backup](#take-a-consistent-backup) below. Discovery accepts the original unversioned file and writes schema version 1 on the next change. It checks that the serialized data is readable before replacing the file. On the first write after a restart it preserves the validated startup file as `discovery/state.json.previous` and retains the preceding copy as `state.json.older`. Protect both like the active file. They can contain credentials.
+
+If Discovery cannot read the file, recognizes a newer schema or finds invalid settings, it pauses requests and all Discovery workers. The gateway reports `services.discovery` as `degraded` at `/healthz`. The library and browser player remain available. Check the service log for the affected section, mount, permissions, available space and image version. Stop all services and preserve the current configuration before attempting repairs. Verify a matching complete backup in isolation. Reconcile pending jobs with the download clients before resuming. Cask never automatically replays an earlier copy. An older image may discard newer fields, so roll back the configuration with the image.
+
 ## Take a consistent backup
 
 1. Let active imports finish. Stop Cask from the Unraid Docker tab or run `docker compose stop` from your deployment directory. Use the same Compose files you used to start it, including overrides. Stop every Cask service before copying.

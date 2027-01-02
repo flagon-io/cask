@@ -223,6 +223,9 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 				return nil, huma.Error503ServiceUnavailable("Discovery unavailable")
 			}
 			services["discovery"] = "ok"
+			if res.Header.Get("X-Cask-Discovery") == "degraded" {
+				services["discovery"] = "degraded"
+			}
 		}
 		if notificationsEnabled {
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, notifications.JoinPath("healthz").String(), nil)

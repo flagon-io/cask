@@ -308,7 +308,10 @@ func TestPollOriginalMonitor(t *testing.T) {
 	j := s.state.Jobs[id]
 	j.PollErrors = 5
 	j.NextAttempt = time.Now().Add(time.Hour)
-	j.Hash = "confirmed"
+	j.Hash = strings.Repeat("a", 40)
+	client, _ := ident.NewV7()
+	j.Selection = &acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: strings.Repeat("b", 64)}
+	j.ImportMode = "copy"
 	updateJob(&j, "waiting", "offline")
 	putJob(&s.state, id, j)
 	list := s.monitors(0, 20, monitorFilter{status: "attention"})

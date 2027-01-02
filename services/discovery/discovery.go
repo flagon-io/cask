@@ -39,6 +39,7 @@ const maxRequests = 5000
 const maxStateBytes = 64 << 20
 
 type state struct {
+	Schema           int                                   `json:"schema_version,omitempty"`
 	Streams          []contract.StreamTicket               `json:"stream_tickets,omitempty"`
 	Cleanup          cleanupState                          `json:"library_retention,omitzero"`
 	LocalImports     []localImport                         `json:"local_imports,omitempty"`
@@ -75,6 +76,7 @@ type state struct {
 }
 
 type Service struct {
+	backupPending      bool
 	intakeWriting      bool
 	ircChannels        map[string]string
 	watchApprovals     map[string]*watchApproval
@@ -132,13 +134,18 @@ func openDiscovery(path, providerURL, initial string) (*Service, error) {
 		return s, nil
 	}
 	if err != nil {
-		return nil, errors.New("cannot read discovery state")
+		return nil, errors.Join(ErrStateUnavailable, errors.New("cannot read discovery state"))
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
-	if err != nil || len(b) > maxStateBytes || json.Unmarshal(b, &s.state) != nil || !s.state.Cleanup.valid() || !validBlocks(s.state.Blocklist) || !validWatchlists(s.state.Watchlists) || !s.validWatchAccounts() || !validSavedState(s.state.Saved) || !validEncoder(s.state.Encoder) || s.state.Conversions.Revision < 0 || s.state.Reserve.Revision < 0 || !validStorageBudget(s.state.Reserve) || !validChecks(s.state.Checks) || !validToken(s.state.Token) || len(s.state.Requests) > maxRequests || len(s.state.Outbox) > maxOutbox || !validRequestPolicy(s.state.Policy) || !validSubtitleProfiles(s.state.SubtitleProfiles) || !validProfiles(s.state.Profiles) || !s.state.Rotation.valid() || !validFeedState(s.state.Feeds) || !validLocalImports(s.state.LocalImports) || !validFulfillmentState(s.state) {
-		return nil, errors.New("invalid discovery state")
+	if err != nil || len(b) > maxStateBytes {
+		return nil, errors.Join(ErrStateUnavailable, errors.New("cannot read discovery state"))
 	}
+	s.state, err = decodeState(b)
+	if err != nil {
+		return nil, errors.Join(ErrStateUnavailable, err)
+	}
+	s.backupPending = true
 	s.turns = s.state.Rotation
 	return s, nil
 }
@@ -159,6 +166,7 @@ func (s *Service) commit(next state) error {
 	// Checkpoint scheduling hints with the next normal state write.
 	next.Rotation = s.turns
 	if s.path != "" {
+		next.Schema = stateSchema
 		data, err := json.Marshal(next)
 		// Mirror hints are disposable. Drop them before evicting history.
 		if err == nil && len(data) > maxStateBytes {
@@ -181,17 +189,16 @@ func (s *Service) commit(next state) error {
 		if os.MkdirAll(dir, 0700) != nil {
 			return failure(503, "Could not persist discovery state")
 		}
-		f, err := os.CreateTemp(dir, ".discovery-*")
-		if err != nil {
-			return failure(503, "Could not persist discovery state")
+		if _, err := decodeState(data); err != nil {
+			return failure(503, "Cannot save "+err.Error())
 		}
-		defer os.Remove(f.Name())
-		_, err = f.Write(data)
-		if err == nil {
-			err = f.Sync()
+		if s.backupPending {
+			if err := snapshotState(s.path); err != nil {
+				return failure(503, "Cannot back up discovery state")
+			}
+			s.backupPending = false
 		}
-		closeErr := f.Close()
-		if err != nil || closeErr != nil || os.Rename(f.Name(), s.path) != nil {
+		if err := writeState(s.path, data); err != nil {
 			return failure(503, "Could not persist discovery state")
 		}
 	}

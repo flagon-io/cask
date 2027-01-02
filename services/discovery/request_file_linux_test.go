@@ -121,6 +121,7 @@ func TestRequestFileRestore(t *testing.T) {
 				// Isolate these transitions from the manual recovery scenario.
 				probe := open()
 				probe.path = filepath.Join(t.TempDir(), "scheduled.json")
+				probe.backupPending = false // The new fixture has no prior file.
 				now := time.Now().UTC()
 				configure := func(enabled bool) {
 					t.Helper()

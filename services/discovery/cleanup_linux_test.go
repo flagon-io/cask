@@ -87,9 +87,26 @@ func TestLibraryCleanup(t *testing.T) {
 				device = receipt.Device
 				paths = append(paths, filepath.Join(library, receipt.Path))
 				id, _ := ident.NewV7()
+				if n == 1 {
+					id = strings.Repeat("1", 32)
+				}
+				client, _ := ident.NewV7()
+				jobID, _ := ident.NewV7()
 				s.state.Requests = append(s.state.Requests, contract.Request{ID: id, Status: "approved", RequestedBy: "chase", Media: contract.Media{Title: "Film", Kind: "movie", TMDBID: n}})
-				j := fulfillmentJob{Adopted: scenario == "adopted", Selection: &acquisition.MovieSelection{}, Published: &publication{Library: receipt, Download: processing.Receipt{Sample: "download"}}}
-				j.Display = contract.Fulfillment{Status: "imported", Native: true, Revision: 1, UpdatedAt: now.AddDate(0, 0, -60+n).Format(time.RFC3339Nano)}
+				j := fulfillmentJob{Route: contract.FulfillmentRoute{Kind: "movie"}, Hash: strings.Repeat("a", 40), ImportMode: "copy", Adopted: scenario == "adopted", Selection: &acquisition.MovieSelection{Quality: "1080p", ClientID: client, ClientRevision: 1, ReleaseID: strings.Repeat("b", 64)}, Published: &publication{Library: receipt, Download: processing.Receipt{Sample: "download"}}}
+				j.Display = contract.Fulfillment{ID: jobID, Status: "imported", Native: true, Revision: 1, UpdatedAt: now.AddDate(0, 0, -60+n).Format(time.RFC3339Nano)}
+				if j.Adopted {
+					rule := testMovieRule()
+					rule.CopyToLibrary, rule.Fallback = true, "720p"
+					m := monitorRecord{RequestID: id, Media: s.state.Requests[n-1].Media}
+					m.Media.Year = "2026"
+					if _, err := appendMonitors(&s.state, []monitorRecord{m}, monitorPolicy{Rule: *rule, Upgrade: true}); err != nil {
+						t.Fatal(err)
+					}
+					id = s.state.Monitors[n-1].ID
+					j.Route = s.state.Jobs[id].Route
+					j.Rule, j.Upgrade, j.Independent = rule, true, true
+				}
 				putJob(&s.state, id, j)
 			}
 			policy := s.state.Cleanup.policy()
@@ -128,12 +145,11 @@ func TestLibraryCleanup(t *testing.T) {
 				t.Fatalf("expected one proposed file, got %+v", s.state.Cleanup)
 			}
 			// Verify persisted deadlines and exact receipts survive serialization.
-			data, err := os.ReadFile(s.path)
-			var restored state
-			if err != nil || json.Unmarshal(data, &restored) != nil || !restored.Cleanup.valid() {
-				t.Fatal("invalid persisted policy")
+			restored, err := Open(s.path, DefaultTMDBURL)
+			if err != nil {
+				t.Fatal("invalid persisted policy", err)
 			}
-			s.state = restored
+			s.state = restored.state
 			s.checkCleanup(ctx, now.Add(23*time.Hour), usage)
 			if _, err := os.Stat(paths[0]); err != nil {
 				t.Fatal("early removal")

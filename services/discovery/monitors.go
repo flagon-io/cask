@@ -1315,7 +1315,14 @@ func (s *Service) monitorAvailability(ctx context.Context, m contract.Media, j f
 		j.Restoring = true
 	}
 	if j.Installed != nil {
-		if !j.Upgrade || j.Installed.File.Health(s.roots.library) != "verified" {
+		if !j.Upgrade {
+			return "changed"
+		}
+		switch j.Installed.File.Health(s.roots.library) {
+		case "unavailable":
+			return "unknown"
+		case "verified":
+		default:
 			return "changed"
 		}
 		target.RawQuery += "&upgrade=true"
