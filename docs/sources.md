@@ -100,7 +100,9 @@ Private feeds require a listed v1 hash or a matching magnet by default. For a de
 
 ## Use Torznab torrent files
 
-When a result has no magnet, the feed must provide an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask fetches the selected file only at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. For public sources the client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
+By default a result without a magnet needs an `infohash` attribute, the total payload size and a same-origin enclosure or link. Cask normally fetches the selected file at submission and never follows redirects. It checks the original v1 info hash, size, piece count and file paths before uploading to Deluge, qBittorrent or Transmission. For public sources the client receives only the validated info dictionary. Trackers, web seeds and source URLs stay out of the upload.
+
+If a Torznab provider omits hashes, enable **Inspect Torznab torrents without a listed hash** on that source. Use this only if you accept that the tracker may count each read as a download. Searches and previews may inspect up to eight matching files per source, charging one query each. Feed polling and connection tests never inspect them. Cask accepts a same-origin torrent enclosure identified by its MIME type or `.torrent` extension, or a standard `t=get&id=…` link to the configured endpoint. A details page is insufficient. The file must match the listed title and payload size. A changed hash invalidates the selection before submission.
 
 Use standard v1 files up to 8 MiB. Cask rejects v2, hybrid files and unsupported info extensions. A failed check leaves the client queue unchanged.
 
@@ -108,6 +110,6 @@ Use standard v1 files up to 8 MiB. Cask rejects v2, hybrid files and unsupported
 
 Use a separate Torznab or Torrent RSS connection for each private tracker. Under **Settings → Sources & clients**, edit the source and set **Private tracker origin** to the HTTPS scheme and host of its announce URL, including the port if specified. For example, enter `https://tracker.example`. Leave out paths, queries and passkeys. Leave the field blank for a public source.
 
-Private mode requires a same-origin torrent download from the indexer and a total size. Torznab requires the v1 hash from the listing or its matching magnet. Torrent RSS can also use the inspection option above. Cask uses the file even when both are available. It requires the private flag and a primary announce URL matching the configured tracker. A magnet alone cannot supply that URL.
+Private mode requires a same-origin torrent download from the indexer and a total size. The source must provide the v1 hash or a matching magnet unless you explicitly enable inspection for the source. Cask uses the file even when both are available. It requires the private flag and a primary announce URL matching the configured tracker. A magnet alone cannot supply that URL.
 
 Cask sends the selected client the verified info dictionary and up to 16 distinct HTTPS announce URLs on the configured origin, including the primary. These URLs may contain passkeys. Use a trusted client and connection. Deluge handles announces and peer discovery. Cask preserves tracker tiers on the same origin and drops other origins, web seeds and comments. If the list omits the primary URL, Cask adds it as the first tier. Review existing automation rules after changing the source. The Deluge checks use generated media and a local HTTPS tracker. Live trackers remain unverified.

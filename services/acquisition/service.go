@@ -168,8 +168,8 @@ func (s *Service) validate(c savedConnection) error {
 	if c.RSSHistoryDays < 0 || c.RSSHistoryDays > 30 || c.RSSHistoryDays > 0 && c.Kind != adapter.TorrentRSS {
 		return fail(400, "Choose up to 30 days of history for a direct RSS source only")
 	}
-	if c.InspectPrivateEnclosures && (c.Kind != adapter.TorrentRSS || c.PrivateTrackerOrigin == "") {
-		return fail(400, "Private enclosure inspection requires a Torrent RSS source with a trusted tracker origin")
+	if c.InspectPrivateEnclosures && c.Kind != "torznab" && (c.Kind != adapter.TorrentRSS || c.PrivateTrackerOrigin == "") {
+		return fail(400, "Enclosure inspection requires Torznab or a private Torrent RSS source with a trusted tracker origin")
 	}
 	if c.PrivateTrackerOrigin != "" && ((c.Kind != "torznab" && c.Kind != adapter.TorrentRSS) || !adapter.ValidTrackerOrigin(c.PrivateTrackerOrigin)) {
 		return fail(400, "Private trackers require a Torznab or torrent RSS source and an HTTPS origin without a path, query or credentials")

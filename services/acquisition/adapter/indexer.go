@@ -68,14 +68,21 @@ func releaseURL(c Connection, raw string) string {
 	if err != nil {
 		return ""
 	}
+	if q := standardGet(c, u); q != nil {
+		return indexerURL(c, q).String()
+	}
+	return target
+}
+
+func standardGet(c Connection, u *url.URL) url.Values {
 	if u.EscapedPath() != endpoint(c).EscapedPath() {
-		return target
+		return nil
 	}
 	q, err := url.ParseQuery(u.RawQuery)
 	if err != nil || len(q) != 2 || len(q["t"]) != 1 || q.Get("t") != "get" || len(q["id"]) != 1 || strings.TrimSpace(q.Get("id")) == "" {
-		return target
+		return nil
 	}
-	return indexerURL(c, q).String()
+	return q
 }
 
 func (s *indexerAdapter) fetchRelease(ctx context.Context, c Connection, raw, accept string) ([]byte, error) {
@@ -222,6 +229,7 @@ type xmlRelease struct {
 	Size      string `xml:"size"`
 	Enclosure struct {
 		URL    string `xml:"url,attr"`
+		Type   string `xml:"type,attr"`
 		Length string `xml:"length,attr"`
 	} `xml:"enclosure"`
 	Attrs      []xmlAttr `xml:"attr"`
@@ -410,6 +418,8 @@ func (s *indexerAdapter) releasePage(c Connection, rss xmlRSS, limit, offset int
 					raw = r.Link
 				}
 				torrent = downloadURL(c, raw)
+			} else if s.definition.ID == "torznab" && c.InspectPrivateEnclosures && hash == "" && size != nil && !strings.HasPrefix(magnet, "magnet:") {
+				torrent = torznabEnclosure(c, r, *size)
 			}
 		}
 		if s.protocol == "usenet" {

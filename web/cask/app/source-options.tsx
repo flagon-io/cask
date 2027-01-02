@@ -66,10 +66,10 @@ export function SourceOptions({
           onChange={e=>update({...config,private_tracker_origin:e.target.value})}/>
         <small>Use only for a dedicated private source. Enter the HTTPS origin without a passkey or path. Requires a private torrent file. The client receives up to 16 announce URLs on this origin, including the primary. Leave blank for public sources.</small>
       </Label>}
-      {rss && config.private_tracker_origin && <div className="span-two client-grant">
+      {(adapter.id==="torznab" || (rss && config.private_tracker_origin)) && <div className="span-two client-grant">
         <Label className="check-label"><input type="checkbox" checked={!!config.inspect_private_enclosures}
-          onChange={e=>update({...config,inspect_private_enclosures:e.target.checked})}/>Inspect private torrents without a listed hash</Label>
-        <small>Searches and previews may fetch up to eight matching .torrent files per search. Trackers may count each read as a download. Cask checks the private flag and trusted tracker before accepting a match.</small>
+          onChange={e=>update({...config,inspect_private_enclosures:e.target.checked})}/>{rss ? "Inspect private torrents without a listed hash" : "Inspect Torznab torrents without a listed hash"}</Label>
+        <small>Searches and previews may fetch up to eight matching torrent files per source. Trackers may count each read as a download. Cask verifies the name and size before selection.{config.private_tracker_origin && " Private torrents must also match the trusted tracker."}</small>
       </div>}
       {!rss && <Label>
         Connection method

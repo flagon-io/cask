@@ -2988,7 +2988,7 @@ export interface components {
             hourly_queries?: number;
             /** Format: uuid */
             id: string;
-            /** @description Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests. */
+            /** @description Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests. */
             inspect_private_enclosures?: boolean;
             /**
              * Format: int64
@@ -3109,7 +3109,7 @@ export interface components {
              * @description Search and feed page budget per UTC hour. Zero disables the limit.
              */
             hourly_queries?: number;
-            /** @description Private Torrent RSS only. Allow matching searches and previews to inspect same-origin torrent enclosures without an advertised v1 hash. Trackers may count these requests. */
+            /** @description Torznab or private Torrent RSS. Allow matching searches and previews to inspect same-origin torrent files without an advertised v1 hash. Trackers may count these requests. */
             inspect_private_enclosures?: boolean;
             /**
              * Format: int64

@@ -213,7 +213,7 @@ func matchMovie(q contract.MovieSearch, c savedConnection, r adapter.Release) (c
 
 func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Release, resolve func(adapter.Release) string) (candidate, string) {
 	hash := adapter.MagnetHash(r.Magnet)
-	pending := resolve != nil && c.Kind == adapter.TorrentRSS && r.Protocol == "torrent" && r.TorrentURL != "" && r.InfoHash == ""
+	pending := resolve != nil && (c.Kind == adapter.TorrentRSS || c.Kind == "torznab" && c.InspectPrivateEnclosures) && r.Protocol == "torrent" && r.TorrentURL != "" && r.InfoHash == ""
 	if r.Protocol == "torrent" && r.TorrentURL != "" {
 		hash = r.InfoHash
 	}
