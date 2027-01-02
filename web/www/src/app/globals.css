@@ -96,7 +96,14 @@ details p { padding-bottom:22px }
 footer { padding:36px 0; gap:26px; font-size:14px; color:var(--muted) }
 footer .brand { color:white; font-size:23px }
 footer .brand img { width:32px; height:auto }
-footer span { margin-right:auto }
+footer .resources, footer .legal { display:flex; gap:20px }
+footer .resources { margin-right:auto }
+footer .company { gap:8px; white-space:nowrap }
+footer .company:hover { color:#64dbc5 }
+@media (max-width:950px) {
+  footer { display:grid; grid-template-columns:1fr auto; gap:20px }
+  footer .resources,footer .company { justify-self:end }
+}
 @media (max-width:1100px) {
   .wrap { width:89% }
   .intro { width:53% }
@@ -146,9 +153,9 @@ footer span { margin-right:auto }
   .features h2 { margin:0; font-size:18px }
   .features p { font-size:14px }
   .split p:not(.eyebrow) { font-size:15px }
-  footer { flex-wrap:wrap; gap:15px; font-size:13px }
-  footer span { display:none }
-  footer .brand { margin-right:auto }
+  footer { grid-template-columns:1fr; gap:18px; font-size:14px }
+  footer .resources,footer .company { justify-self:start }
+  footer .company { margin-top:8px }
   summary { font-size:16px }
   pre { font-size:12px; padding:17px; line-height:1.85 }
 }

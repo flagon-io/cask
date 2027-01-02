@@ -1,10 +1,12 @@
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowUpRight, Library, ListChecks, CirclePlay, HardDrive, Plus, Expand } from "lucide-react";
 import { siGithub } from "simple-icons";
 import preview from "../../public/discover.jpg";
 import mark from "./icon.svg";
 import { Commands, Navigation, Showcase } from "./showcase";
 
+const year = new Date().getUTCFullYear();
 const repo = "https://github.com/flagon-io/cask";
 const docs = repo + "/blob/main/docs/";
 const commands = `git clone https://github.com/flagon-io/cask.git cask-trial
@@ -68,10 +70,10 @@ export default function Home() {
             <p>Browse movies and series, check which episodes you already have and follow a request from search to playback.</p>
             <a className="more" href={docs + "discovery.md"}>Explore discovery <ArrowUpRight size={17}/></a>
           </div>
-          <a className="preview" href="/discover.jpg" aria-label="Open full-size screenshot of Discover with sample titles">
+          <Link prefetch={false} className="preview" href="/discover.jpg" aria-label="Open full-size screenshot of Discover with sample titles">
             <Image src={preview} alt="Cask Discover with a featured movie, filters and rows of sample titles" unoptimized/>
             <Expand size={18}/>
-          </a>
+          </Link>
         </section>
         <section className="wrap split" id="install">
           <div>
@@ -100,9 +102,19 @@ export default function Home() {
       </main>
       <footer className="wrap">
         <Brand/>
-        <span>By Flagon</span>
-        <a href={repo + "/blob/main/LICENSE"}>MIT license</a>
-        <a href={repo + "/issues"}>Report an issue <ArrowUpRight size={15}/></a>
+        <div className="resources">
+          <a href={repo + "/blob/main/LICENSE"}>MIT license</a>
+          <a href={repo + "/issues"}>Report an issue <ArrowUpRight size={15}/></a>
+        </div>
+        <div className="legal">
+          <a href="https://www.flagon.io/contact">Contact</a>
+          <a href="https://www.flagon.io/terms">Terms</a>
+          <a href="https://www.flagon.io/privacy">Privacy</a>
+        </div>
+        <a className="company" href="https://www.flagon.io/">
+          <Image src="/flagon-mark.svg" width={24} height={24} alt=""/>
+          © {year} Flagon, Inc.
+        </a>
       </footer>
     </>
   );
