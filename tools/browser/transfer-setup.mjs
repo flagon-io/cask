@@ -63,8 +63,14 @@ async function session(browser,owner){
   const headers={Origin:base};
   if(owner)headers["x-cask-setup-token"]=(await readFile("/config/setup-token","utf8")).trim();
   const data={email:randomUUID()+"@example.test",name:owner?"Fixture owner":"Fixture member",password:randomUUID()};
+  const began=performance.now();
   const result=await page.request.post(base+"/api/auth/sign-up/email",{headers,data});
-  assert.ok(result.ok(),"sign up failed "+result.status());
+  if(!result.ok()){
+    // Never replay an ambiguous account creation or log the body or credentials.
+    const elapsed=Math.round(performance.now()-began);
+    const setup=await page.request.get(base+"/api/auth/cask/setup",{timeout:3000,maxRedirects:0}).catch(()=>null);
+    assert.fail("sign up failed "+result.status()+" after "+elapsed+" ms, setup probe "+(setup?.status()??"unreachable"));
+  }
   await page.goto(base);
   return page;
 }

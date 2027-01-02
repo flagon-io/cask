@@ -413,6 +413,14 @@ func New(cfg Config) (http.Handler, huma.API, error) {
 				pr.Out.Host = pr.In.Host
 			},
 		}
+		// Registration is infrequent and a lost response is ambiguous. Use a
+		// fresh upstream connection so it cannot race an idle web connection
+		// closing. Leave identity and session handling with Better Auth.
+		registration := *proxy
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.DisableKeepAlives = true
+		registration.Transport = transport
+		mux.Handle("POST /api/auth/sign-up/email", &registration)
 		mux.Handle("/", proxy)
 	}
 	return requestid.Middleware(mux), hapi, nil
