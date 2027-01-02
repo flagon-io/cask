@@ -16,6 +16,8 @@ Open **Settings → System health** as an administrator. Review unavailable libr
 
 **Refresh** reads the services again. Source checks show recorded results and do not issue test searches. A service that cannot respond appears separately so you can still inspect the others. **Check storage** runs the existing temporary file checks on demand and reports available space. Manage the storage reserve in **Automation**.
 
+An incomplete library scan can still show readable files. Cask reports the source as unavailable until the scan completes. A failed refresh may show the last scan while the service is running. Playback verifies the selected file before serving it. Check the library mount, folder permissions and paths deeper than eight levels. If requests are paused, see [Discovery recovery](storage.md#discovery-startup-and-recovery).
+
 ### Reverse proxy and sign-in
 
 For direct connections leave `CASK_TRUSTED_PROXIES` empty. When using a controlled reverse proxy, list its exact network addresses as comma-separated CIDRs, for example `192.0.2.10/32,2001:db8::10/128`. Configure each listed proxy to overwrite the client header or append the observed peer to `X-Forwarded-For`. Restrict the gateway port to your proxy. Avoid trusting a shared network where other machines can reach the gateway. Restart the gateway after changing this setting.

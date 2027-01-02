@@ -32,13 +32,20 @@ func (s *Service) WithLibrary(path string) *Service {
 func localScan(ctx context.Context, dir string) (contract.Source, []contract.Item) {
 	return indexLibrary(ctx, dir, nil)
 }
+
+var errIncompleteLibrary = errors.New("library scan skipped unreadable or deeply nested entries")
+
 func indexLibrary(ctx context.Context, dir string, files map[string]*localVideo) (contract.Source, []contract.Item) {
 	source := contract.Source{ID: localID, Name: "Cask library", Kind: "local", Status: "connected"}
 	root, err := os.OpenRoot(dir)
 	if err == nil {
 		defer root.Close()
 		items, e := readLibrary(ctx, root, files, nil)
-		if e == nil {
+		if e == nil || errors.Is(e, errIncompleteLibrary) {
+			if e != nil {
+				source.Status = "unavailable"
+				source.Message = "Some library entries could not be scanned. Check folder depth and permissions."
+			}
 			source.Records = len(items)
 			return source, items
 		}
@@ -61,6 +68,16 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 	sequences := map[string]movieSequence{}
 	// Read in bounded batches rather than allocating a directory's entire contents.
 	remaining := 250000
+	// A browse scan can use verified siblings. The persistent file index
+	// must still roll back on incomplete walks to avoid inferring removals.
+	var incomplete bool
+	skip := func() bool {
+		if index != nil || ctx.Err() != nil || remaining < 0 {
+			return false
+		}
+		incomplete = true
+		return true
+	}
 	var scan func(string, string, string, int) error
 	scan = func(folder, kind, group string, depth int) error {
 		if depth > 8 {
@@ -111,7 +128,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if index != nil {
 						index.folders = append(index.folders, name)
 					}
-					if err := scan(path, media, "", 1); err != nil {
+					if err := scan(path, media, "", 1); err != nil && !skip() {
 						return err
 					}
 					continue
@@ -125,7 +142,7 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if depth == 1 {
 						next = name
 					}
-					if err := scan(path, kind, next, depth+1); err != nil {
+					if err := scan(path, kind, next, depth+1); err != nil && !skip() {
 						return err
 					}
 					continue
@@ -162,6 +179,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 					if part.number > 0 {
 						info, err := entry.Info()
 						if err != nil {
+							if skip() {
+								continue
+							}
 							return err
 						}
 						if !info.Mode().IsRegular() {
@@ -212,6 +232,9 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 				}
 				info, e := entry.Info()
 				if e != nil {
+					if skip() {
+						continue
+					}
 					return e
 				}
 				if !info.Mode().IsRegular() || info.Size() == 0 {
@@ -368,11 +391,17 @@ func readLibrary(ctx context.Context, root *os.Root, files map[string]*localVide
 			// Bind a show to its directory so adding a new episode keeps the match.
 			info, err := root.Lstat(folders[item.ID])
 			if err != nil || !info.IsDir() {
+				if skip() {
+					continue
+				}
 				return nil, errors.New("series directory changed")
 			}
 			item.MatchAnchor = seriesAnchor(info, item.ID)
 		}
 		item.MatchToken = matchDigest(item.ID, item.MatchAnchor, strings.Join(stamps, ""))
+	}
+	if err == nil && incomplete {
+		err = errIncompleteLibrary
 	}
 	return items, err
 }
