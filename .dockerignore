@@ -1,5 +1,6 @@
 .git
 .codex
+web/www/
 **/node_modules
 **/.next
 **/.cask
