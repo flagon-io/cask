@@ -154,6 +154,7 @@ jobs:
             for pair in custom:wireguard custom:openvpn pia:wireguard pia:openvpn protonvpn:wireguard; do
               docker run --rm -i --network none --cap-add NET_ADMIN --device /dev/net/tun --entrypoint /bin/sh cask:managed-vpn -s -- "${pair%:*}" "${pair#*:}" < tests/vpn-startup.sh
             done
+            sh tests/vpn-lab/run.sh
           fi
       - run: docker build -t cask:test-plugin plugins/torrent
       - run: docker build -t cask:local .

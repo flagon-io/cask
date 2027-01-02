@@ -62,7 +62,7 @@ Profiles are limited to 64 KiB. Scripts, plugins, external files, extra peers or
 
 ### What the checks cover
 
-The gateway checks Gluetun health every few seconds and verifies the public IPv4 address over HTTPS to [ipify](https://www.ipify.org/) on the tunnel at startup and periodically. At startup and on **Test kill switch** it checks the firewall output policy and attempts a direct TCP connection to the same destination without sending application data. A successful direct connection can reveal the host IP to that destination. This is one path check. It cannot certify every protocol, DNS route or other application.
+The gateway checks Gluetun health every few seconds and verifies the public IPv4 address over HTTPS to [ipify](https://www.ipify.org/) through the tunnel at startup. While any route requires the VPN, the next HTTPS check is due 24 seconds after the last successful verification. Otherwise it is due after two minutes. A one-way outage can leave local health green until that request times out. Allow for the three-second polling interval, up to nine seconds for the check and a short worker shutdown. The firewall stays active during detection. At startup and on **Test kill switch** it checks the firewall output policy and attempts a direct TCP connection to the same destination without sending application data. A successful direct connection can reveal the host IP to that destination. This is one path check. It cannot certify every protocol, DNS route or other application.
 
 Protected requests are blocked while connecting, testing, unhealthy or missing a fresh health check. The gateway retries automatically. **Reconnect** restarts the tunnel. The worker checks permission every second and stops on a lost lease. Retained downloads resume from saved state when allowed again. Temporary playback can be interrupted. Route changes apply to new requests, and worker shutdown can take several seconds. Explicitly switching to direct peer traffic can expose every retained torrent to peers.
 
@@ -80,6 +80,19 @@ done
 ```
 
 The PIA WireGuard case verifies that an unavailable directory blocks all protected routes. Other cases start the tunnel interface or OpenVPN process with synthetic credentials, verify the firewall default and check all four route decisions. These checks cannot verify an account, live exit IP, DNS path or successful peer traffic.
+
+### Test a transfer through an isolated tunnel
+
+After building the managed gateway above, use a Linux Docker engine with Compose, TUN and kernel WireGuard support. The test uses a private Docker network on `198.51.100.0/24`. Build steps download dependencies. The running lab has no Internet uplink, host mounts or published ports.
+
+```sh
+docker build -t cask:managed-peer-guard -f deploy/docker/peer-guard.Dockerfile .
+sh tests/vpn-lab/run.sh
+```
+
+The lab generates short-lived credentials and a 4 MiB payload. For both WireGuard and OpenVPN over UDP, it serves DNS, a simulated HTTPS exit check and an RSS endpoint locally. Only the test gateway trusts the lab certificate and accepts an inbound fixture peer. The test reads a byte range while the download is incomplete, drops packets in one direction, checks all four protected routes and waits for the worker to stop. After restoring traffic it verifies a single resumed job and compares every byte. It checks for direct connections at the server and counts IPv4 DNS requests outside the tunnel and local resolver at the gateway. The script removes the test containers, network and volumes.
+
+This does not verify provider credentials, public DNS or exit identity on your network, IPv6 routing, tracker behavior or external clients. The generated payload tests transport and range delivery. Browser playback uses separate video fixtures.
 
 ## Choose a provider for static Compose
 
