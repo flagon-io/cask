@@ -149,7 +149,7 @@ func validTarget(q contract.MovieSearch) bool {
 }
 
 var yearPattern = regexp.MustCompile(`^[12][0-9]{3}$`)
-var resolutions = regexp.MustCompile(`\b(480|720|1080|2160|4320)[pi]\b`)
+var resolutions = regexp.MustCompile(`\b(480|576|720|1080|2160|4320)[pi]\b`)
 
 func words(s string) string { return medianame.Words(s) }
 
@@ -955,7 +955,7 @@ func (s *Service) registerNative(mux *http.ServeMux, token string) {
 	for _, action := range []string{"preview", "submit", "receipt", "stream"} {
 		mux.Handle("POST /v1/movie/"+action, auth.RequireService(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in contract.MovieDispatch
-			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !validTarget(in.Search) || in.Search.RequestID == "" || !slices.Contains([]string{"720p", "1080p", "2160p"}, in.Search.Quality) {
+			if decode(w, r, &in) != nil || words(in.Search.Title) == "" || len(in.Search.Title) > 512 || !validTarget(in.Search) || in.Search.RequestID == "" || !medianame.ValidResolution(in.Search.Quality) {
 				respond(w, nil, fail(400, "Invalid movie search"))
 				return
 			}

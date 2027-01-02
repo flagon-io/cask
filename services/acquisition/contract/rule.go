@@ -180,7 +180,7 @@ func (c FormatCondition) Valid() bool {
 	case "source":
 		return c.Value == "HDTV" || c.Value == "WEBDL" || c.Value == "WEBRip" || c.Value == "Bluray"
 	case "resolution":
-		return c.Value == "720p" || c.Value == "1080p" || c.Value == "2160p"
+		return medianame.ValidResolution(c.Value)
 	}
 	return false
 }
@@ -231,13 +231,13 @@ type QualityLimits struct {
 	ScoreAv1               int          `json:"score_av1,omitempty" minimum:"-10000" maximum:"10000" doc:"AV1 points"`
 	ScoreMinimum           int          `json:"score_minimum,omitempty" minimum:"-750000" maximum:"750000" doc:"Minimum score points"`
 
-	Quality     string `json:"quality" enum:"720p,1080p,2160p"`
+	Quality     string `json:"quality" enum:"480p,576p,720p,1080p,2160p"`
 	MinSeeders  int    `json:"min_seeders" minimum:"1" maximum:"10000"`
 	MinMiB      int    `json:"min_mib" minimum:"1" maximum:"524288"`
 	MaxGiB      int    `json:"max_gib" minimum:"1" maximum:"512"`
 	RequireTMDB bool   `json:"require_tmdb"`
-	Fallback    string `json:"fallback,omitempty" enum:"720p,1080p,2160p" doc:"Second choice when no eligible preferred release exists"`
-	LastChoice  string `json:"last_choice,omitempty" enum:"720p,1080p,2160p" doc:"Third choice, requires a distinct fallback"`
+	Fallback    string `json:"fallback,omitempty" enum:"480p,576p,720p,1080p,2160p" doc:"Second choice when no eligible preferred release exists"`
+	LastChoice  string `json:"last_choice,omitempty" enum:"480p,576p,720p,1080p,2160p" doc:"Third choice, requires a distinct fallback"`
 	Codec       string `json:"codec,omitempty" enum:"h264,h265,av1" doc:"Require an unambiguous codec label in the release title"`
 }
 
@@ -381,7 +381,7 @@ func (l QualityLimits) Valid() bool {
 	if l.ScoreCustom != 0 && l.PreferLabels == "" {
 		return false
 	}
-	resolution := func(q string) bool { return q == "720p" || q == "1080p" || q == "2160p" }
+	resolution := medianame.ValidResolution
 	for _, n := range []int{l.ScoreCustom, l.ScoreWeb, l.ScoreBluray, l.ScoreRemux, l.ScoreHdr, l.ScoreDv, l.ScoreAtmos, l.ScoreLossless, l.ScoreRepack, l.ScoreHevc, l.ScoreAv1} {
 		if n < -MaxWeight || n > MaxWeight {
 			return false

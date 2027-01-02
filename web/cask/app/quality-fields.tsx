@@ -1,4 +1,6 @@
 "use client";
+
+import { resolutions } from "./resolutions";
 import { SourceOrder, groupName, upgradeTarget } from "./source-order";
 import { ManagerQuality } from "./manager-quality";
 import { FormatTest } from "./format-test";
@@ -46,7 +48,6 @@ const weights = {
   score_minimum: "Minimum score",
 } as const;
 const weightKeys = Object.keys(weights) as (keyof typeof weights)[];
-const resolutions = ["720p", "1080p", "2160p"] as const;
 
 function scoreRange(limits?: Limits) {
   const min = Math.max(0, limits?.score_minimum ?? 0) + 1;

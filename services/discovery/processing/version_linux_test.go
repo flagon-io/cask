@@ -15,10 +15,27 @@ func TestInspectAndExchange(t *testing.T) {
 		t.Skip("requires ffprobe")
 	}
 	downloads, library := t.TempDir(), t.TempDir()
-	for _, size := range []string{"1280x720", "1920x1080"} {
+	for _, size := range []string{"1280x720", "1920x1080", "720x480", "720x576"} {
 		cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size="+size+":rate=1", "-frames:v", "1", "-c:v", "mpeg4", "-threads", "1", filepath.Join(downloads, size+".mkv"))
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v %s", err, out)
+		}
+	}
+	for size, quality := range map[string]string{"720x480": "480p", "720x576": "576p"} {
+		var original Receipt
+		m := Movie{Title: "SD Movie", Year: "2025", TMDBID: 22, Path: size + ".mkv", Receipt: &original}
+		stat, err := os.Stat(filepath.Join(downloads, m.Path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Size = stat.Size()
+		dst := t.TempDir()
+		if err := Import(t.Context(), downloads, dst, m); err != nil {
+			t.Fatal(err)
+		}
+		info, err := Inspect(t.Context(), dst, m)
+		if err != nil || info.Quality != quality || info.File != original || !original.Matches(dst) {
+			t.Fatal(size, info, err)
 		}
 	}
 	for _, shared := range []bool{false, true} {

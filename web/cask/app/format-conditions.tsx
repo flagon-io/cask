@@ -12,7 +12,7 @@ type Condition = components["schemas"]["FormatCondition"];
 const choices = {
   language: languageChoices,
   source: ["WEBDL", "WEBRip", "Bluray", "HDTV"],
-  resolution: ["1080p", "720p", "2160p"],
+  resolution: ["1080p", "720p", "2160p", "480p", "576p"],
 };
 
 export function validPattern(value: string) {

@@ -54,7 +54,7 @@ type AutomationPreviewInput struct {
 type ReleaseSearchInput struct {
 	Authorization string `header:"Authorization" required:"false" hidden:"true"`
 	ID            string `path:"id" pattern:"^[a-f0-9]{32}$"`
-	Quality       string `query:"quality" enum:"720p,1080p,2160p" default:"1080p"`
+	Quality       string `query:"quality" enum:"480p,576p,720p,1080p,2160p" default:"1080p"`
 }
 type MovieFolderInput struct {
 	FulfillmentRequestInput

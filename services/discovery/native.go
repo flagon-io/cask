@@ -6,13 +6,13 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/flagon-io/cask/pkg/ident"
+	"github.com/flagon-io/cask/pkg/medianame"
 	acquisition "github.com/flagon-io/cask/services/acquisition/contract"
 	"github.com/flagon-io/cask/services/discovery/contract"
 )
@@ -28,7 +28,7 @@ func (s *Service) ConnectAcquisition(base string) error {
 
 var movieYear = regexp.MustCompile(`^[12][0-9]{3}$`)
 
-func validQuality(q string) bool { return slices.Contains([]string{"720p", "1080p", "2160p"}, q) }
+func validQuality(q string) bool { return medianame.ValidResolution(q) }
 func validSelection(v acquisition.MovieSelection) bool {
 	return validQuality(v.Quality) && ident.ValidV7(v.ClientID) && v.ClientRevision > 0 && validBinding.MatchString(v.ReleaseID)
 }

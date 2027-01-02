@@ -1,4 +1,6 @@
 "use client";
+
+import { upgradeResolutions } from "./resolutions";
 import { useScoreBaselines } from "./score-baseline";
 import { InstalledSource, sourceOptions } from "./installed-source";
 import { ImportUpgradeFields, useImportUpgrades } from "./import-upgrades";
@@ -68,7 +70,7 @@ function VersionsDialog({
   const baseline = info?.adoption && !ordered && choice === "score" ? baselines.baseline(info.active, limits, Number(score)) : undefined;
   const validScore = imports.ready && validUpgradeScore(limits, Number(score)) &&
     (!info?.adoption || (ordered ? !!origin : choice === "score" ? !!baseline :
-      info.active.quality !== "2160p" && ["1080p", "2160p", "2160p_via_1080p"].includes(choice)));
+      upgradeResolutions(info.active.quality).includes(choice) || (info.active.quality === "720p" && choice === "2160p_via_1080p")));
   const [keep, setKeep] = useState("0");
   const [percent, setPercent] = useState("0");
   const [consent, setConsent] = useState(false);
@@ -193,10 +195,7 @@ function VersionsDialog({
                   }}
                 >
                   <SelectItem value="">Choose an upgrade</SelectItem>
-                  {info.active.quality === "720p" && (
-                    <SelectItem value="1080p">1080p</SelectItem>
-                  )}
-                  {info.active.quality !== "2160p" && <SelectItem value="2160p">2160p</SelectItem>}
+                  {upgradeResolutions(info.active.quality).map(q => <SelectItem key={q} value={q}>{q}</SelectItem>)}
                   <SelectItem value="score">Better score at {info.active.quality}</SelectItem>
                     {info.active.quality === "720p" && (
                       <SelectItem value="2160p_via_1080p">2160p, accept 1080p while waiting</SelectItem>

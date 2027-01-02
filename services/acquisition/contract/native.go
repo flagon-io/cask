@@ -46,7 +46,7 @@ type MovieSearch struct {
 	RequestID         string     `json:"request_id"`
 }
 type MovieSelection struct {
-	Quality        string `json:"quality" enum:"720p,1080p,2160p"`
+	Quality        string `json:"quality" enum:"480p,576p,720p,1080p,2160p"`
 	ReleaseID      string `json:"release_id" pattern:"^[a-f0-9]{64}$"`
 	ClientID       string `json:"client_id" format:"uuid"`
 	ClientRevision int    `json:"client_revision" minimum:"1"`
@@ -74,7 +74,7 @@ type MovieCandidate struct {
 	Protocol       string              `json:"protocol,omitempty"`
 	Score          int                 `json:"score,omitempty" doc:"Sum of the matched format weights"`
 	Breakdown      []ScoreContribution `json:"breakdown,omitempty"`
-	Quality        string              `json:"quality,omitempty" enum:"720p,1080p,2160p"`
+	Quality        string              `json:"quality,omitempty" enum:"480p,576p,720p,1080p,2160p"`
 	ID             string              `json:"id"`
 	Source         string              `json:"source"`
 	Title          string              `json:"title"`

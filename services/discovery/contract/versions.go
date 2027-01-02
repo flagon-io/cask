@@ -85,7 +85,7 @@ type VersionAction struct {
 	MaxSourcePercent int                    `json:"max_source_percent,omitempty" minimum:"0" maximum:"200" doc:"Compatible copies only. Output byte limit as a percentage of the verified original. Zero disables this limit."`
 	Action           string                 `json:"action" enum:"adopt,switch,stage,trash,restore,purge,recover,retention,pin,unpin"`
 	VersionID        string                 `json:"version_id" minLength:"1" maxLength:"64"`
-	Target           string                 `json:"target,omitempty" enum:"1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
+	Target           string                 `json:"target,omitempty" enum:"720p,1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
 }
 type VersionWrite struct {
 	VersionAction
@@ -110,7 +110,7 @@ type UpgradeChoice struct {
 	UpgradeScore    int            `json:"upgrade_score,omitempty" minimum:"0" maximum:"750000" doc:"Keep searching until the cutoff and this score are reached. A positive target is required with score."`
 	MonitorTarget
 	VersionID string `json:"version_id" pattern:"^[a-f0-9]{64}$" doc:"Verified file ID from the upgrade review."`
-	Target    string `json:"target" enum:"1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
+	Target    string `json:"target" enum:"720p,1080p,2160p,2160p_via_1080p,score,source_order" doc:"Choose a higher resolution, a preferred source group or a better score at the current resolution."`
 }
 type UpgradeBatch struct {
 	ImportRule *acquisition.MovieRule `json:"import_rule,omitempty" doc:"Required if the selection includes one-time Deluge imports. Only those entries get this source, client and release policy."`

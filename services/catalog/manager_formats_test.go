@@ -99,7 +99,7 @@ func TestUnsupportedManagerFormats(t *testing.T) {
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":"(?=cam)"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":".*"}]}`,
 		`{"implementation":"ReleaseTitleSpecification","fields":[{"name":"value","value":2}]}`,
-		`{"implementation":"ResolutionSpecification","fields":[{"name":"value","value":480}]}`,
+		`{"implementation":"ResolutionSpecification","fields":[{"name":"value","value":360}]}`,
 		`{"implementation":"SourceSpecification","fields":[{"name":"value","value":999}]}`,
 		`{"implementation":"SourceSpecification","fields":[{"name":"value","value":"7"}]}`,
 	} {

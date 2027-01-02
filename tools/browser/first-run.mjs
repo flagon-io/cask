@@ -636,6 +636,11 @@ try{
     await page.getByText(/Set the completed download path or use/).waitFor();
   }
   const profile=page.getByRole("combobox",{name:"Quality profile",exact:true});
+  const sd=page.getByRole("radio",{name:"576p",exact:true});
+  await page.locator("label").filter({has:sd}).click();
+  assert.equal(await sd.isChecked(),true);
+  await choose(page.getByRole("combobox",{name:"Fallback",exact:true}),"480p");
+  assert.equal(await page.getByRole("combobox",{name:"Fallback",exact:true}).getAttribute("data-value"),"480p");
   await page.locator("label").filter({has:page.getByRole("radio",{name:"2160p"})}).click();
   await choose(page.getByRole("combobox",{name:"Fallback",exact:true}),"1080p");
   await choose(page.getByRole("combobox",{name:"Last choice",exact:true}),"720p");
