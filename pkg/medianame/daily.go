@@ -36,7 +36,7 @@ func dailySuffix(name, title, year, date string) (string, bool) {
 	if Words(name[start:end]) != Words(date) || label.MatchString(name[:start]) {
 		return "", false
 	}
-	prefix, want := Words(name[:start]), Words(title)
+	prefix, want := Words(AlignTitle(name[:start], title)), Words(title)
 	if want == "" || prefix != want && prefix != want+" "+year {
 		return "", false
 	}

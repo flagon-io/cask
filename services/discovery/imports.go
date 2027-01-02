@@ -38,7 +38,7 @@ func conflictingDownload(relative string, media contract.Media) bool {
 		}
 		// Only compare a complete title and year at the end of the stem or
 		// immediately before a resolution. Years can be part of the title.
-		stem := medianame.Words(strings.TrimSuffix(name, filepath.Ext(name)))
+		stem := medianame.Words(medianame.AlignTitle(strings.TrimSuffix(name, filepath.Ext(name)), media.Title))
 		title := medianame.Words(media.Title)
 		if label := movieFileLabel.FindStringSubmatch(stem); label != nil && title != "" && label[1]+" "+label[2] != title {
 			if label[1] != title || media.Year != "" && label[2] != media.Year {
@@ -826,7 +826,7 @@ func archiveMatch(r contract.Request, member string) bool {
 	if importConflict(r, member) != "" {
 		return false
 	}
-	base := path.Base(member)
+	base := medianame.AlignTitle(path.Base(member), indexerTitle(r.Media))
 	stem := medianame.Words(strings.TrimSuffix(base, path.Ext(base)))
 	title := medianame.Words(indexerTitle(r.Media))
 	if r.Media.Kind == "movie" {
@@ -853,7 +853,7 @@ func importConflict(r contract.Request, relative string) string {
 	}
 	if r.Media.AbsoluteStart > 0 {
 		title, number, _, ok := medianame.Absolute(path.Base(relative))
-		if !ok || title != medianame.Words(indexerTitle(r.Media)) || number != absoluteNumber(r.Media) {
+		if !ok || title != medianame.TitleWords(indexerTitle(r.Media)) || number != absoluteNumber(r.Media) {
 			return "The video filename does not match the series and absolute episode number. Review the download manually."
 		}
 	} else if r.Media.DailyTitle != "" {

@@ -19,7 +19,7 @@ func Absolute(name string) (string, int, string, bool) {
 		return "", 0, "", false
 	}
 	n, _ := strconv.Atoi(m[2])
-	title, suffix := Words(m[1]), Words(m[3])
+	title, suffix := TitleWords(m[1]), Words(m[3])
 	if n == 0 || title == "" || dailyExtra.MatchString(suffix) || absoluteExtra.MatchString(suffix) {
 		return "", 0, "", false
 	}
@@ -37,7 +37,7 @@ func AbsoluteBatch(name string) (string, int, int, string, bool) {
 	}
 	first, _ := strconv.Atoi(m[2])
 	last, _ := strconv.Atoi(m[3])
-	title, suffix := Words(m[1]), Words(m[4])
+	title, suffix := TitleWords(m[1]), Words(m[4])
 	extra := strings.TrimSpace(strings.ReplaceAll(" "+suffix+" ", " batch ", " "))
 	if title == "" || first < 1 || last <= first || last-first >= 250 || dailyExtra.MatchString(extra) || absoluteExtra.MatchString(extra) {
 		return "", 0, 0, "", false

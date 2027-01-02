@@ -64,6 +64,10 @@ For a season or series subscription using fixed settings, open **Following → F
 
 ## Release filters and scoring
 
+Release matching accepts common differences in spelling. For example, `Renée’s Studio & Garden` can match `Renees.Studio.and.Garden`. Cask keeps the original release name and still checks the requested year or episode, the edition and any provider ID. A search only considers results returned by the configured source.
+
+A resolution label alone cannot qualify HDTS, telecine, screeners or 3D releases. To allow stereoscopic video, include `3D` as a separate entry in the profile’s edition labels. All other profile requirements still apply.
+
 **Runtime and delays** adds optional limits to a profile. Cask requires both the absolute size range and the configured MiB per minute range. A 100-minute movie at 5–20 MiB/min must be 500–2,000 MiB. Combined episodes use their summed runtime, and a pack uses the whole season. Missing applicable runtimes block the match. Set a minimum publication age for torrents and Usenet separately. Unknown or future dates cannot pass a delay. Eligible alternatives can win immediately. If nothing qualifies, a monitor can recheck when the first delay expires, subject to a one-minute minimum interval and normal worker scheduling. Blank or zero disables each limit. Manual searches without a profile are unchanged.
 
 **Movie edition.** When monitoring a movie or selecting a list or collection, choose Theatrical, Extended, Director’s Cut, Final Cut or Unrated to require that edition. A followed list uses the same choice for future movies. **Any edition** preserves the existing behavior. A profile’s **Edition** text field remains a separate release label filter. Both filters apply when configured.

@@ -82,7 +82,7 @@ func (t Torrent) CoversBox(q contract.MovieSearch, listing string) bool {
 		if !exact || ep < 1 || ep > counts[season] || seen[key] || f["length"].(int64) <= 0 {
 			return false
 		}
-		if prefix := medianame.EpisodePrefix(base); prefix != "" && prefix != title && prefix != title+" "+q.Year {
+		if prefix := medianame.EpisodePrefix(medianame.AlignTitle(base, q.Title)); prefix != "" && prefix != title && prefix != title+" "+q.Year {
 			return false
 		}
 		for _, p := range parts[:len(parts)-1] {

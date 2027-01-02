@@ -21,7 +21,7 @@ import (
 	"github.com/flagon-io/cask/services/acquisition/contract"
 )
 
-var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|[0-9]{1,2}x[0-9]{2}|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
+var unsafeRelease = regexp.MustCompile(`\b(cam|hdcam|camrip|telesync|ts|hd ?ts|telecine|hd ?tc|tc|dvd ?scr(?:eener)?|screener|[0-9]{1,2}x[0-9]{2}|s[0-9]{1,4}(e[0-9]+)*|season|sample)\b`)
 var numericRange = regexp.MustCompile(`^[0-9]{1,4}(?: |$)`)
 var multiSeasonLabel = regexp.MustCompile(`(?i)[ ._]+(?:S|Seasons?[ ._]+)([0-9]{1,3})(?:[ ._]*[-–—][ ._]*|[ ._]+to[ ._]+)(?:S|Season[ ._]+)?([0-9]{1,3})[ ._]+`)
 var compactSeasonRange = regexp.MustCompile(`(?i)^[ ._]+S[0-9]{1,3}[ ._]*[-–—][ ._]*[0-9]`)
@@ -230,7 +230,8 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 	if q.Episode > 0 && !q.SeasonPack && q.EpisodeEnd == 0 {
 		normalize = medianame.EpisodeWords
 	}
-	normalized := normalize(title)
+	matchingTitle := medianame.AlignTitle(title, q.Title)
+	normalized := normalize(matchingTitle)
 	suffix, ok := strings.CutPrefix(normalized, words(releaseQuery(q))+" ")
 	labels, inspectBox := boxLabels(q, normalized)
 	// Title matching affects file selection even in explicitly numbered packs.
@@ -247,10 +248,10 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 		suffix, ok = labels, true
 	} else if q.AbsoluteEnd > 0 {
 		series, first, last, labels, valid := medianame.AbsoluteBatch(title)
-		suffix, ok = labels, valid && series == words(q.Title) && first == batchFirst(q) && last == q.AbsoluteEnd
+		suffix, ok = labels, valid && series == medianame.TitleWords(q.Title) && first == batchFirst(q) && last == q.AbsoluteEnd
 	} else if q.Absolute > 0 {
 		series, number, labels, valid := medianame.Absolute(title)
-		suffix, ok = labels, valid && series == words(q.Title) && number == q.Absolute
+		suffix, ok = labels, valid && series == medianame.TitleWords(q.Title) && number == q.Absolute
 	} else if q.DailyTitle != "" {
 		suffix, ok = medianame.DailyNamed(title, q.Title, q.Year, q.AirDate, q.DailyTitle)
 	} else if q.AirDate != "" {
@@ -260,19 +261,20 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 		if !valid || span.Season != q.Season || span.First != q.Episode || span.Last != q.EpisodeEnd {
 			return candidate{}, "format"
 		}
-		prefix := words(span.Prefix)
+		prefix := words(medianame.AlignTitle(span.Prefix, q.Title))
 		ok = prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year
 		suffix = words(span.Suffix)
 		if episodeExtra.MatchString(suffix) || numericRange.MatchString(suffix) {
 			return candidate{}, "format"
 		}
 	} else if len(q.PackSeasons) > 0 {
-		prefix, seasons, labels := medianame.SeasonList(title)
+		prefix, seasons, labels := medianame.SeasonList(matchingTitle)
 		if !slices.Equal(seasons, q.PackSeasons) || packExtra.MatchString(labels) || numericRange.MatchString(labels) {
 			return candidate{}, "format"
 		}
 		suffix = labels
-		ok = prefix == words(q.Title) || prefix == words(q.Title)+" "+q.Year
+		want := medianame.TitleWords(q.Title)
+		ok = prefix == want || prefix == want+" "+q.Year
 	} else if q.PackFirstSeason > 0 {
 		match := multiSeasonLabel.FindStringSubmatchIndex(title)
 		if match == nil {
@@ -280,7 +282,7 @@ func matchResolvedMovie(q contract.MovieSearch, c savedConnection, r adapter.Rel
 		}
 		first, _ := strconv.Atoi(title[match[2]:match[3]])
 		last, _ := strconv.Atoi(title[match[4]:match[5]])
-		prefix := words(title[:match[0]])
+		prefix := words(medianame.AlignTitle(title[:match[0]], q.Title))
 		suffix = words(title[match[1]:])
 		// S02-03 can also denote a single episode. Require a pack marker
 		// when a compact dash range omits the second season prefix.
@@ -1068,6 +1070,11 @@ func (l releaseLabels) checkSuffix(preferred string, rule *contract.MovieRule) (
 	}
 	if reason := l.rejectLabels(rule); reason != "" {
 		return "", 0, reason
+	}
+	// A resolution alone cannot distinguish stereoscopic video. Preserve
+	// more specific rejection reasons and allow deliberate 3D profiles.
+	if matchesLabels(suffix, "3D") && (rule == nil || !matchesLabels("3d", rule.EditionLabels)) {
+		return "", 0, "format"
 	}
 	return quality, tier, ""
 }
